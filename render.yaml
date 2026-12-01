@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm install --prefix backend && npx --prefix backend prisma generate && npm run build --prefix backend
+    buildCommand: npm install --prefix backend && npm run prisma:generate --prefix backend && npm run build --prefix backend
     startCommand: node backend/dist/main.js
     healthCheckPath: /health
     envVars:
