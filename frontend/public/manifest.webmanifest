@@ -7,6 +7,15 @@
   "orientation": "any",
   "background_color": "#020617",
   "theme_color": "#0f172a",
+  "shortcuts": [
+    {
+      "name": "Kiosko Marcador",
+      "short_name": "Kiosko",
+      "description": "Abrir directamente el marcador digital de asistencia",
+      "url": "/?mode=kiosk",
+      "icons": [{ "src": "/icon.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icon.svg",

@@ -1494,6 +1494,7 @@ export class App implements OnInit {
   });
 
   // ==================== KIOSKO DIGITAL DE ASISTENCIA (TABLET / WEB) ====================
+  isMobileSidebarOpen = signal<boolean>(false);
   isAttendanceKioskOpen = signal<boolean>(false);
   kioskClockTime = signal<string>('');
   kioskClockDate = signal<string>('');
@@ -6112,7 +6113,9 @@ export class App implements OnInit {
     // Restaurar pestaña activa guardada en URL o localStorage
     if (typeof window !== 'undefined') {
       try {
-        const urlTab = new URLSearchParams(window.location.search).get('tab');
+        const qp = new URLSearchParams(window.location.search);
+        const urlTab = qp.get('tab');
+        const modeParam = qp.get('mode') || qp.get('kiosk');
         const valid = ['dashboard', 'employees', 'payroll', 'attendance', 'advances', 'vales', 'warehouse', 'control', 'settings', 'users'];
         if (urlTab && valid.includes(urlTab)) {
           this.tenantTab.set(urlTab as any);
@@ -6121,6 +6124,10 @@ export class App implements OnInit {
           if (stored && valid.includes(stored)) {
             this.tenantTab.set(stored as any);
           }
+        }
+        if (modeParam === 'kiosk' || modeParam === '1' || modeParam === 'true') {
+          this.tenantTab.set('attendance');
+          setTimeout(() => this.openAttendanceKiosk(), 180);
         }
       } catch (_) { }
     }
@@ -7278,8 +7285,17 @@ export class App implements OnInit {
     this.kioskClockDate.set(`${dayName}, ${dayNum} de ${monthName} de ${year}`);
   }
 
+  private triggerKioskHaptic(ms = 10): void {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms);
+      }
+    } catch (_) {}
+  }
+
   kioskKeypadPress(digit: string): void {
     this.playKioskSound('click');
+    this.triggerKioskHaptic(10);
     if (this.kioskLastPunchResult()) {
       this.kioskLastPunchResult.set(null);
       this.kioskDocumentInput.set('');
@@ -7292,6 +7308,7 @@ export class App implements OnInit {
 
   kioskKeypadBackspace(): void {
     this.playKioskSound('click');
+    this.triggerKioskHaptic(12);
     const current = this.kioskDocumentInput();
     if (current.length > 0) {
       this.kioskDocumentInput.set(current.slice(0, -1));
@@ -7300,6 +7317,7 @@ export class App implements OnInit {
 
   kioskKeypadClear(): void {
     this.playKioskSound('click');
+    this.triggerKioskHaptic(15);
     this.kioskDocumentInput.set('');
     this.kioskLastPunchResult.set(null);
   }

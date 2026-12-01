@@ -77,8 +77,8 @@
 
   <!-- ==================== PANTALLA DE LOGIN ==================== -->
   @if (!auth.isAuthenticated()) {
-  <div class="flex-1 min-h-screen flex items-center justify-center p-4 sm:p-6 bg-[#f8fafc]">
-    <div class="w-full max-w-[420px] bg-white border border-slate-200 rounded-2xl shadow-sm p-8 sm:p-10">
+  <div class="flex-1 min-h-screen flex items-center justify-center p-3 sm:p-6 bg-[#f8fafc] safe-pt safe-pb">
+    <div class="w-full max-w-[420px] bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-10">
 
       <!-- Header -->
       <div class="text-center mb-8">
@@ -146,8 +146,8 @@
         </div>
 
         <!-- Google reCAPTCHA v2 Widget -->
-        <div class="my-3 flex justify-center items-center min-h-[78px] relative">
-          <div id="recaptcha-container" style="min-width: 304px; min-height: 78px;"></div>
+        <div class="my-3 flex justify-center items-center min-h-[78px] relative overflow-hidden">
+          <div id="recaptcha-container" class="scale-[0.88] sm:scale-100 origin-center" style="min-width: 304px; min-height: 78px;"></div>
           @if (!isRecaptchaLoaded()) {
           <div
             class="absolute inset-0 w-[304px] h-[78px] mx-auto rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center gap-2 text-xs text-slate-400 pointer-events-none">
@@ -207,11 +207,18 @@
 
     <!-- Top Navigation Bar -->
     <header
-      class="h-16 bg-white border-b border-slate-200/80 px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+      class="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
 
       <!-- Left Brand & Context -->
-      <div class="flex items-center gap-3.5">
-        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm">
+      <div class="flex items-center gap-2.5 sm:gap-3.5">
+        <button type="button" (click)="isMobileSidebarOpen.set(!isMobileSidebarOpen())"
+          class="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+          aria-label="Abrir menú">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
@@ -340,15 +347,25 @@
     </header>
 
     <!-- Contenedor Principal: Sidebar + Contenido -->
-    <div class="flex-1 flex overflow-hidden">
+    <div class="flex-1 flex overflow-hidden relative">
+
+      @if (isMobileSidebarOpen()) {
+      <div class="lg:hidden fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-[1px]" (click)="isMobileSidebarOpen.set(false)"></div>
+      }
 
       <!-- Sidebar -->
-      <aside class="w-60 bg-white border-r border-slate-200/80 p-3.5 flex flex-col gap-1 shadow-xs">
-        <div class="text-[11px] uppercase tracking-wider font-medium text-slate-400 px-3 py-2">
-          Navegación del Sistema
+      <aside
+        [class]="(isMobileSidebarOpen() ? 'translate-x-0 ' : '-translate-x-full ') + 'fixed inset-y-0 left-0 z-40 w-60 bg-white border-r border-slate-200/80 p-3.5 flex flex-col gap-1 shadow-xl lg:shadow-xs overflow-y-auto transition-transform duration-200 lg:static lg:translate-x-0 shrink-0'">
+        <div class="flex items-center justify-between px-3 py-2">
+          <span class="text-[11px] uppercase tracking-wider font-medium text-slate-400">Navegación del Sistema</span>
+          <button type="button" (click)="isMobileSidebarOpen.set(false)" class="lg:hidden p-1 text-slate-400 hover:text-slate-700 rounded-lg">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
-        <button (click)="activeTab.set('tenants')"
+        <button (click)="activeTab.set('tenants'); isMobileSidebarOpen.set(false)"
           [class]="activeTab() === 'tenants' 
               ? 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium transition text-blue-700 bg-blue-50 border border-blue-200/60' 
               : 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-normal transition text-slate-600 hover:bg-slate-50 hover:text-slate-900'">
@@ -363,7 +380,7 @@
             }}</span>
         </button>
 
-        <button (click)="activeTab.set('legal')"
+        <button (click)="activeTab.set('legal'); isMobileSidebarOpen.set(false)"
           [class]="activeTab() === 'legal' 
               ? 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium transition text-blue-700 bg-blue-50 border border-blue-200/60' 
               : 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-normal transition text-slate-600 hover:bg-slate-50 hover:text-slate-900'">
@@ -378,7 +395,7 @@
             legalParameters().length }}</span>
         </button>
 
-        <button (click)="activeTab.set('biometrics')"
+        <button (click)="activeTab.set('biometrics'); isMobileSidebarOpen.set(false)"
           [class]="activeTab() === 'biometrics' 
               ? 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium transition text-blue-700 bg-blue-50 border border-blue-200/60' 
               : 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-normal transition text-slate-600 hover:bg-slate-50 hover:text-slate-900'">
@@ -392,7 +409,7 @@
           <span class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-emerald-50 text-emerald-700">Online</span>
         </button>
 
-        <button (click)="activeTab.set('audit')"
+        <button (click)="activeTab.set('audit'); isMobileSidebarOpen.set(false)"
           [class]="activeTab() === 'audit' 
               ? 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium transition text-blue-700 bg-blue-50 border border-blue-200/60' 
               : 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-normal transition text-slate-600 hover:bg-slate-50 hover:text-slate-900'">
@@ -408,7 +425,7 @@
       </aside>
 
       <!-- Main Content Area -->
-      <main class="flex-1 overflow-y-auto p-7 bg-[#f8fafc]">
+      <main class="flex-1 overflow-y-auto p-3.5 sm:p-6 lg:p-7 bg-[#f8fafc] min-w-0">
 
         <!-- ==================== TAB 1: EMPRESAS INQUILINAS ==================== -->
         @if (activeTab() === 'tenants') {
@@ -1039,23 +1056,30 @@
 
     <!-- Top Navigation Bar del Tenant -->
     <header
-      class="h-16 bg-white border-b border-slate-200/80 px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+      class="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
 
-      <!-- Left: Logotipo o Nombre Comercial de la Empresa -->
-      <div class="flex items-center">
+      <!-- Left: Menú Móvil + Logotipo o Nombre Comercial de la Empresa -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button type="button" (click)="isMobileSidebarOpen.set(!isMobileSidebarOpen())"
+          class="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:bg-slate-100 transition cursor-pointer shrink-0"
+          aria-label="Abrir menú de módulos">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
         @if (companyLogoUrl()) {
         <!-- Logotipo oficial de la empresa (sin texto duplicado para evitar redundancia visual) -->
-        <div class="h-10 max-w-[180px] flex items-center">
-          <img [src]="companyLogoUrl()" [alt]="companyTradeName()" class="max-h-10 max-w-full object-contain">
+        <div class="h-9 sm:h-10 max-w-[130px] sm:max-w-[180px] flex items-center">
+          <img [src]="companyLogoUrl()" [alt]="companyTradeName()" class="max-h-9 sm:max-h-10 max-w-full object-contain">
         </div>
         } @else {
         <!-- Iniciales y Nombre Comercial cuando no hay imagen de logotipo cargada -->
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <div
-            class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-xs font-bold text-sm tracking-wide">
+            class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-xs font-bold text-xs sm:text-sm tracking-wide shrink-0">
             {{ companyTradeName().slice(0, 2).toUpperCase() }}
           </div>
-          <span class="font-bold text-slate-800 tracking-tight text-base sm:text-lg">
+          <span class="font-bold text-slate-800 tracking-tight text-sm sm:text-lg truncate">
             {{ companyTradeName() }}
           </span>
         </div>
@@ -1065,8 +1089,19 @@
       <!-- Center: Espacio limpio y balanceado para el portal de la empresa -->
       <div></div>
 
-      <!-- Right: Perfil de Usuario de la Empresa -->
-      <div class="flex items-center gap-3">
+      <!-- Right: Acceso rápido a Kiosko + Perfil de Usuario de la Empresa -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        @if (canAccessModule('attendance', 'OWN')) {
+        <button type="button" (click)="openAttendanceKiosk()"
+          title="Abrir marcador digital de asistencia (Kiosko Tablet / Móvil)"
+          class="px-2.5 sm:px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/90 rounded-xl text-xs font-medium transition flex items-center gap-1.5 cursor-pointer shadow-2xs">
+          <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          <span>Kiosko</span>
+        </button>
+        }
         <!-- User Dropdown Trigger -->
         <div class="relative">
           <button type="button" (click)="toggleUserDropdown($event)"
@@ -1113,11 +1148,25 @@
     </header>
 
     <!-- Contenedor Principal Tenant: Sidebar + Contenido -->
-    <div class="flex-1 flex overflow-hidden">
+    <div class="flex-1 flex overflow-hidden relative">
 
-      <!-- Sidebar del Tenant (Rediseñado con UX Enterprise) -->
+      @if (isMobileSidebarOpen()) {
+      <div class="lg:hidden fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-[1px]" (click)="isMobileSidebarOpen.set(false)"></div>
+      }
+
+      <!-- Sidebar del Tenant (Responsive Drawer en Móvil/Tablet + Fijo en Desktop) -->
       <aside
-        class="w-64 bg-white border-r border-slate-200/80 p-3.5 flex flex-col gap-1 shadow-xs shrink-0 select-none">
+        [class]="(isMobileSidebarOpen() ? 'translate-x-0 ' : '-translate-x-full ') + 'fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200/80 p-3.5 flex flex-col gap-1 shadow-xl lg:shadow-xs shrink-0 select-none overflow-y-auto transition-transform duration-200 lg:static lg:translate-x-0'">
+
+        <div class="lg:hidden flex items-center justify-between pb-2 mb-1 border-b border-slate-100">
+          <span class="text-xs font-semibold text-slate-700 px-1">{{ companyTradeName() }}</span>
+          <button type="button" (click)="isMobileSidebarOpen.set(false)"
+            class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
 
         <!-- Perfil de Usuario y Foto (Avatar Central Grande) -->
         <div
@@ -1159,7 +1208,7 @@
         </div>
 
         <!-- Botón 1: Resumen Empresa -->
-        <button (click)="tenantTab.set('dashboard')"
+        <button (click)="tenantTab.set('dashboard'); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'dashboard' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1179,7 +1228,7 @@
 
         <!-- Botón 2: Colaboradores -->
         @if (canAccessModule('directory', 'READ')) {
-        <button (click)="tenantTab.set('employees')"
+        <button (click)="tenantTab.set('employees'); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'employees' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1195,7 +1244,7 @@
 
         <!-- Botón 3: Planilla y Boletas -->
         @if (canAccessModule('payroll', 'READ') || canAccessModule('payslips', 'OWN')) {
-        <button (click)="tenantTab.set('payroll')"
+        <button (click)="tenantTab.set('payroll'); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'payroll' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1211,7 +1260,7 @@
 
         <!-- Botón 4: Control de Asistencia & Biometría -->
         @if (canAccessModule('attendance', 'OWN')) {
-        <button (click)="tenantTab.set('attendance'); loadTenantAttendance()"
+        <button (click)="tenantTab.set('attendance'); loadTenantAttendance(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'attendance' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1227,7 +1276,7 @@
 
         <!-- Botón 5: Adelantos de Sueldo -->
         @if (canAccessModule('advances_vales', 'OWN')) {
-        <button (click)="tenantTab.set('advances'); loadAdvancesData()"
+        <button (click)="tenantTab.set('advances'); loadAdvancesData(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'advances' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1247,7 +1296,7 @@
         </button>
 
         <!-- Botón 6: Vales y Consumos -->
-        <button (click)="tenantTab.set('vales'); loadValesData()"
+        <button (click)="tenantTab.set('vales'); loadValesData(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'vales' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1268,7 +1317,7 @@
 
         <!-- Botón 5: Almacén -->
         @if (canAccessModule('warehouse', 'READ')) {
-        <button (click)="tenantTab.set('warehouse'); loadWarehouseData()"
+        <button (click)="tenantTab.set('warehouse'); loadWarehouseData(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'warehouse' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1284,7 +1333,7 @@
 
         <!-- Botón 6: Control -->
         @if (canAccessModule('closing', 'READ')) {
-        <button (click)="tenantTab.set('control'); loadControlData()"
+        <button (click)="tenantTab.set('control'); loadControlData(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'control' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1305,7 +1354,7 @@
         </div>
 
         <!-- Botón 7: Usuarios del Sistema -->
-        <button (click)="tenantTab.set('users')"
+        <button (click)="tenantTab.set('users'); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'users' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1324,7 +1373,7 @@
 
         @if (canAccessModule('settings', 'READ')) {
         <!-- Botón 8: Configuración -->
-        <button (click)="tenantTab.set('settings')"
+        <button (click)="tenantTab.set('settings'); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'settings' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -1343,7 +1392,7 @@
       </aside>
 
       <!-- Contenido Dinámico de la Empresa -->
-      <main class="flex-1 overflow-y-auto p-8">
+      <main class="flex-1 overflow-y-auto p-3.5 sm:p-6 lg:p-8 min-w-0">
 
         <!-- ==================== TAB 1: RESUMEN / DASHBOARD EMPRESA ==================== -->
         @if (tenantTab() === 'dashboard') {
@@ -1663,8 +1712,8 @@
                 <p class="text-xs text-slate-400 mt-0.5">Colaboradores activos registrados en el T-Registro de la
                   empresa ({{ filteredDashboardEmployees().length }} activos)</p>
               </div>
-              <div class="flex items-center gap-3">
-                <div class="relative w-64">
+              <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
+                <div class="relative flex-1 sm:flex-initial w-full sm:w-64">
                   <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -2954,7 +3003,7 @@
                 tablet digital y cálculo de jornada legal PDT PLAME</p>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
               <!-- Importar Archivo de Huellero / Workera (Excel/CSV) -->
               <button type="button" (click)="openWorkeraImport()"
                 class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
@@ -4487,7 +4536,7 @@
             </div>
 
             <!-- Toolbar: Acciones Principales -->
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
               @if (hasModuleWrite('advances_vales')) {
               <button type="button" (click)="openNewAdvanceModal()"
                 class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-medium transition shadow-xs flex items-center gap-1.5 cursor-pointer">
@@ -12687,153 +12736,161 @@
   @if (isAttendanceKioskOpen()) {
   <div class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col overflow-y-auto select-none animate-fade">
 
-    <!-- Barra Superior de Kiosko -->
+    <!-- Barra Superior de Kiosko (Responsive Móvil / Tablet / Desktop) -->
     <header
-      class="px-4 sm:px-8 py-3.5 border-b border-slate-800/80 bg-slate-900/90 backdrop-blur-md flex items-center justify-between sticky top-0 z-20">
+      class="safe-pt px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
       <!-- Marca y Título -->
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
         <div
-          class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-400 flex items-center justify-center text-slate-950 font-black shadow-md shadow-amber-500/20 text-lg">
+          class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-400 flex items-center justify-center text-slate-950 font-black shadow-md shadow-amber-500/20 text-sm sm:text-lg shrink-0">
           PR
         </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="text-amber-400 font-bold tracking-wider text-base sm:text-lg">PÍO RICO</span>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <span class="text-amber-400 font-bold tracking-wider text-sm sm:text-lg truncate">PÍO RICO</span>
             <span
-              class="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
-              Tablet Local
+              class="hidden sm:inline-block text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
+              Kiosko
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 tracking-wider uppercase font-medium">Marcador Digital de Asistencia</p>
+          <p class="hidden sm:block text-[11px] text-slate-400 tracking-wider uppercase font-medium">Marcador Digital de Asistencia</p>
         </div>
       </div>
 
-      <!-- Reloj Gigante Digital Central -->
-      <div class="flex flex-col items-center">
-        <div class="text-2xl sm:text-3xl lg:text-4xl font-mono font-bold text-white tracking-widest drop-shadow-sm">
+      <!-- Reloj Digital Central -->
+      <div class="flex flex-col items-center order-3 w-full sm:w-auto sm:order-none pt-1 sm:pt-0 border-t border-slate-800/60 sm:border-t-0">
+        <div class="text-2xl sm:text-3xl lg:text-4xl font-mono font-bold text-white tracking-widest drop-shadow-sm leading-none">
           {{ kioskClockTime() }}
         </div>
-        <div class="text-[11px] sm:text-xs text-slate-400 font-medium capitalize">
+        <div class="text-[10px] sm:text-xs text-slate-400 font-medium capitalize mt-0.5">
           {{ kioskClockDate() }}
         </div>
       </div>
 
       <!-- Estado de Conexión y Salida de Supervisor -->
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         @if (kioskWifiOnline()) {
         <div
-          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span>En Línea</span>
+          <span class="hidden sm:inline">En Línea</span>
         </div>
         } @else {
         <div
-          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
           <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-          <span>Modo Offline</span>
+          <span>Offline</span>
         </div>
         }
 
         @if (kioskOfflinePendingCount() > 0) {
         <button type="button" (click)="syncOfflineKioskPunches()"
-          class="px-2.5 py-1 rounded-full text-xs bg-amber-400 text-slate-950 font-semibold flex items-center gap-1 cursor-pointer shadow-xs">
-          <span>{{ kioskOfflinePendingCount() }} pendientes</span>
+          class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs bg-amber-400 text-slate-950 font-semibold flex items-center gap-1 cursor-pointer shadow-xs">
+          <span>{{ kioskOfflinePendingCount() }} pend.</span>
         </button>
         }
 
         <!-- Botón de Salida -->
         <button type="button" (click)="closeAttendanceKiosk(true)"
-          class="px-3.5 py-2 bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 rounded-xl border border-slate-700/80 hover:border-rose-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shadow-xs">
+          class="px-3 sm:px-3.5 py-1.5 sm:py-2 min-h-[38px] bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 rounded-xl border border-slate-700/80 hover:border-rose-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shadow-xs">
           <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
           </svg>
-          <span class="inline">Salir</span>
+          <span>Salir</span>
         </button>
       </div>
     </header>
 
-    <!-- Cuerpo Principal del Kiosko -->
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col justify-center">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <!-- Cuerpo Principal del Kiosko (Orden Ergonómico en Móvil/Tablet Vertical y Lado a Lado en Horizontal) -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 lg:p-8 safe-pb flex flex-col justify-start lg:justify-center">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-6 items-stretch">
 
-        <!-- Columna Izquierda: Cámara / Tarjeta de Confirmación / Historial (5 cols) -->
-        <div class="lg:col-span-5 flex flex-col justify-between gap-4">
+        <!-- Columna Izquierda (en Móvil usa 'contents' para reordenar visor, resultado, guía e historial alrededor del teclado) -->
+        <div class="contents lg:flex lg:col-span-5 lg:flex-col lg:justify-between lg:gap-4">
 
-          <!-- Visor de Validación Facial (Cámara Web / Frontal de la Tablet) -->
+          <!-- Visor de Validación Facial (Compacto en Móvil, Grande en Tablet Landscape/Desktop) -->
           <div
-            class="relative bg-slate-900/90 rounded-3xl border border-slate-800/80 overflow-hidden p-5 flex flex-col items-center justify-center min-h-[240px] shadow-xl">
+            class="order-1 lg:order-none relative bg-slate-900/90 rounded-2xl sm:rounded-3xl border border-slate-800/80 overflow-hidden p-3 sm:p-4 lg:p-5 flex flex-row lg:flex-col items-center lg:justify-center gap-3.5 lg:gap-0 min-h-0 lg:min-h-[240px] shadow-xl">
             @if (isKioskCameraActive()) {
-            <div class="relative">
+            <div class="relative shrink-0">
               <video id="kioskCameraVideo" autoplay playsinline muted
-                class="w-44 h-44 object-cover rounded-full border-4 border-amber-500/40 shadow-inner"></video>
+                class="w-16 h-16 sm:w-24 sm:h-24 lg:w-44 lg:h-44 object-cover rounded-full border-2 lg:border-4 border-amber-500/40 shadow-inner -scale-x-100"></video>
               <div class="absolute inset-0 rounded-full border border-dashed border-amber-400/50 pointer-events-none">
               </div>
             </div>
-            <div class="mt-3 flex items-center gap-2 text-xs text-slate-400">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>Cámara activa • Verificación fotográfica</span>
+            <div class="lg:mt-3 flex flex-col lg:items-center text-left lg:text-center min-w-0">
+              <div class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                <span>Cámara activa</span>
+              </div>
+              <span class="text-[11px] text-slate-400 mt-0.5 truncate">Verificación fotográfica automática</span>
             </div>
             } @else {
             <div
-              class="w-32 h-32 rounded-full bg-slate-800/80 border-2 border-dashed border-slate-700 flex flex-col items-center justify-center text-slate-500">
-              <svg class="w-12 h-12 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              class="w-14 h-14 sm:w-20 sm:h-20 lg:w-32 lg:h-32 rounded-full bg-slate-800/80 border-2 border-dashed border-slate-700 flex flex-col items-center justify-center text-slate-500 shrink-0">
+              <svg class="w-7 h-7 sm:w-9 sm:h-9 lg:w-12 lg:h-12 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                   d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span class="text-[10px] mt-1 text-slate-400 font-medium">Marcador por DNI</span>
+              <span class="hidden lg:block text-[10px] mt-1 text-slate-400 font-medium">Marcador por DNI</span>
             </div>
-            <p class="text-xs text-slate-400 mt-3 text-center">Identifíquese con su DNI para validar su jornada</p>
+            <div class="lg:mt-3 text-left lg:text-center min-w-0">
+              <div class="text-xs font-medium text-slate-200 lg:hidden">Marcador por DNI</div>
+              <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5">Identifíquese con su DNI para validar su jornada</p>
+            </div>
             }
           </div>
 
-          <!-- Tarjeta de Resultado Dinámica -->
-          <div class="flex-1 flex flex-col">
-            @if (!kioskLastPunchResult()) {
+          <!-- Tarjeta de Resultado Dinámica (Arriba del teclado en móvil cuando hay respuesta; Guía queda abajo del teclado en móvil) -->
+          @if (!kioskLastPunchResult()) {
+          <div class="order-4 lg:order-none lg:flex-1 flex flex-col">
             <!-- Guía de Marcaciones -->
-            <div class="bg-slate-900/70 rounded-3xl p-5 border border-slate-800/80 flex-1 flex flex-col justify-center">
-              <h4 class="text-sm font-semibold text-white mb-2.5 flex items-center gap-2">
-                <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <div class="bg-slate-900/70 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-800/80 flex-1 flex flex-col justify-center">
+              <h4 class="text-xs sm:text-sm font-semibold text-white mb-2 sm:mb-2.5 flex items-center gap-2">
+                <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>Secuencia Laboral Automática</span>
               </h4>
-              <div class="space-y-2 text-xs text-slate-300">
-                <div class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-300">
+                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">1°</span>
-                  <span><strong>Ingreso:</strong> Registro de entrada (tolerancia 15 min)</span>
+                  <span><strong>Ingreso:</strong> Entrada (tolerancia 15 min)</span>
                 </div>
-                <div class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
+                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">2°</span>
-                  <span><strong>Refrigerio:</strong> Salida a descanso (30 min de ley)</span>
+                  <span><strong>Refrigerio:</strong> Salida (30 min de ley)</span>
                 </div>
-                <div class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
+                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">3°</span>
-                  <span><strong>Retorno:</strong> Vuelta de refrigerio (alerta de exceso)</span>
+                  <span><strong>Retorno:</strong> Vuelta de refrigerio</span>
                 </div>
-                <div class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
+                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">4°</span>
-                  <span><strong>Salida:</strong> Cierre de jornada y horas extras</span>
+                  <span><strong>Salida:</strong> Cierre y horas extras</span>
                 </div>
               </div>
             </div>
-            } @else if (kioskLastPunchResult()?.success) {
+          </div>
+          } @else if (kioskLastPunchResult()?.success) {
+          <div class="order-2 lg:order-none lg:flex-1 flex flex-col">
             <!-- Tarjeta de Confirmación de Éxito -->
             <div
-              class="bg-gradient-to-br from-emerald-950/70 via-slate-900 to-slate-950 rounded-3xl p-5 border border-emerald-500/40 shadow-2xl flex-1 flex flex-col justify-between animate-fade">
+              class="bg-gradient-to-br from-emerald-950/80 via-slate-900 to-slate-950 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-emerald-500/40 shadow-2xl flex-1 flex flex-col justify-between animate-fade">
               <div>
-                <div class="flex items-start gap-3.5">
+                <div class="flex items-start gap-3">
                   @if (kioskLastPunchResult()?.snapshotUrl) {
                   <img [src]="kioskLastPunchResult()?.snapshotUrl"
-                    class="w-14 h-14 rounded-2xl object-cover border-2 border-emerald-400 shadow-md shrink-0">
+                    class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-emerald-400 shadow-md shrink-0">
                   } @else {
                   <div
-                    class="w-14 h-14 rounded-2xl bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 font-bold text-lg shrink-0">
+                    class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 font-bold text-base sm:text-lg shrink-0">
                     {{ kioskLastPunchResult()?.employee?.fullName?.slice(0, 2)?.toUpperCase() || 'PR' }}
                   </div>
                   }
@@ -12842,10 +12899,10 @@
                       class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400 text-slate-950 uppercase tracking-wide mb-1">
                       ✓ {{ kioskLastPunchResult()?.punchLabel }}
                     </span>
-                    <h3 class="text-base font-bold text-white tracking-tight truncate">
+                    <h3 class="text-sm sm:text-base font-bold text-white tracking-tight truncate">
                       {{ kioskLastPunchResult()?.employee?.fullName }}
                     </h3>
-                    <p class="text-xs text-slate-300">
+                    <p class="text-[11px] sm:text-xs text-slate-300">
                       {{ kioskLastPunchResult()?.employee?.position || 'Colaborador' }} • DNI {{
                       kioskLastPunchResult()?.employee?.documentNumber }}
                     </p>
@@ -12853,48 +12910,50 @@
                 </div>
 
                 <div
-                  class="mt-3 p-3 bg-emerald-950/80 rounded-2xl border border-emerald-800/60 text-xs text-emerald-200">
+                  class="mt-2.5 p-2.5 sm:p-3 bg-emerald-950/80 rounded-xl sm:rounded-2xl border border-emerald-800/60 text-xs text-emerald-200">
                   {{ kioskLastPunchResult()?.message }}
                 </div>
               </div>
 
-              <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between">
+              <div class="mt-2.5 pt-2.5 border-t border-slate-800/80 flex items-center justify-between">
                 <span class="text-[11px] text-slate-400">Reinicio en {{ kioskAutoResetCountdown() }}s</span>
                 <button type="button" (click)="kioskKeypadClear()"
-                  class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-xs text-white rounded-lg transition cursor-pointer">
+                  class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-white rounded-lg transition cursor-pointer">
                   Siguiente →
                 </button>
               </div>
             </div>
-            } @else {
+          </div>
+          } @else {
+          <div class="order-2 lg:order-none lg:flex-1 flex flex-col">
             <!-- Tarjeta de Error -->
             <div
-              class="bg-gradient-to-br from-rose-950/70 via-slate-900 to-slate-950 rounded-3xl p-5 border border-rose-500/40 shadow-2xl flex-1 flex flex-col justify-between animate-fade">
+              class="bg-gradient-to-br from-rose-950/80 via-slate-900 to-slate-950 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-rose-500/40 shadow-2xl flex-1 flex flex-col justify-between animate-fade">
               <div class="flex items-start gap-3 text-rose-400">
-                <svg class="w-8 h-8 shrink-0 text-rose-400 mt-0.5" fill="none" viewBox="0 0 24 24"
+                <svg class="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-rose-400 mt-0.5" fill="none" viewBox="0 0 24 24"
                   stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
-                <div>
+                <div class="min-w-0">
                   <h3 class="text-sm font-bold text-white">No se pudo registrar la marcación</h3>
                   <p class="text-xs text-rose-300 mt-1">{{ kioskLastPunchResult()?.message }}</p>
                 </div>
               </div>
 
-              <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between">
+              <div class="mt-2.5 pt-2.5 border-t border-slate-800/80 flex items-center justify-between">
                 <span class="text-[11px] text-slate-400">Reintentando en {{ kioskAutoResetCountdown() }}s</span>
                 <button type="button" (click)="kioskKeypadClear()"
-                  class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-xs text-white rounded-lg transition cursor-pointer">
+                  class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-white rounded-lg transition cursor-pointer">
                   Intentar de nuevo
                 </button>
               </div>
             </div>
-            }
           </div>
+          }
 
-          <!-- Historial Rápido de Marcaciones en esta Tablet -->
-          <div class="bg-slate-900/60 rounded-2xl p-3 border border-slate-800/60">
+          <!-- Historial Rápido de Marcaciones en esta Tablet/Móvil -->
+          <div class="order-5 lg:order-none bg-slate-900/60 rounded-2xl p-3 border border-slate-800/60">
             <span class="text-[10px] text-slate-400 uppercase tracking-widest font-semibold block mb-1.5">Últimas
               Marcaciones en este Local</span>
             <div class="space-y-1 max-h-28 overflow-y-auto">
@@ -12929,26 +12988,27 @@
         </div>
 
         <!-- Columna Derecha: Teclado Numérico Táctil y Botón de Marcación (7 cols) -->
-        <div class="lg:col-span-7 flex flex-col justify-center max-w-lg mx-auto w-full">
+        <div class="order-3 lg:order-none lg:col-span-7 flex flex-col justify-center max-w-lg mx-auto w-full">
 
           <!-- Pantalla Display de DNI -->
-          <div class="mb-4">
-            <label class="block text-xs uppercase tracking-widest text-slate-400 font-semibold mb-2 text-center">
+          <div class="mb-3 sm:mb-4">
+            <label class="block text-[11px] sm:text-xs uppercase tracking-widest text-slate-400 font-semibold mb-1.5 sm:mb-2 text-center">
               DIGITE SU NÚMERO DE DNI
             </label>
             <div
-              class="relative bg-slate-950 border-2 border-slate-700/80 focus-within:border-amber-400 rounded-3xl p-4 transition shadow-2xl flex items-center justify-center min-h-[74px]">
+              class="relative bg-slate-950 border-2 border-slate-700/80 focus-within:border-amber-400 rounded-2xl sm:rounded-3xl p-3 sm:p-4 transition shadow-2xl flex items-center justify-center min-h-[58px] sm:min-h-[74px]">
               @if (kioskDocumentInput().length === 0) {
-              <span class="text-slate-600 font-mono text-3xl sm:text-4xl tracking-widest text-center">_ _ _ _ _ _ _
+              <span class="text-slate-600 font-mono text-2xl sm:text-4xl tracking-widest text-center">_ _ _ _ _ _ _
                 _</span>
               } @else {
-              <span class="text-amber-400 font-mono font-bold text-3xl sm:text-4xl tracking-widest text-center">{{
+              <span class="text-amber-400 font-mono font-bold text-2xl sm:text-4xl tracking-widest text-center">{{
                 kioskDocumentInput() }}</span>
               }
               @if (kioskDocumentInput().length > 0) {
               <button type="button" (click)="kioskKeypadClear()"
-                class="absolute right-4 p-2 text-slate-500 hover:text-white rounded-full hover:bg-slate-800 transition cursor-pointer">
-                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                aria-label="Borrar DNI"
+                class="absolute right-3 sm:right-4 p-2 text-slate-500 hover:text-white rounded-full hover:bg-slate-800 transition cursor-pointer">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -12956,30 +13016,30 @@
             </div>
           </div>
 
-          <!-- Teclado Numérico Táctil 3x4 Grande para Tablet -->
-          <div class="grid grid-cols-3 gap-2.5 sm:gap-3.5 my-1">
+          <!-- Teclado Numérico Táctil 3x4 Optimizado para Dedos en Móvil y Tablet -->
+          <div class="grid grid-cols-3 gap-2 sm:gap-3.5 my-1">
             @for (d of ['1','2','3','4','5','6','7','8','9']; track d) {
             <button type="button" (click)="kioskKeypadPress(d)"
-              class="min-h-[64px] sm:min-h-[72px] bg-slate-800/80 hover:bg-slate-700/90 active:scale-95 text-white font-mono font-semibold text-2xl sm:text-3xl rounded-2xl border border-slate-700/80 shadow-md transition flex items-center justify-center cursor-pointer">
+              class="min-h-[54px] sm:min-h-[68px] lg:min-h-[72px] bg-slate-800/80 hover:bg-slate-700/90 active:bg-amber-500/20 active:border-amber-400/50 active:scale-95 text-white font-mono font-semibold text-2xl sm:text-3xl rounded-xl sm:rounded-2xl border border-slate-700/80 shadow-md transition flex items-center justify-center cursor-pointer select-none">
               {{ d }}
             </button>
             }
             <!-- Fila 4: Borrar, 0, Limpiar -->
             <button type="button" (click)="kioskKeypadBackspace()"
-              class="min-h-[64px] sm:min-h-[72px] bg-slate-800/50 hover:bg-slate-700/80 active:scale-95 text-slate-300 font-medium text-xs sm:text-sm rounded-2xl border border-slate-700/70 shadow-md transition flex flex-col items-center justify-center cursor-pointer gap-0.5">
-              <svg class="w-6 h-6 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              class="min-h-[54px] sm:min-h-[68px] lg:min-h-[72px] bg-slate-800/50 hover:bg-slate-700/80 active:scale-95 text-slate-300 font-medium text-[11px] sm:text-sm rounded-xl sm:rounded-2xl border border-slate-700/70 shadow-md transition flex flex-col items-center justify-center cursor-pointer gap-0.5 select-none">
+              <svg class="w-5 h-5 sm:w-6 sm:h-6 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
               </svg>
               <span>Borrar</span>
             </button>
             <button type="button" (click)="kioskKeypadPress('0')"
-              class="min-h-[64px] sm:min-h-[72px] bg-slate-800/80 hover:bg-slate-700/90 active:scale-95 text-white font-mono font-semibold text-2xl sm:text-3xl rounded-2xl border border-slate-700/80 shadow-md transition flex items-center justify-center cursor-pointer">
+              class="min-h-[54px] sm:min-h-[68px] lg:min-h-[72px] bg-slate-800/80 hover:bg-slate-700/90 active:bg-amber-500/20 active:border-amber-400/50 active:scale-95 text-white font-mono font-semibold text-2xl sm:text-3xl rounded-xl sm:rounded-2xl border border-slate-700/80 shadow-md transition flex items-center justify-center cursor-pointer select-none">
               0
             </button>
             <button type="button" (click)="kioskKeypadClear()"
-              class="min-h-[64px] sm:min-h-[72px] bg-slate-800/50 hover:bg-rose-950/40 hover:text-rose-300 active:scale-95 text-slate-400 font-medium text-xs sm:text-sm rounded-2xl border border-slate-700/70 shadow-md transition flex flex-col items-center justify-center cursor-pointer gap-0.5">
-              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              class="min-h-[54px] sm:min-h-[68px] lg:min-h-[72px] bg-slate-800/50 hover:bg-rose-950/40 hover:text-rose-300 active:scale-95 text-slate-400 font-medium text-[11px] sm:text-sm rounded-xl sm:rounded-2xl border border-slate-700/70 shadow-md transition flex flex-col items-center justify-center cursor-pointer gap-0.5 select-none">
+              <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
@@ -12991,16 +13051,16 @@
           <button type="button" (click)="submitKioskPunch()"
             [disabled]="kioskDocumentInput().length < 4 || isKioskPunching()"
             [class]="kioskDocumentInput().length >= 4 && !isKioskPunching()
-                ? 'mt-3 w-full py-4 sm:py-5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 text-slate-950 font-bold text-lg sm:text-xl rounded-2xl shadow-xl shadow-amber-500/25 transition flex items-center justify-center gap-3 cursor-pointer'
-                : 'mt-3 w-full py-4 sm:py-5 bg-slate-800/60 text-slate-500 font-semibold text-base sm:text-lg rounded-2xl border border-slate-800 cursor-not-allowed flex items-center justify-center gap-2'">
+                ? 'mt-2.5 sm:mt-3 w-full py-3.5 sm:py-5 min-h-[54px] bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 text-slate-950 font-bold text-base sm:text-xl rounded-xl sm:rounded-2xl shadow-xl shadow-amber-500/25 transition flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer'
+                : 'mt-2.5 sm:mt-3 w-full py-3.5 sm:py-5 min-h-[54px] bg-slate-800/60 text-slate-500 font-semibold text-sm sm:text-lg rounded-xl sm:rounded-2xl border border-slate-800 cursor-not-allowed flex items-center justify-center gap-2'">
             @if (isKioskPunching()) {
-            <svg class="w-6 h-6 animate-spin text-slate-950" fill="none" viewBox="0 0 24 24">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6 animate-spin text-slate-950" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
             </svg>
             <span>REGISTRANDO MARCACIÓN...</span>
             } @else {
-            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
             </svg>
             <span>REGISTRAR MARCACIÓN</span>
@@ -13018,7 +13078,7 @@
   <!-- Modal de PIN para Salir de Modo Kiosko -->
   @if (kioskExitPinModalOpen()) {
   <div class="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-slate-100">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl text-slate-100">
       <div class="flex items-center gap-3 pb-3 border-b border-slate-800 mb-4">
         <div
           class="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
@@ -13036,7 +13096,7 @@
       <div class="space-y-4">
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">PIN de Seguridad (Por defecto: 1234)</label>
-          <input type="password" maxlength="8" [ngModel]="kioskExitPinInput()"
+          <input type="password" inputmode="numeric" maxlength="8" [ngModel]="kioskExitPinInput()"
             (ngModelChange)="kioskExitPinInput.set($event)" placeholder="••••"
             class="w-full text-center tracking-widest text-xl px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-400 transition font-mono">
         </div>
