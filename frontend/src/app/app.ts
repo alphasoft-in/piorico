@@ -3016,45 +3016,11 @@ export class App implements OnInit {
         const raw = localStorage.getItem('piorico_advances');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) return parsed;
         }
       }
     } catch (_) { }
-    return [
-      {
-        id: 'adv-1',
-        code: 'ADE-001',
-        employeeId: 'emp-1',
-        employeeName: 'TIPIANI AUDANTE, RUBEN ESTEBAN',
-        employeeDocument: '42578369',
-        employeePosition: 'Gerente',
-        date: '2026-11-10',
-        amount: 350.00,
-        reason: 'Adelanto de Quincena (Noviembre 2026)',
-        paymentMethod: 'TRANSFERENCIA',
-        bankName: 'BCP',
-        status: 'PENDING',
-        notes: 'Autorizado por Administración Central',
-        createdAt: '2026-11-10T10:00:00.000Z'
-      },
-      {
-        id: 'adv-2',
-        code: 'ADE-002',
-        employeeId: 'emp-1',
-        employeeName: 'TIPIANI AUDANTE, RUBEN ESTEBAN',
-        employeeDocument: '42578369',
-        employeePosition: 'Gerente',
-        date: '2026-10-15',
-        amount: 200.00,
-        reason: 'Adelanto extraordinario de salud y movilidad',
-        paymentMethod: 'EFECTIVO',
-        status: 'DEDUCTED',
-        deductedAt: '2026-10-31',
-        deductedIn: 'PLANILLA',
-        notes: 'Descontado en planilla mensual Octubre 2026',
-        createdAt: '2026-10-15T15:00:00.000Z'
-      }
-    ];
+    return [];
   }
 
   initStoredVales(): Vale[] {
@@ -3063,66 +3029,11 @@ export class App implements OnInit {
         const raw = localStorage.getItem('piorico_vales');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) return parsed;
         }
       }
     } catch (_) { }
-    return [
-      {
-        id: 'val-1',
-        code: 'VAL-001',
-        type: 'CONSUMO_POLLERIA',
-        typeName: 'Vale de Consumo / Pollería',
-        date: '2026-11-12',
-        amount: 85.00,
-        hasEmployee: true,
-        employeeId: 'emp-1',
-        employeeName: 'TIPIANI AUDANTE, RUBEN ESTEBAN',
-        employeeDocument: '42578369',
-        employeePosition: 'Gerente',
-        isDeductibleFromLiquidation: true,
-        reason: '1 Pollo a la Brasa + Papas + Ensalada Familiar + Chicha 1L',
-        authorizedBy: 'Roberto Tipiani',
-        status: 'PENDING',
-        notes: 'Consumo presencial en salón principal Pío Rico',
-        createdAt: '2026-11-12T19:30:00.000Z'
-      },
-      {
-        id: 'val-2',
-        code: 'VAL-002',
-        type: 'MERCADERIA',
-        typeName: 'Vale de Mercadería / Tienda',
-        date: '2026-11-18',
-        amount: 120.00,
-        hasEmployee: true,
-        employeeId: 'emp-1',
-        employeeName: 'TIPIANI AUDANTE, RUBEN ESTEBAN',
-        employeeDocument: '42578369',
-        employeePosition: 'Gerente',
-        isDeductibleFromLiquidation: true,
-        reason: 'Víveres e insumos autorizados para retiro personal',
-        authorizedBy: 'Roberto Tipiani',
-        status: 'PENDING',
-        notes: 'Descontar al cierre de mes o en liquidación',
-        createdAt: '2026-11-18T14:00:00.000Z'
-      },
-      {
-        id: 'val-3',
-        code: 'VAL-003',
-        type: 'CAJA_CHICA',
-        typeName: 'Vale de Caja Chica / Operativo',
-        date: '2026-11-20',
-        amount: 150.00,
-        hasEmployee: false,
-        beneficiaryDescription: 'Técnico Sanitario - Mantenimiento Trampa Grasa',
-        isDeductibleFromLiquidation: false,
-        reason: 'Mantenimiento preventivo sanitario y cambio de válvula',
-        authorizedBy: 'Roberto Tipiani',
-        status: 'PENDING',
-        notes: 'Gasto operativo del local - No aplicable a colaborador',
-        createdAt: '2026-11-20T11:00:00.000Z'
-      }
-    ];
+    return [];
   }
 
   loadAdvancesData(tenantIdParam?: string): void {
@@ -3685,62 +3596,9 @@ export class App implements OnInit {
       }
     }
 
-    // Catálogo maestro inicial adaptado a Pío Rico
-    const defaultItems: WarehouseItem[] = [
-      { id: 'wh-1', code: 'INS-001', name: 'Pollo Entero Eviscerado (1.8 - 2.0 kg)', category: 'carnes', unit: 'Unid', currentStock: 85, minStock: 30, idealStock: 120, unitCost: 17.50, lastSupplier: 'San Fernando S.A.', status: 'OPTIMO', updatedAt: '2026-11-25 10:30' },
-      { id: 'wh-2', code: 'INS-002', name: 'Molleja de Pollo Fresca', category: 'carnes', unit: 'Kg', currentStock: 14, minStock: 10, idealStock: 35, unitCost: 12.00, lastSupplier: 'San Fernando S.A.', status: 'POR_AGOTAR', updatedAt: '2026-11-25 09:15' },
-      { id: 'wh-3', code: 'INS-003', name: 'Corazón de Pollo / Res (Anticuchera)', category: 'carnes', unit: 'Kg', currentStock: 18, minStock: 12, idealStock: 40, unitCost: 22.00, lastSupplier: 'Avícola Santa Anita S.A.C.', status: 'OPTIMO', updatedAt: '2026-11-24 16:00' },
-      { id: 'wh-4', code: 'INS-004', name: 'Filete de Pechuga de Pollo', category: 'carnes', unit: 'Kg', currentStock: 25, minStock: 15, idealStock: 50, unitCost: 19.80, lastSupplier: 'San Fernando S.A.', status: 'OPTIMO', updatedAt: '2026-11-25 08:30' },
-      { id: 'wh-5', code: 'INS-005', name: 'Chuleta Parrillera de Cerdo', category: 'carnes', unit: 'Kg', currentStock: 12, minStock: 10, idealStock: 30, unitCost: 18.50, lastSupplier: 'Frigorífico Razzeto', status: 'POR_AGOTAR', updatedAt: '2026-11-24 17:30' },
-      { id: 'wh-6', code: 'INS-006', name: 'Lomo Fino / Bife Parrillero', category: 'carnes', unit: 'Kg', currentStock: 8, minStock: 10, idealStock: 25, unitCost: 38.00, lastSupplier: 'Frigorífico Razzeto', status: 'CRITICO', updatedAt: '2026-11-25 07:00' },
-      { id: 'wh-7', code: 'INS-007', name: 'Chorizo Parrillero Ahumado', category: 'carnes', unit: 'Kg', currentStock: 16, minStock: 8, idealStock: 30, unitCost: 24.00, lastSupplier: 'Embutidos Otto Kunz', status: 'OPTIMO', updatedAt: '2026-11-23 11:00' },
-      
-      { id: 'wh-8', code: 'INS-008', name: 'Papa Canchán / Yungay Seleccionada', category: 'verduras', unit: 'Saco 50kg', currentStock: 12, minStock: 5, idealStock: 20, unitCost: 95.00, lastSupplier: 'Comercializadora Mayorista La Parada', status: 'OPTIMO', updatedAt: '2026-11-25 06:30' },
-      { id: 'wh-9', code: 'INS-009', name: 'Lechuga Criolla e Hidropónica Fresca', category: 'verduras', unit: 'Docena', currentStock: 6, minStock: 8, idealStock: 25, unitCost: 14.00, lastSupplier: 'Distribuidora Agrícola Lurín', status: 'CRITICO', updatedAt: '2026-11-25 07:45' },
-      { id: 'wh-10', code: 'INS-010', name: 'Limón Sutil Seleccionado', category: 'verduras', unit: 'Malla 20kg', currentStock: 5, minStock: 3, idealStock: 10, unitCost: 75.00, lastSupplier: 'Comercializadora Mayorista La Parada', status: 'OPTIMO', updatedAt: '2026-11-24 15:20' },
-      { id: 'wh-11', code: 'INS-011', name: 'Cebolla Roja Calidad A', category: 'verduras', unit: 'Saco 50kg', currentStock: 4, minStock: 2, idealStock: 8, unitCost: 80.00, lastSupplier: 'Comercializadora Mayorista La Parada', status: 'OPTIMO', updatedAt: '2026-11-23 09:00' },
-
-      { id: 'wh-12', code: 'INS-012', name: 'Carbón Vegetal de Algarrobo', category: 'abarrotes', unit: 'Saco 40kg', currentStock: 35, minStock: 15, idealStock: 60, unitCost: 65.00, lastSupplier: 'Carbones del Norte E.I.R.L.', status: 'OPTIMO', updatedAt: '2026-11-25 11:20' },
-      { id: 'wh-13', code: 'INS-013', name: 'Aceite Vegetal Gran Cocina', category: 'abarrotes', unit: 'Bidón 20L', currentStock: 14, minStock: 6, idealStock: 25, unitCost: 135.00, lastSupplier: 'Alicorp S.A.A.', status: 'OPTIMO', updatedAt: '2026-11-24 10:15' },
-      { id: 'wh-14', code: 'INS-014', name: 'Ají Panca Especial Molido Puro', category: 'abarrotes', unit: 'Balde 10kg', currentStock: 3, minStock: 4, idealStock: 12, unitCost: 68.00, lastSupplier: 'Especias & Salsas Peruanas', status: 'CRITICO', updatedAt: '2026-11-25 12:00' },
-      { id: 'wh-15', code: 'INS-015', name: 'Vinagre Tinto Especial Maceración', category: 'abarrotes', unit: 'Galón 4L', currentStock: 8, minStock: 4, idealStock: 15, unitCost: 18.50, lastSupplier: 'Alicorp S.A.A.', status: 'OPTIMO', updatedAt: '2026-11-22 14:00' },
-      { id: 'wh-16', code: 'INS-016', name: 'Sillao Oriental Kikkoman / Superior', category: 'abarrotes', unit: 'Galón 4L', currentStock: 9, minStock: 5, idealStock: 18, unitCost: 42.00, lastSupplier: 'Ajinomoto del Perú S.A.', status: 'OPTIMO', updatedAt: '2026-11-23 16:30' },
-      { id: 'wh-17', code: 'INS-017', name: 'Sal Yodada Industrial de Cocina', category: 'abarrotes', unit: 'Saco 25kg', currentStock: 7, minStock: 3, idealStock: 15, unitCost: 28.00, lastSupplier: 'Emsal S.A.', status: 'OPTIMO', updatedAt: '2026-11-20 10:00' },
-
-      { id: 'wh-18', code: 'INS-018', name: 'Inca Kola 1.5L No Retornable', category: 'bebidas', unit: 'Paq. 6u', currentStock: 28, minStock: 10, idealStock: 45, unitCost: 32.50, lastSupplier: 'Arca Continental Lindley S.A.', status: 'OPTIMO', updatedAt: '2026-11-25 08:00' },
-      { id: 'wh-19', code: 'INS-019', name: 'Inca Kola 500ml Personal', category: 'bebidas', unit: 'Paq. 12u', currentStock: 19, minStock: 10, idealStock: 40, unitCost: 34.00, lastSupplier: 'Arca Continental Lindley S.A.', status: 'OPTIMO', updatedAt: '2026-11-25 08:00' },
-      { id: 'wh-20', code: 'INS-020', name: 'Coca Cola 1.5L No Retornable', category: 'bebidas', unit: 'Paq. 6u', currentStock: 24, minStock: 10, idealStock: 40, unitCost: 33.00, lastSupplier: 'Arca Continental Lindley S.A.', status: 'OPTIMO', updatedAt: '2026-11-25 08:00' },
-      { id: 'wh-21', code: 'INS-021', name: 'Cerveza Cusqueña Trigo / Dorada 330ml', category: 'bebidas', unit: 'Caja 24u', currentStock: 15, minStock: 8, idealStock: 30, unitCost: 88.00, lastSupplier: 'Unión de Cervecerías Peruanas Backus S.A.A.', status: 'OPTIMO', updatedAt: '2026-11-24 14:00' },
-      { id: 'wh-22', code: 'INS-022', name: 'Cerveza Pilsen Callao 330ml', category: 'bebidas', unit: 'Caja 24u', currentStock: 20, minStock: 8, idealStock: 35, unitCost: 82.00, lastSupplier: 'Unión de Cervecerías Peruanas Backus S.A.A.', status: 'OPTIMO', updatedAt: '2026-11-24 14:00' },
-      { id: 'wh-23', code: 'INS-023', name: 'Agua Mineral San Mateo Sin Gas 600ml', category: 'bebidas', unit: 'Paq. 12u', currentStock: 22, minStock: 10, idealStock: 35, unitCost: 19.50, lastSupplier: 'Arca Continental Lindley S.A.', status: 'OPTIMO', updatedAt: '2026-11-24 14:00' },
-
-      { id: 'wh-24', code: 'INS-024', name: 'Caja Pollo a la Brasa Térmica Pío Rico', category: 'descartables', unit: 'Millar', currentStock: 4, minStock: 2, idealStock: 8, unitCost: 380.00, lastSupplier: 'Envases y Cartones Peruanos S.A.C.', status: 'OPTIMO', updatedAt: '2026-11-21 11:30' },
-      { id: 'wh-25', code: 'INS-025', name: 'Envase Térmico Taper CT-3 Parrillero', category: 'descartables', unit: 'Ciento', currentStock: 15, minStock: 10, idealStock: 35, unitCost: 26.00, lastSupplier: 'Plásticos y Empaques Lima', status: 'POR_AGOTAR', updatedAt: '2026-11-25 09:30' },
-      { id: 'wh-26', code: 'INS-026', name: 'Bolsa Kraft con Asa Pío Rico Delivery', category: 'descartables', unit: 'Ciento', currentStock: 25, minStock: 12, idealStock: 50, unitCost: 35.00, lastSupplier: 'Envases y Cartones Peruanos S.A.C.', status: 'OPTIMO', updatedAt: '2026-11-21 11:30' },
-      { id: 'wh-27', code: 'INS-027', name: 'Cubiertos Descartables + Servilleta Pack', category: 'descartables', unit: 'Millar', currentStock: 3, minStock: 2, idealStock: 6, unitCost: 110.00, lastSupplier: 'Plásticos y Empaques Lima', status: 'OPTIMO', updatedAt: '2026-11-22 15:00' },
-
-      { id: 'wh-28', code: 'INS-028', name: 'Desengrasante Industrial Horno Parrillero', category: 'limpieza', unit: 'Galón 4L', currentStock: 6, minStock: 3, idealStock: 12, unitCost: 48.00, lastSupplier: 'Química Suiza S.A.C.', status: 'OPTIMO', updatedAt: '2026-11-23 10:00' },
-      { id: 'wh-29', code: 'INS-029', name: 'Detergente Industrial Multiusos Espumante', category: 'limpieza', unit: 'Bolsa 15kg', currentStock: 5, minStock: 2, idealStock: 10, unitCost: 62.00, lastSupplier: 'Alicorp S.A.A.', status: 'OPTIMO', updatedAt: '2026-11-20 16:00' },
-      { id: 'wh-30', code: 'INS-030', name: 'Lejía Concentrada de Desinfección 5.25%', category: 'limpieza', unit: 'Galón 4L', currentStock: 8, minStock: 4, idealStock: 15, unitCost: 19.50, lastSupplier: 'Química Suiza S.A.C.', status: 'OPTIMO', updatedAt: '2026-11-23 10:00' }
-    ];
-
-    const today = new Date().toISOString().split('T')[0];
-    const defaultMovements: WarehouseMovement[] = [
-      { id: 'mov-1', itemId: 'wh-1', itemCode: 'INS-001', itemName: 'Pollo Entero Eviscerado (1.8 - 2.0 kg)', category: 'carnes', type: 'ENTRADA', date: today, quantity: 60, unit: 'Unid', unitCost: 17.50, totalCost: 1050.00, documentNumber: 'FAC-E001-4921', destinationOrSupplier: 'San Fernando S.A.', responsible: 'ELENA AUDANTE VDA DE TIPIANI', notes: 'Recepción matutina. Cadena de frío verificada.' },
-      { id: 'wh-2-m', itemId: 'wh-1', itemCode: 'INS-001', itemName: 'Pollo Entero Eviscerado (1.8 - 2.0 kg)', category: 'carnes', type: 'SALIDA_PARRILLAS', date: today, quantity: 25, unit: 'Unid', unitCost: 17.50, totalCost: 437.50, documentNumber: 'VALE-DESP-081', destinationOrSupplier: 'Área Parrillas (Turno Mañana)', responsible: 'CARLOS MENDOZA GARCIA', notes: 'Despacho para maceración y cocción turno día.' },
-      { id: 'mov-3', itemId: 'wh-12', itemCode: 'INS-012', itemName: 'Carbón Vegetal de Algarrobo', category: 'abarrotes', type: 'SALIDA_PARRILLAS', date: today, quantity: 3, unit: 'Saco 40kg', unitCost: 65.00, totalCost: 195.00, documentNumber: 'VALE-DESP-082', destinationOrSupplier: 'Área Parrillas (Turno Mañana)', responsible: 'CARLOS MENDOZA GARCIA', notes: 'Encendido de hornos turno mañana.' },
-      { id: 'mov-4', itemId: 'wh-8', itemCode: 'INS-008', itemName: 'Papa Canchán / Yungay Seleccionada', category: 'verduras', type: 'SALIDA_COCINA', date: today, quantity: 2, unit: 'Saco 50kg', unitCost: 95.00, totalCost: 190.00, documentNumber: 'VALE-DESP-083', destinationOrSupplier: 'Área Cocina (Pelado y Corte)', responsible: 'JUAN PABLO HUAMAN CASTILLO', notes: 'Papas para guarnición turno día.' },
-      { id: 'mov-5', itemId: 'wh-13', itemCode: 'INS-013', itemName: 'Aceite Vegetal Gran Cocina', category: 'abarrotes', type: 'SALIDA_COCINA', date: today, quantity: 1, unit: 'Bidón 20L', unitCost: 135.00, totalCost: 135.00, documentNumber: 'VALE-DESP-084', destinationOrSupplier: 'Área Cocina (Freidoras)', responsible: 'JUAN PABLO HUAMAN CASTILLO', notes: 'Recarga de freidoras automáticas.' },
-      { id: 'mov-6', itemId: 'wh-18', itemCode: 'INS-018', itemName: 'Inca Kola 1.5L No Retornable', category: 'bebidas', type: 'SALIDA_BAR', date: today, quantity: 5, unit: 'Paq. 6u', unitCost: 32.50, totalCost: 162.50, documentNumber: 'VALE-DESP-085', destinationOrSupplier: 'Área Bar / Salón', responsible: 'ROSA MARIA FLORES QUISPE', notes: 'Abastecimiento de conservadoras turno día.' },
-      { id: 'mov-7', itemId: 'wh-2', itemCode: 'INS-002', itemName: 'Molleja de Pollo Fresca', category: 'carnes', type: 'MERMA', date: today, quantity: 1, unit: 'Kg', unitCost: 12.00, totalCost: 12.00, documentNumber: 'ACTA-MERMA-014', destinationOrSupplier: 'Baja Operativa / Merma', responsible: 'ELENA AUDANTE VDA DE TIPIANI', notes: 'Descarte por grasa excesiva en selección.' }
-    ];
-
-    this.warehouseItems.set(defaultItems);
-    this.warehouseMovements.set(defaultMovements);
+    this.warehouseItems.set([]);
+    this.warehouseMovements.set([]);
     this.initDefaultSuppliers();
-
-    localStorage.setItem('piorico_warehouse_items', JSON.stringify(defaultItems));
-    localStorage.setItem('piorico_warehouse_movements', JSON.stringify(defaultMovements));
   }
 
   initDefaultSuppliers(): void {

@@ -215,36 +215,10 @@ export function computeStockStatus(currentStock: number, minimumStock: number): 
 }
 
 export async function ensureAndGetWarehouse(tenantId: string) {
-  let items = await prisma.warehouseItem.findMany({
+  const items = await prisma.warehouseItem.findMany({
     where: { tenantId, isActive: true },
     orderBy: { code: 'asc' },
   });
-
-  if (items.length === 0) {
-    for (const def of DEFAULT_WAREHOUSE_CATALOG) {
-      await prisma.warehouseItem.upsert({
-        where: { tenantId_code: { tenantId, code: def.code } },
-        create: {
-          tenantId,
-          code: def.code,
-          name: def.name,
-          category: def.category,
-          unit: def.unit,
-          currentStock: def.currentStock,
-          minimumStock: def.minimumStock,
-          costPrice: def.costPrice,
-          salePrice: def.salePrice,
-          isDish: false,
-          isActive: true,
-        },
-        update: {},
-      });
-    }
-    items = await prisma.warehouseItem.findMany({
-      where: { tenantId, isActive: true },
-      orderBy: { code: 'asc' },
-    });
-  }
 
   const movements = await prisma.warehouseMovement.findMany({
     where: { tenantId },
