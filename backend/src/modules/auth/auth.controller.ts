@@ -181,6 +181,10 @@ router.post('/login', async (req, res: Response): Promise<void> => {
 // POST /api/v1/auth/refresh (Renovación Silenciosa / Sliding Session)
 router.post('/refresh', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    if (req.user?.role === 'KIOSK_TERMINAL') {
+      res.status(403).json({ success: false, message: 'Terminal Kiosko no tiene acceso a cuentas de usuario.' });
+      return;
+    }
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
       include: { tenant: true },
@@ -253,6 +257,10 @@ router.post('/logout', authenticate, async (req: AuthRequest, res: Response): Pr
 // GET /api/v1/auth/me
 router.get('/me', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    if (req.user?.role === 'KIOSK_TERMINAL') {
+      res.status(403).json({ success: false, message: 'Terminal Kiosko no tiene acceso a perfiles de usuario.' });
+      return;
+    }
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
       include: { tenant: true },

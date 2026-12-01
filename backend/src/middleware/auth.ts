@@ -173,12 +173,13 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         };
 
         pending.splice(pendingIdx, 1);
-        // También limpiar invitaciones expiradas antiguas
+        // También limpiar invitaciones expiradas antiguas y reemplazar registro anterior si se re-vincula el mismo deviceId
         const cleanPending = pending.filter((p) => new Date(p.expiresAt).getTime() > Date.now());
-        devices.unshift(newDevice);
+        const dedupedDevices = devices.filter((d) => d.deviceId !== deviceId);
+        dedupedDevices.unshift(newDevice);
 
         await saveTenantOperationalSettings(tenant.id, {
-          kioskAuthorizedDevices: devices,
+          kioskAuthorizedDevices: dedupedDevices,
           kioskPendingEnrollments: cleanPending,
         });
 

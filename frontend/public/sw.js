@@ -1,6 +1,7 @@
 // Service Worker PWA para Pío Rico RRHH — Soporte Kiosko Tablet / Móvil Offline
-const CACHE_NAME = 'piorico-rrhh-v3';
+const CACHE_NAME = 'piorico-rrhh-v4';
 const PRECACHE_URLS = [
+  '/index.html',
   '/favicon.ico',
   '/kiosk-manifest.webmanifest',
   '/icon.svg'
@@ -35,19 +36,25 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
 
-  // Excluir llamadas de API backend para no interferir con la lógica offline interna de la app
-  if (url.pathname.startsWith('/api/')) {
+  // Solo cachear peticiones GET del mismo origen que no sean /api/ ni lleven tokens sensibles en query (?enroll=)
+  if (
+    req.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/')
+  ) {
     return;
   }
+
+  const hasEnrollToken = url.searchParams.has('enroll');
 
   // Network-first con fallback a cache para navegación y recursos estáticos
   event.respondWith(
     fetch(req)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+        if (networkResponse && networkResponse.status === 200 && !hasEnrollToken) {
           const responseClone = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(req, responseClone);
+            cache.put(req, responseClone).catch(() => {});
           });
         }
         return networkResponse;

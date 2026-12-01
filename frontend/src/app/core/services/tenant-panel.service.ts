@@ -534,7 +534,7 @@ export class TenantPanelService {
     const fingerprintHash =
       this.hashStringHex(rawSignature, 0x811c9dc5) +
       this.hashStringHex(rawSignature.split('').reverse().join(''), 0xdeadbeef);
-    const platformLabel = `${osFamily} • ${minDim}×${maxDim}`;
+    const platformLabel = `${osFamily} - ${minDim}x${maxDim}`.replace(/[^\x20-\x7E]/g, '');
 
     return { deviceId, fingerprintHash, platformLabel };
   }

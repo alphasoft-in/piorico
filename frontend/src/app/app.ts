@@ -8309,7 +8309,17 @@ export class App implements OnInit {
             }
           }
         },
-        error: () => { }
+        error: (err) => {
+          // Si es error de validación (ej. DNI inexistente o límite 4/4), descartar esa marca para no atascar el resto de la cola
+          if (err?.status >= 400 && err?.status < 500 && err?.status !== 401 && err?.status !== 403) {
+            queue.shift();
+            localStorage.setItem('piorico_kiosk_offline_queue', JSON.stringify(queue));
+            this.kioskOfflinePendingCount.set(queue.length);
+            if (queue.length > 0) {
+              this.syncOfflineKioskPunches();
+            }
+          }
+        }
       });
     } catch (_) { }
   }
