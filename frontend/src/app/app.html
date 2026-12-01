@@ -1089,19 +1089,8 @@
       <!-- Center: Espacio limpio y balanceado para el portal de la empresa -->
       <div></div>
 
-      <!-- Right: Acceso rápido a Kiosko + Perfil de Usuario de la Empresa -->
+      <!-- Right: Perfil de Usuario de la Empresa -->
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-        @if (canAccessModule('attendance', 'OWN')) {
-        <button type="button" (click)="openAttendanceKiosk()"
-          title="Abrir marcador digital de asistencia (Kiosko Tablet / Móvil)"
-          class="px-2.5 sm:px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/90 rounded-xl text-xs font-medium transition flex items-center gap-1.5 cursor-pointer shadow-2xs">
-          <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-          </svg>
-          <span>Kiosko</span>
-        </button>
-        }
         <!-- User Dropdown Trigger -->
         <div class="relative">
           <button type="button" (click)="toggleUserDropdown($event)"
@@ -3032,15 +3021,17 @@
                 }
               </button>
 
-              <!-- Abrir Kiosko Tablet de Marcaciones (Pantalla Completa) -->
+              @if (hasModuleWrite('attendance') && isDesktopOrLaptop()) {
+              <!-- Abrir Kiosko (Solo permitido desde Laptop / PC para supervisores; móviles y tablets deben usar enlace único) -->
               <button type="button" (click)="openAttendanceKiosk()"
                 class="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                 </svg>
-                <span>Kiosko Tablet (Marcador)</span>
+                <span>Kiosko (Modo PC/Laptop)</span>
               </button>
+              }
 
               @if (hasModuleWrite('attendance')) {
               <!-- Vincular Tablet / Móvil Exclusivo de Kiosko PWA -->

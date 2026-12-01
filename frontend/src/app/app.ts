@@ -6163,7 +6163,9 @@ export class App implements OnInit {
         }
         if (modeParam === 'kiosk' || modeParam === '1' || modeParam === 'true') {
           this.tenantTab.set('attendance');
-          setTimeout(() => this.openAttendanceKiosk(), 180);
+          if (this.isDesktopOrLaptop()) {
+            setTimeout(() => this.openAttendanceKiosk(), 180);
+          }
         }
       } catch (_) { }
     }
@@ -7221,7 +7223,25 @@ export class App implements OnInit {
   }
 
   // ==================== MÉTODOS DEL KIOSKO DIGITAL (TABLET / WEB) ====================
+  isDesktopOrLaptop(): boolean {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return true;
+    const ua = navigator.userAgent || '';
+    const isMobileOrTabletUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|Mobile/i.test(ua);
+    const isIpadDesktopMode = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+    const isSmallTouchScreen = window.innerWidth < 900 && (navigator.maxTouchPoints || 0) > 0 && !/Windows NT/i.test(ua);
+    return !isMobileOrTabletUa && !isIpadDesktopMode && !isSmallTouchScreen;
+  }
+
   openAttendanceKiosk(): void {
+    // Seguridad: en móviles o tablets NO permitir abrir Kiosko desde el portal web; deben usar enlace único /kiosko
+    if (!this.isKioskStandaloneRoute() && (!this.isDesktopOrLaptop() || !this.hasModuleWrite('attendance'))) {
+      this.showToast(
+        'Acceso bloqueado por seguridad: en móviles o tablets el Kiosko solo puede abrirse mediante un enlace único autorizado.',
+        'warning'
+      );
+      return;
+    }
+
     this.isAttendanceKioskOpen.set(true);
     this.kioskDocumentInput.set('');
     this.kioskLastPunchResult.set(null);
