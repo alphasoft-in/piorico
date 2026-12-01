@@ -6,7 +6,7 @@ import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, KioskAuthorizedDevice, WeeklyScheduleDayHeader, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -1344,6 +1344,12 @@ export class App implements OnInit {
   bulkSaturdayShiftId = signal<string>('');
   bulkSundayShiftId = signal<string>('');
   bulkRestDayOfWeek = signal<number>(-1);
+  selectedWeeklyDetailEmployeeId = signal<string | null>(null);
+  selectedWeeklyDetailRow = computed(() => {
+    const empId = this.selectedWeeklyDetailEmployeeId();
+    if (!empId) return null;
+    return this.weeklyScheduleRows().find((r) => r.employee.id === empId) || null;
+  });
 
   filteredWeeklyScheduleRows = computed(() => {
     const q = this.weeklyScheduleSearch().trim().toLowerCase();
@@ -6872,6 +6878,29 @@ export class App implements OnInit {
       })
     );
     this.hasWeeklyScheduleChanges.set(true);
+  }
+
+  openWeeklyEmployeeDetailModal(employeeId: string): void {
+    this.selectedWeeklyDetailEmployeeId.set(employeeId);
+  }
+
+  closeWeeklyEmployeeDetailModal(): void {
+    this.selectedWeeklyDetailEmployeeId.set(null);
+  }
+
+  getWeeklyDayFullLabel(dayOfWeek: number): string {
+    const labels = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    return labels[dayOfWeek] || 'Día';
+  }
+
+  getWeeklyCellLines(cell: WeeklyScheduleCell): { primary: string; secondary?: string } {
+    if (cell.isRestDay) return { primary: 'DSO', secondary: 'Libre' };
+    const raw = (cell.hours || '').trim();
+    if (raw.includes('/')) {
+      const [b1, b2] = raw.split('/').map((p: string) => p.replace(/\s+/g, ''));
+      return { primary: b1 || raw, secondary: b2 || '' };
+    }
+    return { primary: raw.replace(/\s+-\s+/g, '–') };
   }
 
   applyBulkScheduleToSelected(): void {
