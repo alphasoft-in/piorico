@@ -10,6 +10,8 @@ export interface TenantWorkShift {
   endTime: string;
   hours: string;
   durationHours: number;
+  nightHours?: number;
+  crossesMidnight?: boolean;
   type: 'DIURNO' | 'MIXTO' | 'NOCTURNO';
   surchargePct: number;
   toleranceMinutes: number;
@@ -65,13 +67,34 @@ export const DEFAULT_OFFICIAL_SHIFTS: Omit<TenantWorkShift, 'id'>[] = [
 
 export const VALID_REST_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
+export function computeNightOverlapMinutes(startMin: number, endMin: number): number {
+  const nightWindows: [number, number][] = [
+    [0, 360],      // 00:00 - 06:00
+    [1320, 1800],  // 22:00 - 06:00 (+1d)
+    [2760, 3240],  // 22:00 (+1d) - 06:00 (+2d)
+  ];
+  let nightMin = 0;
+  for (const [wStart, wEnd] of nightWindows) {
+    const overlap = Math.min(endMin, wEnd) - Math.max(startMin, wStart);
+    if (overlap > 0) nightMin += overlap;
+  }
+  return nightMin;
+}
+
 function mapDbShift(s: any): TenantWorkShift {
-  const [sh] = (s.startTime || '07:00').split(':').map(Number);
-  const [eh] = (s.endTime || '15:00').split(':').map(Number);
-  let diff = (eh || 0) - (sh || 0);
-  if (diff <= 0) diff += 24;
-  const isNight = sh >= 22 || sh < 6 || (eh <= 7 && eh > 0);
-  const isMixed = !isNight && (eh >= 20 || sh >= 14);
+  const [sh, sm] = (s.startTime || '07:00').split(':').map(Number);
+  const [eh, em] = (s.endTime || '15:00').split(':').map(Number);
+  const startTotalMin = (sh || 0) * 60 + (sm || 0);
+  let endTotalMin = (eh || 0) * 60 + (em || 0);
+  const crossesMidnight = endTotalMin <= startTotalMin;
+  if (crossesMidnight) endTotalMin += 24 * 60;
+
+  const durationHours = parseFloat(((endTotalMin - startTotalMin) / 60).toFixed(2)) || 8;
+  const nightMinutes = computeNightOverlapMinutes(startTotalMin, endTotalMin);
+  const nightHours = parseFloat((nightMinutes / 60).toFixed(2));
+
+  const isNight = nightMinutes >= 240 || (sh >= 22 || (eh <= 7 && crossesMidnight && sh >= 20));
+  const isMixed = !isNight && (nightMinutes > 0 || (eh >= 20 || sh >= 14));
   const type: 'DIURNO' | 'MIXTO' | 'NOCTURNO' = isNight ? 'NOCTURNO' : isMixed ? 'MIXTO' : 'DIURNO';
 
   return {
@@ -81,14 +104,18 @@ function mapDbShift(s: any): TenantWorkShift {
     startTime: s.startTime,
     endTime: s.endTime,
     hours: `${s.startTime} - ${s.endTime}`,
-    durationHours: diff || 8,
+    durationHours,
+    nightHours,
+    crossesMidnight,
     type,
     surchargePct: isNight ? 35 : 0,
     toleranceMinutes: s.graceMinutes ?? 15,
     breakMinutes: s.breakMinutes ?? 45,
     description: isNight
       ? 'Horario nocturno sujeto a sobretasa legal del 35% (D.S. 007-2002-TR).'
-      : `Jornada ${type.toLowerCase()} (${s.startTime} - ${s.endTime}).`,
+      : nightHours > 0
+        ? `Jornada ${type.toLowerCase()} con ${nightHours}h en franja nocturna (${s.startTime} - ${s.endTime}).`
+        : `Jornada ${type.toLowerCase()} (${s.startTime} - ${s.endTime}).`,
     isDefault: ['TM', 'TT', 'TN'].includes(s.code),
   };
 }
@@ -149,6 +176,81 @@ export async function getEmployeeAssignedShift(
   return { shift: allShifts[0], restDay, rotationCycle: 'SEMANAL' };
 }
 
+export function getLimaDateInfo(dateInput: Date = new Date()): {
+  dateStr: string;
+  utcDate: Date;
+  dayOfWeek: number;
+  hour: number;
+  minute: number;
+  totalMinutes: number;
+} {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(dateInput);
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '00';
+  const y = get('year');
+  const m = get('month');
+  const d = get('day');
+  let hour = parseInt(get('hour'), 10);
+  if (hour === 24) hour = 0;
+  const minute = parseInt(get('minute'), 10) || 0;
+  const dateStr = `${y}-${m}-${d}`;
+  const utcDate = new Date(`${dateStr}T00:00:00.000Z`);
+  const dayOfWeek = utcDate.getUTCDay();
+
+  return { dateStr, utcDate, dayOfWeek, hour, minute, totalMinutes: hour * 60 + minute };
+}
+
+export async function getEmployeeScheduleForDate(
+  tenantId: string,
+  employeeId: string,
+  targetDate: Date,
+  shifts?: TenantWorkShift[]
+): Promise<{ shift: TenantWorkShift; isRestDay: boolean; source: 'SPECIFIC_DATE' | 'WEEKLY_TEMPLATE' | 'DEFAULT' }> {
+  const allShifts = shifts || (await ensureAndGetShifts(tenantId));
+  const { utcDate, dayOfWeek } = getLimaDateInfo(targetDate);
+
+  const empShifts = await prisma.employeeShift.findMany({
+    where: { tenantId, employeeId },
+    orderBy: { createdAt: 'desc' },
+    include: { shift: true },
+  });
+
+  // 1. Prioridad máxima: asignación puntual para la fecha calendario exacta
+  const exactMatch = empShifts.find(
+    (s) => s.specificDate && s.specificDate.toISOString().slice(0, 10) === utcDate.toISOString().slice(0, 10)
+  );
+  if (exactMatch) {
+    const mapped = allShifts.find((sh) => sh.id === exactMatch.shiftId) || mapDbShift(exactMatch.shift) || allShifts[0];
+    return { shift: mapped, isRestDay: Boolean(exactMatch.isRestDay), source: 'SPECIFIC_DATE' };
+  }
+
+  // 2. Segunda prioridad: plantilla recurrente por día de la semana (specificDate === null && dayOfWeek)
+  const templateRows = empShifts.filter((s) => !s.specificDate);
+  if (templateRows.length > 1) {
+    const dayTemplate = templateRows.find((s) => s.dayOfWeek === dayOfWeek);
+    if (dayTemplate) {
+      const mapped = allShifts.find((sh) => sh.id === dayTemplate.shiftId) || mapDbShift(dayTemplate.shift) || allShifts[0];
+      return { shift: mapped, isRestDay: Boolean(dayTemplate.isRestDay), source: 'WEEKLY_TEMPLATE' };
+    }
+  } else if (templateRows.length === 1) {
+    const single = templateRows[0];
+    const mapped = allShifts.find((sh) => sh.id === single.shiftId) || mapDbShift(single.shift) || allShifts[0];
+    // Compatibilidad con formato legado donde dayOfWeek almacenaba el día de DSO
+    const isLegacyRest = !single.isRestDay && single.dayOfWeek === dayOfWeek && templateRows.length === 1;
+    return { shift: mapped, isRestDay: Boolean(single.isRestDay || isLegacyRest), source: 'DEFAULT' };
+  }
+
+  return { shift: allShifts[0], isRestDay: dayOfWeek === 0, source: 'DEFAULT' };
+}
+
 export async function assignEmployeeShiftInDb(
   tenantId: string,
   employeeId: string,
@@ -170,7 +272,7 @@ export async function assignEmployeeShiftInDb(
   const dayOfWeek = dayIdx >= 0 ? dayIdx : 0;
 
   await prisma.employeeShift.deleteMany({
-    where: { tenantId, employeeId },
+    where: { tenantId, employeeId, specificDate: null },
   });
 
   return prisma.employeeShift.create({

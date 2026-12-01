@@ -6,7 +6,7 @@ import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, KioskAuthorizedDevice, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, WeeklyScheduleDayHeader, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -1328,6 +1328,40 @@ export class App implements OnInit {
   editRosterRestDay = signal<string>('Domingo');
   editRosterRotationCycle = signal<string>('SEMANAL');
   isSavingRoster = signal<boolean>(false);
+
+  // Programador Semanal de Horarios (Rol Lun-Dom por colaborador)
+  weeklyScheduleWeekStart = signal<string>('');
+  weeklyScheduleWeekEnd = signal<string>('');
+  weeklyScheduleDays = signal<WeeklyScheduleDayHeader[]>([]);
+  weeklyScheduleRows = signal<EmployeeWeeklyScheduleRow[]>([]);
+  weeklyScheduleSearch = signal<string>('');
+  isLoadingWeeklySchedule = signal<boolean>(false);
+  isSavingWeeklySchedule = signal<boolean>(false);
+  hasWeeklyScheduleChanges = signal<boolean>(false);
+  weeklySelectedEmployeeIds = signal<string[]>([]);
+  weeklySaveAsTemplate = signal<boolean>(true);
+  bulkWeekdayShiftId = signal<string>('');
+  bulkSaturdayShiftId = signal<string>('');
+  bulkSundayShiftId = signal<string>('');
+  bulkRestDayOfWeek = signal<number>(-1);
+
+  filteredWeeklyScheduleRows = computed(() => {
+    const q = this.weeklyScheduleSearch().trim().toLowerCase();
+    const rows = this.weeklyScheduleRows();
+    if (!q) return rows;
+    return rows.filter((r) =>
+      r.employee.fullName.toLowerCase().includes(q) ||
+      r.employee.documentNumber.toLowerCase().includes(q) ||
+      (r.employee.department || '').toLowerCase().includes(q)
+    );
+  });
+
+  isAllWeeklySelected = computed(() => {
+    const visible = this.filteredWeeklyScheduleRows();
+    if (visible.length === 0) return false;
+    const sel = new Set(this.weeklySelectedEmployeeIds());
+    return visible.every((r) => sel.has(r.employee.id));
+  });
   shiftForm: Partial<WorkShift> = {
     id: '',
     code: '',
@@ -6688,11 +6722,237 @@ export class App implements OnInit {
           this.officialShifts.set(res.data.shifts || []);
           this.availableRestDays.set(res.data.restDays || []);
           this.shiftRoster.set(res.data.roster || []);
+          this.loadWeeklySchedule(tid, this.weeklyScheduleWeekStart() || undefined);
         }
       },
       error: (err) => {
         this.isLoadingShifts.set(false);
         console.error('Error al cargar rol de turnos rotativos:', err);
+      }
+    });
+  }
+
+  loadWeeklySchedule(tenantId?: string, weekStart?: string): void {
+    const tid = tenantId || this.currentTenant()?.id;
+    if (!tid) return;
+
+    this.isLoadingWeeklySchedule.set(true);
+    this.tenantPanelService.getWeeklySchedule(tid, weekStart).subscribe({
+      next: (res) => {
+        this.isLoadingWeeklySchedule.set(false);
+        if (res.success && res.data) {
+          this.weeklyScheduleWeekStart.set(res.data.weekStart);
+          this.weeklyScheduleWeekEnd.set(res.data.weekEnd);
+          this.weeklyScheduleDays.set(res.data.days || []);
+          this.weeklyScheduleRows.set(res.data.employeesSchedule || []);
+          this.hasWeeklyScheduleChanges.set(false);
+
+          if (res.data.shifts && res.data.shifts.length > 0) {
+            this.officialShifts.set(res.data.shifts);
+            if (!this.bulkWeekdayShiftId()) this.bulkWeekdayShiftId.set(res.data.shifts[0].id);
+            if (!this.bulkSaturdayShiftId()) this.bulkSaturdayShiftId.set(res.data.shifts[0].id);
+            if (!this.bulkSundayShiftId()) this.bulkSundayShiftId.set(res.data.shifts[0].id);
+          }
+        }
+      },
+      error: (err) => {
+        this.isLoadingWeeklySchedule.set(false);
+        console.error('Error al cargar horario semanal:', err);
+      }
+    });
+  }
+
+  changeWeeklyScheduleWeek(deltaDays: number): void {
+    if (deltaDays === 0 || !this.weeklyScheduleWeekStart()) {
+      this.loadWeeklySchedule(undefined, undefined);
+      return;
+    }
+    const base = new Date(`${this.weeklyScheduleWeekStart()}T00:00:00.000Z`);
+    base.setUTCDate(base.getUTCDate() + deltaDays);
+    this.loadWeeklySchedule(undefined, base.toISOString().slice(0, 10));
+  }
+
+  toggleWeeklyEmployeeSelection(empId: string): void {
+    const current = this.weeklySelectedEmployeeIds();
+    if (current.includes(empId)) {
+      this.weeklySelectedEmployeeIds.set(current.filter((id) => id !== empId));
+    } else {
+      this.weeklySelectedEmployeeIds.set([...current, empId]);
+    }
+  }
+
+  toggleAllWeeklySelection(): void {
+    const visibleIds = this.filteredWeeklyScheduleRows().map((r) => r.employee.id);
+    if (this.isAllWeeklySelected()) {
+      const visibleSet = new Set(visibleIds);
+      this.weeklySelectedEmployeeIds.set(this.weeklySelectedEmployeeIds().filter((id) => !visibleSet.has(id)));
+    } else {
+      const merged = new Set([...this.weeklySelectedEmployeeIds(), ...visibleIds]);
+      this.weeklySelectedEmployeeIds.set(Array.from(merged));
+    }
+  }
+
+  private recomputeWeeklyRowTotals(row: EmployeeWeeklyScheduleRow): EmployeeWeeklyScheduleRow {
+    const shifts = this.officialShifts();
+    let totalWorkDays = 0;
+    let totalGrossHours = 0;
+    let totalNetHours = 0;
+    let totalNightHours = 0;
+
+    const updatedDays = row.days.map((cell) => {
+      if (cell.isRestDay || cell.shiftId === 'DSO') {
+        return {
+          ...cell,
+          shiftId: 'DSO',
+          shiftCode: 'DSO',
+          shiftName: 'Descanso (DSO)',
+          hours: 'Descanso',
+          type: 'DSO',
+          isRestDay: true,
+          grossHours: 0,
+          netHours: 0,
+          nightHours: 0,
+        };
+      }
+      const shift = shifts.find((s) => s.id === cell.shiftId) || shifts[0];
+      const gross = shift?.durationHours || 8;
+      const breakHrs = gross >= 6 ? ((shift?.breakMinutes ?? 30) / 60) : 0;
+      const net = parseFloat(Math.max(0, gross - breakHrs).toFixed(2));
+      const night = shift?.nightHours || 0;
+      totalWorkDays++;
+      totalGrossHours += gross;
+      totalNetHours += net;
+      totalNightHours += night;
+
+      return {
+        ...cell,
+        shiftId: shift?.id || cell.shiftId,
+        shiftCode: shift?.code || cell.shiftCode,
+        shiftName: shift?.name || cell.shiftName,
+        hours: shift?.hours || cell.hours,
+        type: shift?.type || 'DIURNO',
+        isRestDay: false,
+        grossHours: gross,
+        netHours: net,
+        nightHours: night,
+      };
+    });
+
+    const roundedNet = parseFloat(totalNetHours.toFixed(2));
+    return {
+      ...row,
+      days: updatedDays,
+      totalWorkDays,
+      totalGrossHours: parseFloat(totalGrossHours.toFixed(2)),
+      totalNetHours: roundedNet,
+      totalNightHours: parseFloat(totalNightHours.toFixed(2)),
+      overLimit48h: roundedNet > 48,
+    };
+  }
+
+  onWeeklyCellShiftChange(employeeId: string, date: string, newShiftId: string): void {
+    this.weeklyScheduleRows.update((rows) =>
+      rows.map((row) => {
+        if (row.employee.id !== employeeId) return row;
+        const nextDays = row.days.map((d) =>
+          d.date === date ? { ...d, shiftId: newShiftId, isRestDay: newShiftId === 'DSO' } : d
+        );
+        return this.recomputeWeeklyRowTotals({ ...row, days: nextDays });
+      })
+    );
+    this.hasWeeklyScheduleChanges.set(true);
+  }
+
+  applyBulkScheduleToSelected(): void {
+    const selected = new Set(this.weeklySelectedEmployeeIds());
+    if (selected.size === 0) {
+      this.showToast('Marca al menos un colaborador en la tabla para aplicar el horario por bloque.', 'warning');
+      return;
+    }
+
+    const wdShift = this.bulkWeekdayShiftId() || this.officialShifts()[0]?.id || 'DSO';
+    const satShift = this.bulkSaturdayShiftId() || wdShift;
+    const sunShift = this.bulkSundayShiftId() || wdShift;
+    const restDow = this.bulkRestDayOfWeek();
+
+    this.weeklyScheduleRows.update((rows) =>
+      rows.map((row) => {
+        if (!selected.has(row.employee.id)) return row;
+        const nextDays = row.days.map((d) => {
+          if (restDow >= 0 && d.dayOfWeek === restDow) {
+            return { ...d, shiftId: 'DSO', isRestDay: true };
+          }
+          const targetId = d.dayOfWeek === 6 ? satShift : (d.dayOfWeek === 0 ? sunShift : wdShift);
+          return { ...d, shiftId: targetId, isRestDay: targetId === 'DSO' };
+        });
+        return this.recomputeWeeklyRowTotals({ ...row, days: nextDays });
+      })
+    );
+
+    this.hasWeeklyScheduleChanges.set(true);
+    this.showToast(`Horario aplicado en vista previa a ${selected.size} colaborador(es). Pulsa "Guardar Programación" para confirmar.`, 'info');
+  }
+
+  saveWeeklyScheduleChanges(): void {
+    const tenant = this.currentTenant();
+    const weekStart = this.weeklyScheduleWeekStart();
+    if (!tenant || !weekStart) return;
+
+    const rows = this.weeklyScheduleRows();
+    if (rows.length === 0) return;
+
+    this.isSavingWeeklySchedule.set(true);
+    const entries = rows.map((r) => ({
+      employeeId: r.employee.id,
+      days: r.days.map((d) => ({
+        date: d.date,
+        dayOfWeek: d.dayOfWeek,
+        shiftId: d.shiftId,
+        isRestDay: d.isRestDay,
+      })),
+    }));
+
+    this.tenantPanelService.saveWeeklySchedule(tenant.id, {
+      weekStart,
+      mode: this.weeklySaveAsTemplate() ? 'WEEK_AND_TEMPLATE' : 'WEEK_ONLY',
+      entries,
+    }).subscribe({
+      next: (res) => {
+        this.isSavingWeeklySchedule.set(false);
+        if (res.success) {
+          this.hasWeeklyScheduleChanges.set(false);
+          this.showToast(res.message || 'Programación semanal guardada correctamente.', 'success');
+          this.loadWeeklySchedule(tenant.id, weekStart);
+        }
+      },
+      error: (err) => {
+        this.isSavingWeeklySchedule.set(false);
+        this.showToast(err.error?.message || 'Error al guardar la programación semanal.', 'error');
+      }
+    });
+  }
+
+  clonePreviousWeekScheduleAction(): void {
+    const tenant = this.currentTenant();
+    const weekStart = this.weeklyScheduleWeekStart();
+    if (!tenant || !weekStart) return;
+
+    const selectedIds = this.weeklySelectedEmployeeIds();
+    this.isLoadingWeeklySchedule.set(true);
+    this.tenantPanelService.clonePreviousWeekSchedule(tenant.id, {
+      targetWeekStart: weekStart,
+      employeeIds: selectedIds.length > 0 ? selectedIds : undefined,
+    }).subscribe({
+      next: (res) => {
+        this.isLoadingWeeklySchedule.set(false);
+        if (res.success) {
+          this.showToast(res.message || 'Semana anterior clonada con éxito.', 'success');
+          this.loadWeeklySchedule(tenant.id, weekStart);
+        }
+      },
+      error: (err) => {
+        this.isLoadingWeeklySchedule.set(false);
+        this.showToast(err.error?.message || 'Error al clonar la semana anterior.', 'error');
       }
     });
   }
@@ -6813,21 +7073,30 @@ export class App implements OnInit {
 
     const [sh, sm] = start.split(':').map(Number);
     const [eh, em] = end.split(':').map(Number);
-    let diffMinutes = (eh * 60 + (em || 0)) - (sh * 60 + (sm || 0));
-    if (diffMinutes <= 0) {
-      diffMinutes += 24 * 60;
-    }
-    const durationHours = Math.round((diffMinutes / 60) * 10) / 10;
+    const startMin = (sh || 0) * 60 + (sm || 0);
+    let endMin = (eh || 0) * 60 + (em || 0);
+    const crossesMidnight = endMin <= startMin;
+    if (crossesMidnight) endMin += 24 * 60;
+    const durationHours = Math.round(((endMin - startMin) / 60) * 10) / 10;
 
-    let isNight = false;
-    if (sh >= 22 || sh < 6 || eh > 22 || (eh <= 7 && eh > 0)) {
-      isNight = true;
+    // Calcular intersección real con franja nocturna (22:00 a 06:00)
+    const nightWindows: [number, number][] = [[0, 360], [1320, 1800], [2760, 3240]];
+    let nightMin = 0;
+    for (const [wStart, wEnd] of nightWindows) {
+      const ov = Math.min(endMin, wEnd) - Math.max(startMin, wStart);
+      if (ov > 0) nightMin += ov;
     }
 
-    if (isNight && this.shiftForm.type !== 'NOCTURNO') {
+    const isNight = nightMin >= 240 || sh >= 22 || (eh <= 7 && crossesMidnight && sh >= 20);
+    const isMixed = !isNight && (nightMin > 0 || eh >= 20 || sh >= 14);
+
+    if (isNight) {
       this.shiftForm.type = 'NOCTURNO';
       this.shiftForm.surchargePct = 35;
-    } else if (!isNight && this.shiftForm.type === 'NOCTURNO') {
+    } else if (isMixed) {
+      this.shiftForm.type = 'MIXTO';
+      this.shiftForm.surchargePct = 0;
+    } else {
       this.shiftForm.type = 'DIURNO';
       this.shiftForm.surchargePct = 0;
     }

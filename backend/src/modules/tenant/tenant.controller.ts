@@ -24,6 +24,9 @@ import {
 import {
   ensureAndGetShifts,
   getEmployeeAssignedShift,
+  getEmployeeScheduleForDate,
+  getLimaDateInfo,
+  computeNightOverlapMinutes,
   assignEmployeeShiftInDb,
   ensureAndGetWarehouse,
   computeStockStatus,
@@ -2358,6 +2361,386 @@ router.post('/attendance/shifts/assign', requireModuleAccess('attendance', 'TOTA
   }
 });
 
+// Helper: obtener lunes de la semana en YYYY-MM-DD (UTC date-only)
+function getMondayDateStr(dateInput?: string): string {
+  const baseStr = dateInput && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())
+    ? dateInput.trim()
+    : getLimaDateInfo(new Date()).dateStr;
+  const d = new Date(`${baseStr}T00:00:00.000Z`);
+  const dow = d.getUTCDay(); // 0=Dom..6=Sáb
+  const diffToMon = dow === 0 ? -6 : 1 - dow;
+  d.setUTCDate(d.getUTCDate() + diffToMon);
+  return d.toISOString().slice(0, 10);
+}
+
+function buildWeekDays(weekStartStr: string): Array<{
+  date: string;
+  dayOfWeek: number;
+  label: string;
+  shortLabel: string;
+  shortDate: string;
+}> {
+  const dayLabels = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const fullLabels = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const start = new Date(`${weekStartStr}T00:00:00.000Z`);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start.getTime() + i * 86400000);
+    const date = d.toISOString().slice(0, 10);
+    const dow = d.getUTCDay();
+    const [, mm, dd] = date.split('-');
+    days.push({
+      date,
+      dayOfWeek: dow,
+      label: fullLabels[dow],
+      shortLabel: dayLabels[dow],
+      shortDate: `${dd}/${mm}`,
+    });
+  }
+  return days;
+}
+
+// GET /api/v1/tenant/attendance/weekly-schedule?weekStart=YYYY-MM-DD
+router.get('/attendance/weekly-schedule', requireModuleAccess('attendance', 'OWN'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const weekStart = getMondayDateStr(req.query.weekStart as string | undefined);
+    const days = buildWeekDays(weekStart);
+    const weekEnd = days[6].date;
+    const weekUtcDates = days.map((d) => new Date(`${d.date}T00:00:00.000Z`));
+
+    const [employees, shifts, settings, allAssignments] = await Promise.all([
+      prisma.employee.findMany({
+        where: { tenantId, status: 'ACTIVE' },
+        select: { id: true, fullName: true, documentNumber: true, position: true, department: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      ensureAndGetShifts(tenantId),
+      getEffectiveTenantSettings(tenantId),
+      prisma.employeeShift.findMany({
+        where: {
+          tenantId,
+          OR: [{ specificDate: null }, { specificDate: { in: weekUtcDates } }],
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const breakMinutesDefault = Number(settings.lunchMinutes ?? 30);
+    const employeesSchedule = employees.map((emp) => {
+      const empRows = allAssignments.filter((a) => a.employeeId === emp.id);
+      const templateRows = empRows.filter((a) => !a.specificDate);
+      const exactRows = empRows.filter((a) => a.specificDate);
+
+      let totalWorkDays = 0;
+      let totalGrossHours = 0;
+      let totalNetHours = 0;
+      let totalNightHours = 0;
+
+      const dayCells = days.map((d) => {
+        const exact = exactRows.find((r) => r.specificDate!.toISOString().slice(0, 10) === d.date);
+        let shiftObj = shifts[0];
+        let isRestDay = d.dayOfWeek === 0;
+        let source: 'SPECIFIC_DATE' | 'WEEKLY_TEMPLATE' | 'DEFAULT' = 'DEFAULT';
+
+        if (exact) {
+          shiftObj = shifts.find((s) => s.id === exact.shiftId) || shifts[0];
+          isRestDay = Boolean(exact.isRestDay);
+          source = 'SPECIFIC_DATE';
+        } else if (templateRows.length > 1) {
+          const tpl = templateRows.find((r) => r.dayOfWeek === d.dayOfWeek);
+          if (tpl) {
+            shiftObj = shifts.find((s) => s.id === tpl.shiftId) || shifts[0];
+            isRestDay = Boolean(tpl.isRestDay);
+            source = 'WEEKLY_TEMPLATE';
+          }
+        } else if (templateRows.length === 1) {
+          const single = templateRows[0];
+          shiftObj = shifts.find((s) => s.id === single.shiftId) || shifts[0];
+          isRestDay = Boolean(single.isRestDay || single.dayOfWeek === d.dayOfWeek);
+          source = 'DEFAULT';
+        }
+
+        let netDayHours = 0;
+        let grossDayHours = 0;
+        let nightDayHours = 0;
+        if (!isRestDay && shiftObj) {
+          grossDayHours = shiftObj.durationHours || 8;
+          const breakHrs = grossDayHours >= 6 ? ((shiftObj.breakMinutes ?? breakMinutesDefault) / 60) : 0;
+          netDayHours = parseFloat(Math.max(0, grossDayHours - breakHrs).toFixed(2));
+          nightDayHours = shiftObj.nightHours || 0;
+          totalWorkDays++;
+          totalGrossHours += grossDayHours;
+          totalNetHours += netDayHours;
+          totalNightHours += nightDayHours;
+        }
+
+        return {
+          date: d.date,
+          dayOfWeek: d.dayOfWeek,
+          shiftId: isRestDay ? 'DSO' : (shiftObj?.id || shifts[0]?.id || ''),
+          shiftCode: isRestDay ? 'DSO' : (shiftObj?.code || ''),
+          shiftName: isRestDay ? 'Descanso (DSO)' : (shiftObj?.name || ''),
+          hours: isRestDay ? 'Descanso' : (shiftObj?.hours || ''),
+          type: isRestDay ? 'DSO' : (shiftObj?.type || 'DIURNO'),
+          isRestDay,
+          source,
+          grossHours: grossDayHours,
+          netHours: netDayHours,
+          nightHours: nightDayHours,
+        };
+      });
+
+      const roundedNet = parseFloat(totalNetHours.toFixed(2));
+      const roundedGross = parseFloat(totalGrossHours.toFixed(2));
+      const roundedNight = parseFloat(totalNightHours.toFixed(2));
+
+      return {
+        employee: emp,
+        days: dayCells,
+        totalWorkDays,
+        totalGrossHours: roundedGross,
+        totalNetHours: roundedNet,
+        totalNightHours: roundedNight,
+        overLimit48h: roundedNet > 48,
+      };
+    });
+
+    res.json({
+      success: true,
+      data: {
+        weekStart,
+        weekEnd,
+        days,
+        shifts,
+        employeesSchedule,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al consultar rol semanal:', error);
+    res.status(500).json({ success: false, message: 'Error al cargar programación semanal de horarios.' });
+  }
+});
+
+// POST /api/v1/tenant/attendance/weekly-schedule/save
+router.post('/attendance/weekly-schedule/save', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { weekStart: rawWeekStart, mode = 'WEEK_ONLY', entries } = req.body || {};
+    if (!Array.isArray(entries) || entries.length === 0) {
+      res.status(400).json({ success: false, message: 'Debe enviar la programación de al menos un colaborador.' });
+      return;
+    }
+
+    const weekStart = getMondayDateStr(rawWeekStart);
+    const weekDays = buildWeekDays(weekStart);
+    const shifts = await ensureAndGetShifts(tenantId);
+    const fallbackShiftId = shifts[0]?.id;
+    if (!fallbackShiftId) {
+      res.status(400).json({ success: false, message: 'No existen turnos configurados para la empresa.' });
+      return;
+    }
+    const validShiftIds = new Set(shifts.map((s) => s.id));
+
+    const employeeIds = Array.from(new Set(entries.map((e: any) => String(e.employeeId)).filter(Boolean)));
+    const weekUtcDates = weekDays.map((d) => new Date(`${d.date}T00:00:00.000Z`));
+
+    const specificRowsToCreate: any[] = [];
+    const templateRowsToCreate: any[] = [];
+
+    for (const entry of entries) {
+      const empId = String(entry.employeeId || '').trim();
+      if (!empId || !Array.isArray(entry.days)) continue;
+
+      for (const dayItem of entry.days) {
+        const dateStr = String(dayItem.date || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue;
+        const utcDate = new Date(`${dateStr}T00:00:00.000Z`);
+        const dow = typeof dayItem.dayOfWeek === 'number' ? dayItem.dayOfWeek : utcDate.getUTCDay();
+        const isRestDay = Boolean(dayItem.isRestDay || dayItem.shiftId === 'DSO' || !dayItem.shiftId);
+        const shiftId = !isRestDay && validShiftIds.has(dayItem.shiftId) ? dayItem.shiftId : fallbackShiftId;
+
+        specificRowsToCreate.push({
+          tenantId,
+          employeeId: empId,
+          shiftId,
+          dayOfWeek: dow,
+          specificDate: utcDate,
+          isRestDay,
+        });
+
+        if (mode === 'WEEK_AND_TEMPLATE') {
+          templateRowsToCreate.push({
+            tenantId,
+            employeeId: empId,
+            shiftId,
+            dayOfWeek: dow,
+            specificDate: null,
+            isRestDay,
+          });
+        }
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.employeeShift.deleteMany({
+        where: {
+          tenantId,
+          employeeId: { in: employeeIds },
+          specificDate: { in: weekUtcDates },
+        },
+      });
+      if (specificRowsToCreate.length > 0) {
+        await tx.employeeShift.createMany({ data: specificRowsToCreate });
+      }
+      if (mode === 'WEEK_AND_TEMPLATE' && templateRowsToCreate.length > 0) {
+        await tx.employeeShift.deleteMany({
+          where: {
+            tenantId,
+            employeeId: { in: employeeIds },
+            specificDate: null,
+          },
+        });
+        await tx.employeeShift.createMany({ data: templateRowsToCreate });
+      }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'WEEKLY_SCHEDULE_SAVE',
+        resource: 'ATTENDANCE_SHIFTS',
+        details: JSON.stringify({ weekStart, mode, employeesCount: employeeIds.length, cellsCount: specificRowsToCreate.length }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: mode === 'WEEK_AND_TEMPLATE'
+        ? `Horario semanal (${weekStart}) y plantilla base guardados para ${employeeIds.length} colaborador(es).`
+        : `Programación de la semana del ${weekStart} guardada para ${employeeIds.length} colaborador(es).`,
+      data: { weekStart, employeesCount: employeeIds.length, cellsCount: specificRowsToCreate.length },
+    });
+  } catch (error: any) {
+    console.error('Error al guardar horario semanal:', error);
+    res.status(500).json({ success: false, message: 'Error al guardar programación semanal.' });
+  }
+});
+
+// POST /api/v1/tenant/attendance/weekly-schedule/clone-previous
+router.post('/attendance/weekly-schedule/clone-previous', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const targetWeekStart = getMondayDateStr(req.body?.targetWeekStart);
+    const targetStartDate = new Date(`${targetWeekStart}T00:00:00.000Z`);
+    const prevStartDate = new Date(targetStartDate.getTime() - 7 * 86400000);
+    const prevWeekStart = prevStartDate.toISOString().slice(0, 10);
+
+    const targetDays = buildWeekDays(targetWeekStart);
+    const prevDays = buildWeekDays(prevWeekStart);
+    const prevUtcDates = prevDays.map((d) => new Date(`${d.date}T00:00:00.000Z`));
+    const targetUtcDates = targetDays.map((d) => new Date(`${d.date}T00:00:00.000Z`));
+
+    const requestedIds = Array.isArray(req.body?.employeeIds) ? req.body.employeeIds.map(String) : null;
+    const [employees, shifts] = await Promise.all([
+      prisma.employee.findMany({
+        where: {
+          tenantId,
+          status: 'ACTIVE',
+          ...(requestedIds && requestedIds.length > 0 ? { id: { in: requestedIds } } : {}),
+        },
+        select: { id: true },
+      }),
+      ensureAndGetShifts(tenantId),
+    ]);
+
+    if (employees.length === 0 || shifts.length === 0) {
+      res.status(400).json({ success: false, message: 'No hay colaboradores activos o turnos disponibles para clonar.' });
+      return;
+    }
+
+    const empIds = employees.map((e) => e.id);
+    const sourceRows = await prisma.employeeShift.findMany({
+      where: {
+        tenantId,
+        employeeId: { in: empIds },
+        OR: [{ specificDate: null }, { specificDate: { in: prevUtcDates } }],
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const fallbackShiftId = shifts[0].id;
+    const rowsToCreate: any[] = [];
+
+    for (const empId of empIds) {
+      const empRows = sourceRows.filter((r) => r.employeeId === empId);
+      const templates = empRows.filter((r) => !r.specificDate);
+
+      for (let i = 0; i < 7; i++) {
+        const prevDateStr = prevDays[i].date;
+        const targetDay = targetDays[i];
+        const prevExact = empRows.find(
+          (r) => r.specificDate && r.specificDate.toISOString().slice(0, 10) === prevDateStr
+        );
+        const tplDay = templates.length > 1
+          ? templates.find((r) => r.dayOfWeek === targetDay.dayOfWeek)
+          : templates[0];
+
+        const chosen = prevExact || tplDay;
+        const isRestDay = chosen
+          ? Boolean(chosen.isRestDay || (!prevExact && templates.length === 1 && chosen.dayOfWeek === targetDay.dayOfWeek))
+          : targetDay.dayOfWeek === 0;
+        const shiftId = chosen && shifts.some((s) => s.id === chosen.shiftId) ? chosen.shiftId : fallbackShiftId;
+
+        rowsToCreate.push({
+          tenantId,
+          employeeId: empId,
+          shiftId,
+          dayOfWeek: targetDay.dayOfWeek,
+          specificDate: targetUtcDates[i],
+          isRestDay,
+        });
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.employeeShift.deleteMany({
+        where: { tenantId, employeeId: { in: empIds }, specificDate: { in: targetUtcDates } },
+      });
+      if (rowsToCreate.length > 0) {
+        await tx.employeeShift.createMany({ data: rowsToCreate });
+      }
+    });
+
+    res.json({
+      success: true,
+      message: `Semana anterior (${prevWeekStart}) clonada a la semana del ${targetWeekStart} para ${empIds.length} colaborador(es).`,
+      data: { targetWeekStart, clonedEmployees: empIds.length },
+    });
+  } catch (error: any) {
+    console.error('Error al clonar semana anterior:', error);
+    res.status(500).json({ success: false, message: 'Error al clonar la programación de la semana anterior.' });
+  }
+});
+
 // GET /api/v1/tenant/settings (Obtener configuración integral de la empresa y parámetros operativos)
 router.get('/settings', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -4023,8 +4406,9 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
     }
 
     const now = punchTime ? new Date(punchTime) : new Date();
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
+    const limaNow = getLimaDateInfo(now);
+    const today = limaNow.utcDate;
+    const yesterday = new Date(today.getTime() - 86400000);
 
     let record = await prisma.attendanceRecord.findUnique({
       where: {
@@ -4035,6 +4419,29 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       }
     });
 
+    // Soporte para turnos que cruzan medianoche (ej. 16:00 -> 01:00 AM):
+    // Si marca entre 00:00 y 06:59 AM sin tener ingreso hoy, revisar si cerró o continúa una jornada abierta de ayer
+    if ((!record || !record.checkIn) && limaNow.hour < 7) {
+      const yesterdayRecord = await prisma.attendanceRecord.findUnique({
+        where: {
+          employeeId_date: {
+            employeeId: employee.id,
+            date: yesterday,
+          }
+        }
+      });
+      if (yesterdayRecord && yesterdayRecord.checkIn && !yesterdayRecord.checkOut) {
+        const allShifts = await ensureAndGetShifts(tenantId);
+        const yShift =
+          allShifts.find((s) => s.id === yesterdayRecord.shiftId) ||
+          (await getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts)).shift;
+        const yCheckInLima = getLimaDateInfo(yesterdayRecord.checkIn);
+        if (yShift?.crossesMidnight || yCheckInLima.hour >= 13) {
+          record = yesterdayRecord;
+        }
+      }
+    }
+
     let punchStep = 1;
     let punchLabel = '1ra Marcación: Ingreso';
     let detailMessage = '';
@@ -4044,24 +4451,15 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       punchStep = 1;
       punchLabel = '1ra Marcación: Ingreso';
 
-      // Obtener turno oficial asignado al colaborador desde PostgreSQL + reglas de Configuración
+      // Resolver el turno programado para ESTA fecha/día específico (soporta rol semanal L-D)
       const [settings, shifts] = await Promise.all([
         getEffectiveTenantSettings(tenantId),
         ensureAndGetShifts(tenantId),
       ]);
-      const assignment = await getEmployeeAssignedShift(tenantId, employee.id, shifts);
-      const shift = assignment.shift || shifts[0];
+      const schedule = await getEmployeeScheduleForDate(tenantId, employee.id, now, shifts);
+      const shift = schedule.shift || shifts[0];
 
-      // Hora local de Lima (UTC-5)
-      const limaParts = new Intl.DateTimeFormat('es-PE', {
-        timeZone: 'America/Lima',
-        hour: 'numeric',
-        minute: 'numeric',
-        hour12: false,
-      }).formatToParts(now);
-      const curHour = parseInt(limaParts.find(p => p.type === 'hour')?.value || String(now.getHours()), 10);
-      const curMinute = parseInt(limaParts.find(p => p.type === 'minute')?.value || String(now.getMinutes()), 10);
-      const totalMin = curHour * 60 + curMinute;
+      const totalMin = limaNow.totalMinutes;
 
       // Horario programado de inicio y tolerancia desde Configuración/Turno
       const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
@@ -4074,6 +4472,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       // Si excede la tolerancia, la tardanza se computa desde la hora de inicio programada
       const lateMinutes = totalMin > limitMin ? (totalMin - scheduledStartMinutes) : 0;
       const status = lateMinutes > 0 ? 'LATE' : 'PRESENT';
+      const dsoNote = schedule.isRestDay ? '[TRABAJO EN DSO]' : '';
+      const combinedNote = [dsoNote, auditNote].filter(Boolean).join(' | ');
 
       record = await prisma.attendanceRecord.upsert({
         where: { employeeId_date: { employeeId: employee.id, date: today } },
@@ -4083,7 +4483,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           status,
           lateMinutes,
           deviceSource: device,
-          ...(auditNote ? { notes: record?.notes ? `${record.notes} | ${auditNote}` : auditNote } : {})
+          ...(combinedNote ? { notes: record?.notes ? `${record.notes} | ${combinedNote}` : combinedNote } : {})
         },
         create: {
           tenantId,
@@ -4094,11 +4494,11 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           status,
           lateMinutes,
           deviceSource: device,
-          notes: auditNote || null,
+          notes: combinedNote || null,
         }
       });
 
-      detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
+      detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}${schedule.isRestDay ? ' - DSO' : ''}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
     } else if (!record.lunchOut) {
       // 2da Marcación: Salida a Refrigerio (respeta minutos de refrigerio en Configuración)
       punchStep = 2;
@@ -4156,34 +4556,38 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       punchStep = 4;
       punchLabel = '4ta Marcación: Salida de la Jornada';
 
-      // Obtener turno asignado desde PostgreSQL para validar hora de salida y sobretiempo
+      // Usar el turno exacto asignado al iniciar la jornada (soporta cruce de medianoche ej. 16:00 -> 01:00)
+      const activeRecord = record!;
       const shifts = await ensureAndGetShifts(tenantId);
-      const assignment = await getEmployeeAssignedShift(tenantId, employee.id, shifts);
-      const shift = assignment.shift || shifts[0];
+      const shift =
+        shifts.find((s) => s.id === activeRecord.shiftId) ||
+        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
+        shifts[0];
+
+      const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
       const [endHourStr, endMinStr] = (shift.endTime || '15:00').split(':');
-      const scheduledEndMin = (parseInt(endHourStr, 10) || 15) * 60 + (parseInt(endMinStr, 10) || 0);
+      const scheduledStartMin = (parseInt(startHourStr, 10) || 7) * 60 + (parseInt(startMinStr, 10) || 0);
+      let scheduledEndMin = (parseInt(endHourStr, 10) || 15) * 60 + (parseInt(endMinStr, 10) || 0);
+      let effectiveCurrentMin = limaNow.totalMinutes;
 
-      const limaParts = new Intl.DateTimeFormat('es-PE', {
-        timeZone: 'America/Lima',
-        hour: 'numeric',
-        minute: 'numeric',
-        hour12: false,
-      }).formatToParts(now);
-      const curHour = parseInt(limaParts.find(p => p.type === 'hour')?.value || String(now.getHours()), 10);
-      const curMinute = parseInt(limaParts.find(p => p.type === 'minute')?.value || String(now.getMinutes()), 10);
-      const currentMin = curHour * 60 + curMinute;
-
-      // Salida antes de hora (earlyLeaveMinutes) si sale antes del fin de jornada
-      let earlyLeaveMinutes = 0;
-      if (currentMin < scheduledEndMin && !shift.type.includes('NOCTURNO')) {
-        earlyLeaveMinutes = scheduledEndMin - currentMin;
+      if (scheduledEndMin <= scheduledStartMin) {
+        scheduledEndMin += 24 * 60;
+        if (effectiveCurrentMin < scheduledStartMin - 120) {
+          effectiveCurrentMin += 24 * 60;
+        }
       }
 
+      // Salida antes de hora (earlyLeaveMinutes) si sale antes del fin de jornada
+      const earlyLeaveMinutes = effectiveCurrentMin < scheduledEndMin ? (scheduledEndMin - effectiveCurrentMin) : 0;
+
       const totalMinutes = Math.round((now.getTime() - record.checkIn.getTime()) / (60 * 1000));
-      const effectiveWorkMinutes = Math.max(0, totalMinutes - (record.lunchDurationMinutes || 30));
-      const normalDurationMinutes = (shift.durationHours || 8) * 60;
+      const defaultBreak = (shift.durationHours || 8) >= 6 ? (record.lunchDurationMinutes || shift.breakMinutes || 30) : (record.lunchDurationMinutes || 0);
+      const effectiveWorkMinutes = Math.max(0, totalMinutes - defaultBreak);
+      const normalDurationMinutes = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
       const overtimeMinutes = Math.max(0, effectiveWorkMinutes - normalDurationMinutes);
       const overtimeHours = parseFloat((overtimeMinutes / 60).toFixed(2));
+      const isDsoWork = Boolean(record.notes?.includes('[TRABAJO EN DSO]'));
+      const holidayOvertimeHours = isDsoWork ? parseFloat((effectiveWorkMinutes / 60).toFixed(2)) : (record.holidayOvertimeHours || 0);
 
       record = await prisma.attendanceRecord.update({
         where: { id: record.id },
@@ -4191,6 +4595,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           checkOut: now,
           effectiveHours: parseFloat((effectiveWorkMinutes / 60).toFixed(2)),
           overtimeHours,
+          holidayOvertimeHours,
           earlyLeaveMinutes,
           deviceSource: device,
           ...(auditNote ? { notes: record.notes ? `${record.notes} | ${auditNote}` : auditNote } : {})

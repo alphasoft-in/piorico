@@ -405,12 +405,64 @@ export interface WorkShift {
   endTime?: string;
   hours: string;
   durationHours: number;
+  nightHours?: number;
+  crossesMidnight?: boolean;
   type: string;
   surchargePct: number;
   toleranceMinutes?: number;
   breakMinutes?: number;
   description: string;
   isDefault?: boolean;
+}
+
+export interface WeeklyScheduleDayHeader {
+  date: string;
+  dayOfWeek: number;
+  label: string;
+  shortLabel: string;
+  shortDate: string;
+}
+
+export interface WeeklyScheduleCell {
+  date: string;
+  dayOfWeek: number;
+  shiftId: string;
+  shiftCode: string;
+  shiftName: string;
+  hours: string;
+  type: string;
+  isRestDay: boolean;
+  source: 'SPECIFIC_DATE' | 'WEEKLY_TEMPLATE' | 'DEFAULT';
+  grossHours: number;
+  netHours: number;
+  nightHours: number;
+}
+
+export interface EmployeeWeeklyScheduleRow {
+  employee: {
+    id: string;
+    fullName: string;
+    documentNumber: string;
+    position: string;
+    department?: string;
+  };
+  days: WeeklyScheduleCell[];
+  totalWorkDays: number;
+  totalGrossHours: number;
+  totalNetHours: number;
+  totalNightHours: number;
+  overLimit48h: boolean;
+}
+
+export interface WeeklyScheduleResponse {
+  success: boolean;
+  data: {
+    weekStart: string;
+    weekEnd: string;
+    days: WeeklyScheduleDayHeader[];
+    shifts: WorkShift[];
+    employeesSchedule: EmployeeWeeklyScheduleRow[];
+  };
 }
 
 export interface ShiftRosterItem {
@@ -955,6 +1007,38 @@ export class TenantPanelService {
       {},
       { headers: this.getHeaders(tenantId) }
     );
+  }
+
+  getWeeklySchedule(tenantId: string, weekStart?: string): Observable<WeeklyScheduleResponse> {
+    const query = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : '';
+    return this.http.get<WeeklyScheduleResponse>(`${this.apiUrl}/attendance/weekly-schedule${query}`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  saveWeeklySchedule(
+    tenantId: string,
+    payload: {
+      weekStart: string;
+      mode: 'WEEK_ONLY' | 'WEEK_AND_TEMPLATE';
+      entries: Array<{
+        employeeId: string;
+        days: Array<{ date: string; dayOfWeek: number; shiftId: string; isRestDay: boolean }>;
+      }>;
+    }
+  ): Observable<{ success: boolean; message: string; data: any }> {
+    return this.http.post<any>(`${this.apiUrl}/attendance/weekly-schedule/save`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  clonePreviousWeekSchedule(
+    tenantId: string,
+    payload: { targetWeekStart: string; employeeIds?: string[] }
+  ): Observable<{ success: boolean; message: string; data: any }> {
+    return this.http.post<any>(`${this.apiUrl}/attendance/weekly-schedule/clone-previous`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
   }
 
   getUsers(tenantId: string): Observable<{ success: boolean; data: TenantUser[] }> {
