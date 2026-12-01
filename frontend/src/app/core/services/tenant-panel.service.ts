@@ -403,6 +403,9 @@ export interface WorkShift {
   name: string;
   startTime?: string;
   endTime?: string;
+  isSplitShift?: boolean;
+  startTime2?: string;
+  endTime2?: string;
   hours: string;
   durationHours: number;
   nightHours?: number;

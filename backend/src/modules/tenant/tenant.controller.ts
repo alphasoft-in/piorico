@@ -27,6 +27,7 @@ import {
   getEmployeeScheduleForDate,
   getLimaDateInfo,
   computeNightOverlapMinutes,
+  saveShiftSplitMeta,
   assignEmployeeShiftInDb,
   ensureAndGetWarehouse,
   computeStockStatus,
@@ -2186,6 +2187,9 @@ router.post('/attendance/shifts/save', requireModuleAccess('attendance', 'TOTAL'
       name,
       startTime = '08:00',
       endTime = '16:00',
+      isSplitShift = false,
+      startTime2 = '',
+      endTime2 = '',
       toleranceMinutes = 15,
       breakMinutes = 45,
     } = req.body;
@@ -2195,8 +2199,14 @@ router.post('/attendance/shifts/save', requireModuleAccess('attendance', 'TOTAL'
       return;
     }
 
+    if (isSplitShift && (!startTime2 || !endTime2)) {
+      res.status(400).json({ success: false, message: 'En Turno Partido debes ingresar inicio y fin del 2do bloque.' });
+      return;
+    }
+
     const cleanCode = code.trim().toUpperCase();
     const cleanName = name.trim();
+    const finalBreak = isSplitShift ? Number(req.body?.breakMinutes ?? 0) : Number(breakMinutes);
 
     if (id) {
       const existing = await prisma.shift.findFirst({ where: { id, tenantId } });
@@ -2209,10 +2219,15 @@ router.post('/attendance/shifts/save', requireModuleAccess('attendance', 'TOTAL'
             startTime,
             endTime,
             graceMinutes: Number(toleranceMinutes),
-            breakMinutes: Number(breakMinutes),
+            breakMinutes: finalBreak,
             isActive: true,
           },
         });
+        await saveShiftSplitMeta(
+          tenantId,
+          updated.id,
+          isSplitShift ? { isSplitShift: true, startTime2, endTime2 } : null
+        );
         const all = await ensureAndGetShifts(tenantId);
         res.json({
           success: true,
@@ -2232,7 +2247,7 @@ router.post('/attendance/shifts/save', requireModuleAccess('attendance', 'TOTAL'
         startTime,
         endTime,
         graceMinutes: Number(toleranceMinutes),
-        breakMinutes: Number(breakMinutes),
+        breakMinutes: finalBreak,
         isActive: true,
       },
       update: {
@@ -2240,10 +2255,15 @@ router.post('/attendance/shifts/save', requireModuleAccess('attendance', 'TOTAL'
         startTime,
         endTime,
         graceMinutes: Number(toleranceMinutes),
-        breakMinutes: Number(breakMinutes),
+        breakMinutes: finalBreak,
         isActive: true,
       },
     });
+    await saveShiftSplitMeta(
+      tenantId,
+      created.id,
+      isSplitShift ? { isSplitShift: true, startTime2, endTime2 } : null
+    );
     const all = await ensureAndGetShifts(tenantId);
     res.json({
       success: true,
@@ -2286,6 +2306,7 @@ router.delete('/attendance/shifts/:id', requireModuleAccess('attendance', 'TOTAL
     });
 
     await prisma.shift.delete({ where: { id } });
+    await saveShiftSplitMeta(tenantId, id, null).catch(() => {});
 
     res.json({ success: true, message: 'Turno eliminado correctamente.' });
   } catch (error: any) {
@@ -2471,7 +2492,9 @@ router.get('/attendance/weekly-schedule', requireModuleAccess('attendance', 'OWN
         let nightDayHours = 0;
         if (!isRestDay && shiftObj) {
           grossDayHours = shiftObj.durationHours || 8;
-          const breakHrs = grossDayHours >= 6 ? ((shiftObj.breakMinutes ?? breakMinutesDefault) / 60) : 0;
+          const breakHrs = shiftObj.isSplitShift
+            ? ((shiftObj.breakMinutes ?? 0) / 60)
+            : (grossDayHours >= 6 ? ((shiftObj.breakMinutes ?? breakMinutesDefault) / 60) : 0);
           netDayHours = parseFloat(Math.max(0, grossDayHours - breakHrs).toFixed(2));
           nightDayHours = shiftObj.nightHours || 0;
           totalWorkDays++;
@@ -4500,63 +4523,130 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
 
       detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}${schedule.isRestDay ? ' - DSO' : ''}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
     } else if (!record.lunchOut) {
-      // 2da Marcación: Salida a Refrigerio (respeta minutos de refrigerio en Configuración)
+      // 2da Marcación: Salida a Refrigerio o Fin de Bloque 1 (si es Turno Partido)
+      const activeRecord = record!;
+      const [settings, shifts] = await Promise.all([
+        getEffectiveTenantSettings(tenantId),
+        ensureAndGetShifts(tenantId),
+      ]);
+      const shift =
+        shifts.find((s) => s.id === activeRecord.shiftId) ||
+        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
+        shifts[0];
+
       punchStep = 2;
-      punchLabel = '2da Marcación: Salida a Refrigerio';
-      const settings = await getEffectiveTenantSettings(tenantId);
-      const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
-      const expectedReturn = new Date(now.getTime() + lunchAllowedMin * 60 * 1000);
+      if (shift?.isSplitShift && shift.startTime2) {
+        punchLabel = '2da Marcación: Salida Bloque 1';
+        const ymd = activeRecord.date.toISOString().slice(0, 10);
+        const expectedReturn = new Date(`${ymd}T${shift.startTime2}:00-05:00`);
+        const [e1h, e1m] = (shift.endTime || '17:00').split(':').map(Number);
+        const block1EndMin = (e1h || 17) * 60 + (e1m || 0);
+        const earlyBlock1 = limaNow.totalMinutes < block1EndMin ? (block1EndMin - limaNow.totalMinutes) : 0;
 
-      record = await prisma.attendanceRecord.update({
-        where: { id: record.id },
-        data: {
-          lunchOut: now,
-          expectedLunchReturn: expectedReturn,
-          deviceSource: device,
-          ...(auditNote ? { notes: record.notes ? `${record.notes} | ${auditNote}` : auditNote } : {})
-        }
-      });
+        record = await prisma.attendanceRecord.update({
+          where: { id: activeRecord.id },
+          data: {
+            lunchOut: now,
+            expectedLunchReturn: expectedReturn,
+            earlyLeaveMinutes: (activeRecord.earlyLeaveMinutes || 0) + earlyBlock1,
+            deviceSource: device,
+            ...(auditNote ? { notes: activeRecord.notes ? `${activeRecord.notes} | ${auditNote}` : auditNote } : {})
+          }
+        });
 
-      const expStr = expectedReturn.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
-      detailMessage = `Salida a refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}. Se computan ${lunchAllowedMin} minutos reglamentarios. Hora límite de retorno: ${expStr}.`;
+        detailMessage = `Salida de Bloque 1 registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Reingreso de Bloque 2 programado a las ${shift.startTime2}.${earlyBlock1 > 0 ? ` (Salida anticipada Bloque 1: -${earlyBlock1} min)` : ''}`;
+      } else {
+        punchLabel = '2da Marcación: Salida a Refrigerio';
+        const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
+        const expectedReturn = new Date(now.getTime() + lunchAllowedMin * 60 * 1000);
+
+        record = await prisma.attendanceRecord.update({
+          where: { id: activeRecord.id },
+          data: {
+            lunchOut: now,
+            expectedLunchReturn: expectedReturn,
+            deviceSource: device,
+            ...(auditNote ? { notes: activeRecord.notes ? `${activeRecord.notes} | ${auditNote}` : auditNote } : {})
+          }
+        });
+
+        const expStr = expectedReturn.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' });
+        detailMessage = `Salida a refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Se computan ${lunchAllowedMin} minutos reglamentarios. Hora límite de retorno: ${expStr}.`;
+      }
     } else if (!record.lunchReturn) {
-      // 3ra Marcación: Vuelta de Refrigerio
+      // 3ra Marcación: Vuelta de Refrigerio o Reingreso Bloque 2 (Turno Partido)
+      const activeRecord = record!;
+      const [settings, shifts] = await Promise.all([
+        getEffectiveTenantSettings(tenantId),
+        ensureAndGetShifts(tenantId),
+      ]);
+      const shift =
+        shifts.find((s) => s.id === activeRecord.shiftId) ||
+        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
+        shifts[0];
+
       punchStep = 3;
-      punchLabel = '3ra Marcación: Vuelta de Refrigerio';
-
-      const settings = await getEffectiveTenantSettings(tenantId);
-      const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
-      const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
-      const diffMs = now.getTime() - record.lunchOut.getTime();
+      const diffMs = now.getTime() - activeRecord.lunchOut!.getTime();
       const lunchDurationMinutes = Math.max(0, Math.round(diffMs / (60 * 1000)));
-      const lunchExcessMinutes = lunchDurationMinutes > (lunchAllowedMin + lunchGraceMin)
-        ? Math.max(0, lunchDurationMinutes - lunchAllowedMin)
-        : 0;
 
-      const currentLate = record.lateMinutes || 0;
-      const newLate = settings.lunchExcessAsLate ? (currentLate + lunchExcessMinutes) : currentLate;
-      const status = newLate > 0 ? 'LATE' : record.status;
+      if (shift?.isSplitShift && shift.startTime2) {
+        punchLabel = '3ra Marcación: Ingreso Bloque 2';
+        const [s2h, s2m] = shift.startTime2.split(':').map(Number);
+        const start2Min = (s2h || 20) * 60 + (s2m || 0);
+        const toleranceMin = Number(settings.graceMinutes ?? shift.toleranceMinutes ?? 15);
+        const limit2Min = start2Min + toleranceMin;
+        const block2Late = limaNow.totalMinutes > limit2Min ? (limaNow.totalMinutes - start2Min) : 0;
 
-      record = await prisma.attendanceRecord.update({
-        where: { id: record.id },
-        data: {
-          lunchReturn: now,
-          lunchDurationMinutes,
-          lunchExcessMinutes,
-          lateMinutes: newLate,
-          status,
-          deviceSource: device,
-          ...(auditNote ? { notes: record.notes ? `${record.notes} | ${auditNote}` : auditNote } : {})
-        }
-      });
+        const newLate = (activeRecord.lateMinutes || 0) + block2Late;
+        const status = newLate > 0 ? 'LATE' : activeRecord.status;
 
-      detailMessage = `Vuelta de refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}. Duración: ${lunchDurationMinutes} min ${lunchExcessMinutes > 0 ? `(⚠️ Exceso de refrigerio: +${lunchExcessMinutes} min)` : `(✓ Cumplió los ${lunchAllowedMin} min reglamentarios)`}.`;
+        record = await prisma.attendanceRecord.update({
+          where: { id: activeRecord.id },
+          data: {
+            lunchReturn: now,
+            lunchDurationMinutes,
+            lunchExcessMinutes: 0,
+            lateMinutes: newLate,
+            status,
+            deviceSource: device,
+            ...(auditNote ? { notes: activeRecord.notes ? `${activeRecord.notes} | ${auditNote}` : auditNote } : {})
+          }
+        });
+
+        detailMessage = `Reingreso de Bloque 2 registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Inicio programado: ${shift.startTime2}]. ${block2Late > 0 ? `(Tardanza Bloque 2: +${block2Late} min)` : '(✓ Puntual)'}`;
+      } else {
+        punchLabel = '3ra Marcación: Vuelta de Refrigerio';
+        const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
+        const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
+        const lunchExcessMinutes = lunchDurationMinutes > (lunchAllowedMin + lunchGraceMin)
+          ? Math.max(0, lunchDurationMinutes - lunchAllowedMin)
+          : 0;
+
+        const currentLate = activeRecord.lateMinutes || 0;
+        const newLate = settings.lunchExcessAsLate ? (currentLate + lunchExcessMinutes) : currentLate;
+        const status = newLate > 0 ? 'LATE' : activeRecord.status;
+
+        record = await prisma.attendanceRecord.update({
+          where: { id: activeRecord.id },
+          data: {
+            lunchReturn: now,
+            lunchDurationMinutes,
+            lunchExcessMinutes,
+            lateMinutes: newLate,
+            status,
+            deviceSource: device,
+            ...(auditNote ? { notes: activeRecord.notes ? `${activeRecord.notes} | ${auditNote}` : auditNote } : {})
+          }
+        });
+
+        detailMessage = `Vuelta de refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Duración: ${lunchDurationMinutes} min ${lunchExcessMinutes > 0 ? `(⚠️ Exceso de refrigerio: +${lunchExcessMinutes} min)` : `(✓ Cumplió los ${lunchAllowedMin} min reglamentarios)`}.`;
+      }
     } else if (!record.checkOut) {
-      // 4ta Marcación: Salida de la Jornada
+      // 4ta Marcación: Salida de la Jornada (o Salida Final Bloque 2)
       punchStep = 4;
       punchLabel = '4ta Marcación: Salida de la Jornada';
 
-      // Usar el turno exacto asignado al iniciar la jornada (soporta cruce de medianoche ej. 16:00 -> 01:00)
+      // Usar el turno exacto asignado al iniciar la jornada (soporta cruce de medianoche y turno partido)
       const activeRecord = record!;
       const shifts = await ensureAndGetShifts(tenantId);
       const shift =
@@ -4564,8 +4654,9 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
         shifts[0];
 
+      const effectiveEndTime = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : (shift.endTime || '15:00');
       const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
-      const [endHourStr, endMinStr] = (shift.endTime || '15:00').split(':');
+      const [endHourStr, endMinStr] = effectiveEndTime.split(':');
       const scheduledStartMin = (parseInt(startHourStr, 10) || 7) * 60 + (parseInt(startMinStr, 10) || 0);
       let scheduledEndMin = (parseInt(endHourStr, 10) || 15) * 60 + (parseInt(endMinStr, 10) || 0);
       let effectiveCurrentMin = limaNow.totalMinutes;
@@ -4577,20 +4668,33 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         }
       }
 
-      // Salida antes de hora (earlyLeaveMinutes) si sale antes del fin de jornada
-      const earlyLeaveMinutes = effectiveCurrentMin < scheduledEndMin ? (scheduledEndMin - effectiveCurrentMin) : 0;
+      // Salida antes de hora (earlyLeaveMinutes)
+      const earlyBlockFinal = effectiveCurrentMin < scheduledEndMin ? (scheduledEndMin - effectiveCurrentMin) : 0;
+      const earlyLeaveMinutes = (activeRecord.earlyLeaveMinutes || 0) + earlyBlockFinal;
 
-      const totalMinutes = Math.round((now.getTime() - record.checkIn.getTime()) / (60 * 1000));
-      const defaultBreak = (shift.durationHours || 8) >= 6 ? (record.lunchDurationMinutes || shift.breakMinutes || 30) : (record.lunchDurationMinutes || 0);
-      const effectiveWorkMinutes = Math.max(0, totalMinutes - defaultBreak);
-      const normalDurationMinutes = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
+      const totalMinutes = Math.round((now.getTime() - activeRecord.checkIn!.getTime()) / (60 * 1000));
+      let effectiveWorkMinutes = 0;
+      let normalDurationMinutes = 480;
+
+      if (shift.isSplitShift) {
+        const unpaidGapMinutes = activeRecord.lunchOut && activeRecord.lunchReturn
+          ? Math.max(0, Math.round((activeRecord.lunchReturn.getTime() - activeRecord.lunchOut.getTime()) / (60 * 1000)))
+          : 0;
+        effectiveWorkMinutes = Math.max(0, totalMinutes - unpaidGapMinutes - (shift.breakMinutes || 0));
+        normalDurationMinutes = Math.max(60, Math.round(((shift.durationHours || 8) * 60) - (shift.breakMinutes || 0)));
+      } else {
+        const defaultBreak = (shift.durationHours || 8) >= 6 ? (activeRecord.lunchDurationMinutes || shift.breakMinutes || 30) : (activeRecord.lunchDurationMinutes || 0);
+        effectiveWorkMinutes = Math.max(0, totalMinutes - defaultBreak);
+        normalDurationMinutes = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
+      }
+
       const overtimeMinutes = Math.max(0, effectiveWorkMinutes - normalDurationMinutes);
       const overtimeHours = parseFloat((overtimeMinutes / 60).toFixed(2));
-      const isDsoWork = Boolean(record.notes?.includes('[TRABAJO EN DSO]'));
-      const holidayOvertimeHours = isDsoWork ? parseFloat((effectiveWorkMinutes / 60).toFixed(2)) : (record.holidayOvertimeHours || 0);
+      const isDsoWork = Boolean(activeRecord.notes?.includes('[TRABAJO EN DSO]'));
+      const holidayOvertimeHours = isDsoWork ? parseFloat((effectiveWorkMinutes / 60).toFixed(2)) : (activeRecord.holidayOvertimeHours || 0);
 
       record = await prisma.attendanceRecord.update({
-        where: { id: record.id },
+        where: { id: activeRecord.id },
         data: {
           checkOut: now,
           effectiveHours: parseFloat((effectiveWorkMinutes / 60).toFixed(2)),
@@ -4598,7 +4702,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           holidayOvertimeHours,
           earlyLeaveMinutes,
           deviceSource: device,
-          ...(auditNote ? { notes: record.notes ? `${record.notes} | ${auditNote}` : auditNote } : {})
+          ...(auditNote ? { notes: activeRecord.notes ? `${activeRecord.notes} | ${auditNote}` : auditNote } : {})
         }
       });
 

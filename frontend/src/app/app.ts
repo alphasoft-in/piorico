@@ -1368,6 +1368,9 @@ export class App implements OnInit {
     name: '',
     startTime: '07:00',
     endTime: '15:00',
+    isSplitShift: false,
+    startTime2: '20:00',
+    endTime2: '00:00',
     hours: '07:00 - 15:00',
     durationHours: 8,
     type: 'DIURNO',
@@ -7025,6 +7028,9 @@ export class App implements OnInit {
       name: '',
       startTime: '08:00',
       endTime: '16:00',
+      isSplitShift: false,
+      startTime2: '20:00',
+      endTime2: '00:00',
       hours: '08:00 - 16:00',
       durationHours: 8,
       type: 'DIURNO',
@@ -7039,7 +7045,7 @@ export class App implements OnInit {
   openEditShiftModal(shift: WorkShift): void {
     let sTime = shift.startTime;
     let eTime = shift.endTime;
-    if ((!sTime || !eTime) && shift.hours) {
+    if ((!sTime || !eTime) && shift.hours && !shift.isSplitShift) {
       const parts = shift.hours.split(' - ');
       if (parts.length === 2) {
         sTime = parts[0].trim();
@@ -7052,12 +7058,15 @@ export class App implements OnInit {
       name: shift.name,
       startTime: sTime || '08:00',
       endTime: eTime || '16:00',
+      isSplitShift: Boolean(shift.isSplitShift),
+      startTime2: shift.startTime2 || '20:00',
+      endTime2: shift.endTime2 || '00:00',
       hours: shift.hours || `${sTime || '08:00'} - ${eTime || '16:00'}`,
       durationHours: shift.durationHours || 8,
       type: shift.type || 'DIURNO',
       surchargePct: shift.surchargePct ?? 0,
       toleranceMinutes: shift.toleranceMinutes ?? 15,
-      breakMinutes: shift.breakMinutes ?? 45,
+      breakMinutes: shift.breakMinutes ?? (shift.isSplitShift ? 0 : 45),
       description: shift.description || '',
     };
     this.isShiftModalOpen.set(true);
@@ -7067,9 +7076,28 @@ export class App implements OnInit {
     this.isShiftModalOpen.set(false);
   }
 
+  toggleSplitShiftMode(isSplit: boolean): void {
+    this.shiftForm.isSplitShift = isSplit;
+    if (isSplit) {
+      if (!this.shiftForm.startTime || this.shiftForm.startTime === '08:00') {
+        this.shiftForm.startTime = '12:00';
+        this.shiftForm.endTime = '17:00';
+      }
+      if (!this.shiftForm.startTime2) this.shiftForm.startTime2 = '20:00';
+      if (!this.shiftForm.endTime2) this.shiftForm.endTime2 = '00:00';
+      this.shiftForm.breakMinutes = 0;
+    } else {
+      if ((this.shiftForm.breakMinutes ?? 0) === 0) {
+        this.shiftForm.breakMinutes = 45;
+      }
+    }
+    this.onShiftHoursChange();
+  }
+
   onShiftHoursChange(): void {
     const start = this.shiftForm.startTime || '08:00';
     const end = this.shiftForm.endTime || '16:00';
+    const isSplit = Boolean(this.shiftForm.isSplitShift);
 
     const [sh, sm] = start.split(':').map(Number);
     const [eh, em] = end.split(':').map(Number);
@@ -7077,18 +7105,39 @@ export class App implements OnInit {
     let endMin = (eh || 0) * 60 + (em || 0);
     const crossesMidnight = endMin <= startMin;
     if (crossesMidnight) endMin += 24 * 60;
-    const durationHours = Math.round(((endMin - startMin) / 60) * 10) / 10;
 
-    // Calcular intersección real con franja nocturna (22:00 a 06:00)
+    let totalBlockMin = Math.max(0, endMin - startMin);
     const nightWindows: [number, number][] = [[0, 360], [1320, 1800], [2760, 3240]];
-    let nightMin = 0;
-    for (const [wStart, wEnd] of nightWindows) {
-      const ov = Math.min(endMin, wEnd) - Math.max(startMin, wStart);
-      if (ov > 0) nightMin += ov;
+    const calcNight = (a: number, b: number): number => {
+      let sum = 0;
+      for (const [wStart, wEnd] of nightWindows) {
+        const ov = Math.min(b, wEnd) - Math.max(a, wStart);
+        if (ov > 0) sum += ov;
+      }
+      return sum;
+    };
+
+    let nightMin = calcNight(startMin, endMin);
+    let hoursLabel = `${start} - ${end}`;
+
+    if (isSplit) {
+      const start2 = this.shiftForm.startTime2 || '20:00';
+      const end2 = this.shiftForm.endTime2 || '00:00';
+      const [s2h, s2m] = start2.split(':').map(Number);
+      const [e2h, e2m] = end2.split(':').map(Number);
+      let start2Min = (s2h || 0) * 60 + (s2m || 0);
+      let end2Min = (e2h || 0) * 60 + (e2m || 0);
+      if (start2Min < endMin - 60) start2Min += 24 * 60;
+      if (end2Min <= start2Min) end2Min += 24 * 60;
+
+      totalBlockMin += Math.max(0, end2Min - start2Min);
+      nightMin += calcNight(start2Min, end2Min);
+      hoursLabel = `${start}-${end} / ${start2}-${end2}`;
     }
 
-    const isNight = nightMin >= 240 || sh >= 22 || (eh <= 7 && crossesMidnight && sh >= 20);
-    const isMixed = !isNight && (nightMin > 0 || eh >= 20 || sh >= 14);
+    const durationHours = Math.round((totalBlockMin / 60) * 100) / 100;
+    const isNight = nightMin >= 240 || (!isSplit && (sh >= 22 || (eh <= 7 && crossesMidnight && sh >= 20)));
+    const isMixed = !isNight && (isSplit || nightMin > 0 || eh >= 20 || sh >= 14);
 
     if (isNight) {
       this.shiftForm.type = 'NOCTURNO';
@@ -7101,7 +7150,7 @@ export class App implements OnInit {
       this.shiftForm.surchargePct = 0;
     }
 
-    this.shiftForm.hours = `${start} - ${end}`;
+    this.shiftForm.hours = hoursLabel;
     this.shiftForm.durationHours = durationHours;
   }
 
@@ -7116,6 +7165,10 @@ export class App implements OnInit {
     }
     if (!form.code || !form.code.trim()) {
       this.showToast('Ingrese el código del turno (ej. TM, TT, TN).', 'error');
+      return;
+    }
+    if (form.isSplitShift && (!form.startTime2 || !form.endTime2)) {
+      this.showToast('Complete la hora de inicio y fin del Bloque 2.', 'error');
       return;
     }
 

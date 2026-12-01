@@ -4161,7 +4161,7 @@
               <div
                 class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-card hover:border-slate-300 transition relative">
                 <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     @if (s.type === 'DIURNO') {
                     <span
                       class="px-2 py-0.5 rounded-full text-[10px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -4176,6 +4176,13 @@
                     <span
                       class="px-2 py-0.5 rounded-full text-[10px] font-normal bg-purple-50 text-purple-700 border border-purple-200">
                       Turno Nocturno
+                    </span>
+                    }
+
+                    @if (s.isSplitShift) {
+                    <span
+                      class="px-2 py-0.5 rounded-full text-[10px] font-normal bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      Doble / Partido
                     </span>
                     }
 
@@ -4381,7 +4388,7 @@
                       </th>
                       <th class="py-2.5 px-3 min-w-[180px] sticky left-8 bg-slate-50 z-20 border-r border-slate-200">Colaborador</th>
                       @for (day of weeklyScheduleDays(); track day.date) {
-                      <th class="py-2 px-1.5 text-center min-w-[132px] border-r border-slate-100"
+                      <th class="py-2 px-1.5 text-center min-w-[158px] border-r border-slate-100"
                         [class]="day.dayOfWeek === 0 ? 'bg-amber-50/70 text-amber-800' : ''">
                         <div class="font-semibold text-[11px]">{{ day.shortLabel }}</div>
                         <div class="text-[10px] font-mono text-slate-400">{{ day.shortDate }}</div>
@@ -12567,36 +12574,55 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-medium text-slate-600 mb-1">Nombre del Turno *</label>
-            <input type="text" [(ngModel)]="shiftForm.name" name="shiftName" placeholder="ej. Turno Mañana, Turno Tarde"
+            <input type="text" [(ngModel)]="shiftForm.name" name="shiftName" placeholder="ej. Partido FDS, Turno Mañana"
               class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
               required>
           </div>
 
           <div>
             <label class="block text-[11px] font-medium text-slate-600 mb-1">Código Corto *</label>
-            <input type="text" [(ngModel)]="shiftForm.code" name="shiftCode" placeholder="ej. TM, TT, TN" maxlength="6"
+            <input type="text" [(ngModel)]="shiftForm.code" name="shiftCode" placeholder="ej. TP1, TM, TN" maxlength="6"
               class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-mono placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
               required>
           </div>
         </div>
 
+        <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-1 grid grid-cols-2 gap-1">
+          <button type="button" (click)="toggleSplitShiftMode(false)"
+            [class]="!shiftForm.isSplitShift
+              ? 'py-1.5 px-2.5 rounded-lg bg-white text-slate-800 font-medium text-[11px] shadow-sm border border-slate-200 cursor-pointer'
+              : 'py-1.5 px-2.5 rounded-lg text-slate-500 hover:text-slate-700 text-[11px] cursor-pointer'">
+            Turno Continuo (1 Bloque)
+          </button>
+          <button type="button" (click)="toggleSplitShiftMode(true)"
+            [class]="shiftForm.isSplitShift
+              ? 'py-1.5 px-2.5 rounded-lg bg-indigo-600 text-white font-medium text-[11px] shadow-sm cursor-pointer'
+              : 'py-1.5 px-2.5 rounded-lg text-slate-500 hover:text-slate-700 text-[11px] cursor-pointer'">
+            Turno Partido / Doble (2 Bloques)
+          </button>
+        </div>
+
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Hora Inicio *</label>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">
+              {{ shiftForm.isSplitShift ? 'Bloque 1 Inicio *' : 'Hora Inicio *' }}
+            </label>
             <input type="time" [(ngModel)]="shiftForm.startTime" name="shiftStart" (change)="onShiftHoursChange()"
               class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
               required>
           </div>
 
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Hora Fin *</label>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">
+              {{ shiftForm.isSplitShift ? 'Bloque 1 Fin *' : 'Hora Fin *' }}
+            </label>
             <input type="time" [(ngModel)]="shiftForm.endTime" name="shiftEnd" (change)="onShiftHoursChange()"
               class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
               required>
           </div>
 
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Duración (hrs)</label>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Duración Total (hrs)</label>
             <input type="number" [(ngModel)]="shiftForm.durationHours" name="shiftDuration" step="0.5" min="1" max="16"
               readonly
               class="w-full px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-600 font-mono">
@@ -12609,6 +12635,28 @@
               class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
           </div>
         </div>
+
+        @if (shiftForm.isSplitShift) {
+        <div class="bg-indigo-50/60 border border-indigo-200/80 rounded-xl p-3 space-y-2">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-indigo-900 mb-1">Bloque 2 Inicio *</label>
+              <input type="time" [(ngModel)]="shiftForm.startTime2" name="shiftStart2" (change)="onShiftHoursChange()"
+                class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                required>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-indigo-900 mb-1">Bloque 2 Fin *</label>
+              <input type="time" [(ngModel)]="shiftForm.endTime2" name="shiftEnd2" (change)="onShiftHoursChange()"
+                class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                required>
+            </div>
+          </div>
+          <p class="text-[11px] text-indigo-700 leading-snug">
+            El corte entre bloques actúa como descanso no laborado en Kiosko (no genera exceso de refrigerio): 1) Ingreso B1, 2) Salida B1, 3) Reingreso B2, 4) Salida B2.
+          </p>
+        </div>
+        }
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>

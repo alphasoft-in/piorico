@@ -8,6 +8,9 @@ export interface TenantWorkShift {
   name: string;
   startTime: string;
   endTime: string;
+  isSplitShift?: boolean;
+  startTime2?: string;
+  endTime2?: string;
   hours: string;
   durationHours: number;
   nightHours?: number;
@@ -18,6 +21,69 @@ export interface TenantWorkShift {
   breakMinutes: number;
   description: string;
   isDefault?: boolean;
+}
+
+export interface SplitShiftMeta {
+  isSplitShift: boolean;
+  startTime2: string;
+  endTime2: string;
+}
+
+export async function getTenantSplitShiftsMap(tenantId: string): Promise<Record<string, SplitShiftMeta>> {
+  try {
+    const rec = await prisma.legalParameter.findFirst({
+      where: { parameterKey: `TENANT_SHIFT_SPLITS_${tenantId}`, category: 'SYSTEM_SETTINGS' },
+      orderBy: { updatedAt: 'desc' },
+    });
+    if (rec?.stringValue) {
+      const parsed = JSON.parse(rec.stringValue);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // fallback vacío
+  }
+  return {};
+}
+
+export async function saveShiftSplitMeta(
+  tenantId: string,
+  shiftId: string,
+  meta: SplitShiftMeta | null
+): Promise<void> {
+  const key = `TENANT_SHIFT_SPLITS_${tenantId}`;
+  const current = await getTenantSplitShiftsMap(tenantId);
+  if (meta && meta.isSplitShift && meta.startTime2 && meta.endTime2) {
+    current[shiftId] = {
+      isSplitShift: true,
+      startTime2: meta.startTime2,
+      endTime2: meta.endTime2,
+    };
+  } else {
+    delete current[shiftId];
+  }
+  const serialized = JSON.stringify(current);
+  const existing = await prisma.legalParameter.findFirst({
+    where: { parameterKey: key, category: 'SYSTEM_SETTINGS' },
+  });
+  if (existing) {
+    await prisma.legalParameter.update({
+      where: { id: existing.id },
+      data: { stringValue: serialized, referenceLaw: tenantId },
+    });
+  } else {
+    await prisma.legalParameter.create({
+      data: {
+        parameterKey: key,
+        category: 'SYSTEM_SETTINGS',
+        name: `Turnos Partidos (${tenantId})`,
+        numericValue: 0,
+        stringValue: serialized,
+        effectiveStartDate: new Date(),
+        referenceLaw: tenantId,
+        description: 'Configuración de segundo bloque horario para turnos partidos',
+      },
+    });
+  }
 }
 
 export const DEFAULT_OFFICIAL_SHIFTS: Omit<TenantWorkShift, 'id'>[] = [
@@ -81,20 +147,39 @@ export function computeNightOverlapMinutes(startMin: number, endMin: number): nu
   return nightMin;
 }
 
-function mapDbShift(s: any): TenantWorkShift {
+function mapDbShift(s: any, splitMeta?: SplitShiftMeta): TenantWorkShift {
   const [sh, sm] = (s.startTime || '07:00').split(':').map(Number);
   const [eh, em] = (s.endTime || '15:00').split(':').map(Number);
   const startTotalMin = (sh || 0) * 60 + (sm || 0);
   let endTotalMin = (eh || 0) * 60 + (em || 0);
-  const crossesMidnight = endTotalMin <= startTotalMin;
-  if (crossesMidnight) endTotalMin += 24 * 60;
+  const crossesMidnight1 = endTotalMin <= startTotalMin;
+  if (crossesMidnight1) endTotalMin += 24 * 60;
 
-  const durationHours = parseFloat(((endTotalMin - startTotalMin) / 60).toFixed(2)) || 8;
-  const nightMinutes = computeNightOverlapMinutes(startTotalMin, endTotalMin);
+  let totalBlockMin = endTotalMin - startTotalMin;
+  let nightMinutes = computeNightOverlapMinutes(startTotalMin, endTotalMin);
+  let crossesMidnight = crossesMidnight1;
+  let hoursLabel = `${s.startTime} - ${s.endTime}`;
+
+  const isSplit = Boolean(splitMeta?.isSplitShift && splitMeta.startTime2 && splitMeta.endTime2);
+  if (isSplit && splitMeta) {
+    const [s2h, s2m] = splitMeta.startTime2.split(':').map(Number);
+    const [e2h, e2m] = splitMeta.endTime2.split(':').map(Number);
+    let start2Min = (s2h || 0) * 60 + (s2m || 0);
+    let end2Min = (e2h || 0) * 60 + (e2m || 0);
+    if (start2Min < endTotalMin - 60) start2Min += 24 * 60;
+    if (end2Min <= start2Min) end2Min += 24 * 60;
+    if (end2Min >= 24 * 60) crossesMidnight = true;
+
+    totalBlockMin += Math.max(0, end2Min - start2Min);
+    nightMinutes += computeNightOverlapMinutes(start2Min, end2Min);
+    hoursLabel = `${s.startTime}-${s.endTime} / ${splitMeta.startTime2}-${splitMeta.endTime2}`;
+  }
+
+  const durationHours = parseFloat((totalBlockMin / 60).toFixed(2)) || 8;
   const nightHours = parseFloat((nightMinutes / 60).toFixed(2));
 
-  const isNight = nightMinutes >= 240 || (sh >= 22 || (eh <= 7 && crossesMidnight && sh >= 20));
-  const isMixed = !isNight && (nightMinutes > 0 || (eh >= 20 || sh >= 14));
+  const isNight = nightMinutes >= 240 || (!isSplit && (sh >= 22 || (eh <= 7 && crossesMidnight && sh >= 20)));
+  const isMixed = !isNight && (isSplit || nightMinutes > 0 || (eh >= 20 || sh >= 14));
   const type: 'DIURNO' | 'MIXTO' | 'NOCTURNO' = isNight ? 'NOCTURNO' : isMixed ? 'MIXTO' : 'DIURNO';
 
   return {
@@ -103,28 +188,36 @@ function mapDbShift(s: any): TenantWorkShift {
     name: s.name,
     startTime: s.startTime,
     endTime: s.endTime,
-    hours: `${s.startTime} - ${s.endTime}`,
+    isSplitShift: isSplit,
+    startTime2: isSplit ? splitMeta?.startTime2 : undefined,
+    endTime2: isSplit ? splitMeta?.endTime2 : undefined,
+    hours: hoursLabel,
     durationHours,
     nightHours,
     crossesMidnight,
     type,
     surchargePct: isNight ? 35 : 0,
     toleranceMinutes: s.graceMinutes ?? 15,
-    breakMinutes: s.breakMinutes ?? 45,
-    description: isNight
-      ? 'Horario nocturno sujeto a sobretasa legal del 35% (D.S. 007-2002-TR).'
-      : nightHours > 0
-        ? `Jornada ${type.toLowerCase()} con ${nightHours}h en franja nocturna (${s.startTime} - ${s.endTime}).`
-        : `Jornada ${type.toLowerCase()} (${s.startTime} - ${s.endTime}).`,
+    breakMinutes: s.breakMinutes ?? (isSplit ? 0 : 45),
+    description: isSplit
+      ? `Turno partido en 2 bloques (${hoursLabel})${nightHours > 0 ? ` · ${nightHours}h nocturnas` : ''}.`
+      : isNight
+        ? 'Horario nocturno sujeto a sobretasa legal del 35% (D.S. 007-2002-TR).'
+        : nightHours > 0
+          ? `Jornada ${type.toLowerCase()} con ${nightHours}h en franja nocturna (${s.startTime} - ${s.endTime}).`
+          : `Jornada ${type.toLowerCase()} (${s.startTime} - ${s.endTime}).`,
     isDefault: ['TM', 'TT', 'TN'].includes(s.code),
   };
 }
 
 export async function ensureAndGetShifts(tenantId: string): Promise<TenantWorkShift[]> {
-  let dbShifts = await prisma.shift.findMany({
-    where: { tenantId, isActive: true },
-    orderBy: { code: 'asc' },
-  });
+  let [dbShifts, splitMap] = await Promise.all([
+    prisma.shift.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { code: 'asc' },
+    }),
+    getTenantSplitShiftsMap(tenantId),
+  ]);
 
   if (dbShifts.length === 0) {
     for (const def of DEFAULT_OFFICIAL_SHIFTS) {
@@ -149,7 +242,7 @@ export async function ensureAndGetShifts(tenantId: string): Promise<TenantWorkSh
     });
   }
 
-  return dbShifts.map(mapDbShift);
+  return dbShifts.map((s) => mapDbShift(s, splitMap[s.id]));
 }
 
 export async function getEmployeeAssignedShift(
