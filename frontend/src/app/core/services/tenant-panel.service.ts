@@ -467,12 +467,51 @@ export class TenantPanelService {
   private apiUrl = `${getApiBaseUrl()}/tenant`;
 
   private getHeaders(tenantId: string): HttpHeaders {
-    const token = this.auth.token();
-    const headers: Record<string, string> = {
-      'X-Tenant-Id': tenantId,
-    };
+    let token = this.auth.token();
+    if (!token && typeof window !== 'undefined') {
+      token = localStorage.getItem('piorico_kiosk_terminal_token');
+    }
+    const headers: Record<string, string> = {};
+    if (tenantId) headers['X-Tenant-Id'] = tenantId;
     if (token) headers['Authorization'] = `Bearer ${token}`;
     return new HttpHeaders(headers);
+  }
+
+  getKioskProvisioningLink(tenantId: string): Observable<{
+    success: boolean;
+    data: { tenantId: string; kioskToken: string; activationPath: string; exitPin: string };
+  }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/provisioning-link`, {}, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  rotateKioskSecret(
+    tenantId: string,
+    payload: { exitPin?: string; rotateToken?: boolean }
+  ): Observable<{
+    success: boolean;
+    message: string;
+    data: { tenantId: string; kioskToken: string; activationPath: string; exitPin: string };
+  }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/rotate-secret`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  verifyKioskTerminal(tenantId = ''): Observable<{
+    success: boolean;
+    data: { valid: boolean; mode: string; tenantId: string; businessName: string; tradeName: string | null };
+  }> {
+    return this.http.get<any>(`${this.apiUrl}/kiosk/verify`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  unlockKioskPin(tenantId: string, pin: string): Observable<{ success: boolean; valid: boolean; message: string }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/unlock`, { pin }, {
+      headers: this.getHeaders(tenantId),
+    });
   }
 
   getDashboard(tenantId: string): Observable<{ success: boolean; data: TenantDashboardData }> {

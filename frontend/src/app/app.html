@@ -76,7 +76,7 @@
   }
 
   <!-- ==================== PANTALLA DE LOGIN ==================== -->
-  @if (!auth.isAuthenticated()) {
+  @if (!auth.isAuthenticated() && !isKioskStandaloneRoute()) {
   <div class="flex-1 min-h-screen flex items-center justify-center p-3 sm:p-6 bg-[#f8fafc] safe-pt safe-pb">
     <div class="w-full max-w-[420px] bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-10">
 
@@ -187,7 +187,7 @@
   }
 
   <!-- ==================== CONTENEDOR AUTENTICADO ==================== -->
-  @if (auth.isAuthenticated()) {
+  @if (auth.isAuthenticated() && !isKioskStandaloneRoute()) {
 
   <!-- Estado de carga al abrir inquilino directamente desde URL en pestaña aparte -->
   @if (isOpeningTenantFromUrl()) {
@@ -3041,6 +3041,19 @@
                 </svg>
                 <span>Kiosko Tablet (Marcador)</span>
               </button>
+
+              @if (hasModuleWrite('attendance')) {
+              <!-- Vincular Tablet / Móvil Exclusivo de Kiosko PWA -->
+              <button type="button" (click)="openKioskProvisionModal()"
+                class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-300 font-medium text-xs rounded-xl border border-slate-700 shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                title="Generar enlace seguro e instalable SOLO para el Kiosko en tablets/celulares">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                <span>Vincular Tablet / Móvil</span>
+              </button>
+              }
 
               <!-- Registrar Marcación Manual (Contingencia RRHH) -->
               <button type="button" (click)="openPunchModal()"
@@ -12732,6 +12745,44 @@
   }
 
 
+  <!-- ==================== PANTALLA DE BLOQUEO / VERIFICACIÓN KIOSKO EXCLUSIVO (/kiosko) ==================== -->
+  @if (isKioskStandaloneRoute() && !isAttendanceKioskOpen()) {
+  <div class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex items-center justify-center p-4 safe-pt safe-pb">
+    <div class="max-w-md w-full bg-slate-900/95 border border-slate-800 rounded-3xl p-6 sm:p-8 text-center shadow-2xl">
+      @if (isKioskVerifying()) {
+      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+        <svg class="w-7 h-7 animate-spin text-amber-400" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+      </div>
+      <h2 class="text-lg font-bold text-white">Verificando Terminal Kiosko...</h2>
+      <p class="text-xs text-slate-400 mt-1.5">Validando autorización con el servidor de RRHH.</p>
+      } @else {
+      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center">
+        <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+      </div>
+      <h2 class="text-lg sm:text-xl font-bold text-white">Terminal Kiosko No Autorizada</h2>
+      <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">
+        {{ kioskLockReason() || 'Por seguridad, el Kiosko solo puede abrirse e instalarse desde un enlace oficial generado por RRHH o Administración.' }}
+      </p>
+      <div class="mt-5 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 text-left text-[11px] text-slate-400 space-y-1">
+        <div class="font-semibold text-amber-300">¿Cómo habilitar esta tablet o celular?</div>
+        <p>1. Un supervisor o RRHH debe ingresar a <span class="text-slate-200 font-medium">Asistencia → Vincular Tablet / Móvil</span>.</p>
+        <p>2. Abrir el enlace exclusivo de activación en este dispositivo para instalar únicamente el Kiosko.</p>
+      </div>
+      <a href="/"
+        class="mt-5 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+        Ir al Portal Web (Personal / RRHH)
+      </a>
+      }
+    </div>
+  </div>
+  }
+
   <!-- ========================================================================= -->
   @if (isAttendanceKioskOpen()) {
   <div class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col overflow-y-auto select-none animate-fade">
@@ -12747,7 +12798,9 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="text-amber-400 font-bold tracking-wider text-sm sm:text-lg truncate">PÍO RICO</span>
+            <span class="text-amber-400 font-bold tracking-wider text-sm sm:text-lg truncate uppercase">
+              {{ kioskVerifiedTenant()?.tradeName || kioskVerifiedTenant()?.businessName || currentTenant()?.tradeName || 'PÍO RICO' }}
+            </span>
             <span
               class="hidden sm:inline-block text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
               Kiosko
@@ -12767,8 +12820,23 @@
         </div>
       </div>
 
-      <!-- Estado de Conexión y Salida de Supervisor -->
-      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <!-- Estado de Conexión, Botón Instalar App Kiosko y Salida de Supervisor -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0 flex-wrap justify-end">
+        @if (isKioskStandaloneRoute() && kioskInstallPromptEvent()) {
+        <button type="button" (click)="installKioskPwa()"
+          class="px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Instalar App Kiosko</span>
+        </button>
+        } @else if (isKioskStandaloneRoute() && isIosSafari()) {
+        <div class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+          <span>iOS: Compartir → Agregar a inicio</span>
+        </div>
+        }
+
         @if (kioskWifiOnline()) {
         <div
           class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -12790,17 +12858,39 @@
         </button>
         }
 
-        <!-- Botón de Salida -->
-        <button type="button" (click)="closeAttendanceKiosk(true)"
+        <!-- Botón de Supervisor / Salida -->
+        <button type="button" (click)="requestKioskExitOrMenu()"
           class="px-3 sm:px-3.5 py-1.5 sm:py-2 min-h-[38px] bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 rounded-xl border border-slate-700/80 hover:border-rose-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shadow-xs">
           <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
           </svg>
-          <span>Salir</span>
+          <span>{{ isKioskStandaloneRoute() ? 'Supervisor' : 'Salir' }}</span>
         </button>
       </div>
     </header>
+
+    @if (isKioskStandaloneRoute() && kioskSupervisorUnlocked()) {
+    <div class="bg-slate-900 border-b border-amber-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-amber-300 font-medium">
+        <span>Modo Supervisor Activo ({{ kioskOfflinePendingCount() }} pendientes offline)</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" (click)="syncOfflineKioskPunches()"
+          class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium cursor-pointer transition">
+          Sincronizar Cola
+        </button>
+        <button type="button" (click)="unlinkKioskTerminal()"
+          class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer transition">
+          Desvincular Este Equipo
+        </button>
+        <button type="button" (click)="kioskSupervisorUnlocked.set(false)"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">
+          Ocultar
+        </button>
+      </div>
+    </div>
+    }
 
     <!-- Cuerpo Principal del Kiosko (Orden Ergonómico en Móvil/Tablet Vertical y Lado a Lado en Horizontal) -->
     <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 lg:p-8 safe-pb flex flex-col justify-start lg:justify-center">
@@ -13095,8 +13185,8 @@
 
       <div class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">PIN de Seguridad (Por defecto: 1234)</label>
-          <input type="password" inputmode="numeric" maxlength="8" [ngModel]="kioskExitPinInput()"
+          <label class="block text-xs font-medium text-slate-300 mb-1">PIN de Seguridad del Supervisor</label>
+          <input type="password" inputmode="numeric" maxlength="12" [ngModel]="kioskExitPinInput()"
             (ngModelChange)="kioskExitPinInput.set($event)" placeholder="••••"
             class="w-full text-center tracking-widest text-xl px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-400 transition font-mono">
         </div>
@@ -13108,9 +13198,89 @@
           </button>
           <button type="button" (click)="confirmKioskExit()"
             class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-xs transition shadow-xs cursor-pointer">
-            Confirmar Salida
+            Confirmar PIN
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Modal de Aprovisionamiento y Seguridad de Kiosko Exclusivo (Solo Tablet / Móvil Autorizado) -->
+  @if (isKioskProvisionModalOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade">
+    <div class="w-full max-w-lg bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Instalar Solo Kiosko en Tablet / Móvil</h3>
+            <p class="text-[11px] text-slate-300">Los trabajadores no podrán instalar el sistema completo</p>
+          </div>
+        </div>
+        <button type="button" (click)="isKioskProvisionModalOpen.set(false)"
+          class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-5">
+        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 space-y-1.5">
+          <div class="font-semibold">Aislamiento y Bloqueo de Instalación</div>
+          <p class="leading-relaxed">
+            La app web principal (<code class="font-mono">/</code>) no es instalable. Solo este enlace abre la ruta
+            aislada <code class="font-mono">/kiosko</code> y habilita la instalación PWA exclusiva del marcador biométrico sin acceso a planillas ni personal.
+          </p>
+        </div>
+
+        @if (isLoadingKioskProvision()) {
+        <div class="py-8 text-center text-xs text-slate-500">Generando credencial segura de terminal...</div>
+        } @else {
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-slate-700">Enlace Privado de Activación para Tablet / Celular</label>
+          <div class="flex gap-2">
+            <input type="text" readonly [value]="kioskProvisionUrl()"
+              class="flex-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 select-all outline-none">
+            <button type="button" (click)="copyKioskProvisionUrl()"
+              class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer shrink-0 transition">
+              Copiar
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            En Android (Chrome): abra este enlace y toque <strong>"Instalar App Kiosko"</strong>. En iPhone/iPad (Safari): abra el enlace → Compartir → <strong>"Agregar a inicio"</strong>.
+          </p>
+        </div>
+
+        <div class="border-t border-slate-100 pt-4 space-y-3">
+          <label class="block text-xs font-semibold text-slate-700">PIN de Supervisor en el Kiosko</label>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input type="text" maxlength="12" [ngModel]="kioskCustomPinInput()"
+              (ngModelChange)="kioskCustomPinInput.set($event)" placeholder="Mínimo 4 dígitos"
+              class="w-40 text-sm font-mono tracking-widest text-center bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 outline-none focus:border-blue-500">
+            <button type="button" (click)="saveKioskPinOrRotate(false)"
+              class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer transition">
+              Guardar PIN
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="text-[11px] text-slate-500">
+            Si un enlace se filtró o cambió de equipo, revoque todas las tablets vinculadas al instante.
+          </div>
+          <button type="button" (click)="saveKioskPinOrRotate(true)"
+            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer shrink-0 transition">
+            Revocar y Rotar Enlace
+          </button>
+        </div>
+        }
       </div>
     </div>
   </div>

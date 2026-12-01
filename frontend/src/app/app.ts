@@ -1542,6 +1542,23 @@ export class App implements OnInit {
     snapshotUrl?: string | null;
   }>>([]);
 
+  // MODO KIOSKO EXCLUSIVO Y APROVISIONAMIENTO DE TERMINAL (/kiosko)
+  isKioskStandaloneRoute = signal<boolean>(
+    typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/kiosko') ||
+        new URLSearchParams(window.location.search).has('enroll'))
+  );
+  isKioskVerifying = signal<boolean>(false);
+  kioskTerminalAuthorized = signal<boolean>(false);
+  kioskLockReason = signal<string>('');
+  kioskVerifiedTenant = signal<{ id: string; businessName: string; tradeName?: string | null } | null>(null);
+  kioskInstallPromptEvent = signal<any>(null);
+  isKioskProvisionModalOpen = signal<boolean>(false);
+  isLoadingKioskProvision = signal<boolean>(false);
+  kioskProvisionUrl = signal<string>('');
+  kioskCustomPinInput = signal<string>('1234');
+  kioskSupervisorUnlocked = signal<boolean>(false);
+
   // ==================== MÓDULO DE ALMACÉN E INVENTARIO ====================
   warehouseSubTab = signal<'stock' | 'movements' | 'suppliers'>(
     (() => {
@@ -6026,6 +6043,13 @@ export class App implements OnInit {
       }, { passive: true, capture: true });
     }
 
+    this.setupKioskInstallPromptListener();
+
+    if (this.isKioskStandaloneRoute()) {
+      this.initExclusiveKioskTerminal();
+      return;
+    }
+
     if (this.auth.isAuthenticated()) {
       this.initPioRicoSystem();
       this.loadControlData();
@@ -7230,13 +7254,271 @@ export class App implements OnInit {
 
   confirmKioskExit(): void {
     const pin = this.kioskExitPinInput().trim();
-    if (pin === '1234' || pin === 'piorico' || pin === 'admin') {
-      this.closeAttendanceKiosk(true);
-      this.showToast('Modo Kiosko cerrado por supervisor.', 'info');
-    } else {
+    if (!pin) {
       this.playKioskSound('error');
-      this.showToast('PIN incorrecto (use 1234).', 'error');
+      this.showToast('Ingrese el PIN de supervisor.', 'error');
+      return;
     }
+
+    const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id || '';
+    const onUnlocked = () => {
+      if (this.isKioskStandaloneRoute()) {
+        this.kioskExitPinModalOpen.set(false);
+        this.kioskSupervisorUnlocked.set(true);
+        this.showToast('Acciones de supervisor desbloqueadas en este Kiosko.', 'info');
+      } else {
+        this.closeAttendanceKiosk(true);
+        this.showToast('Modo Kiosko cerrado por supervisor.', 'info');
+      }
+    };
+
+    if (!navigator.onLine) {
+      const cachedPin = (typeof window !== 'undefined' && localStorage.getItem('piorico_kiosk_exit_pin_cache')) || '1234';
+      if (pin === cachedPin) {
+        onUnlocked();
+      } else {
+        this.playKioskSound('error');
+        this.showToast('PIN incorrecto.', 'error');
+      }
+      return;
+    }
+
+    this.tenantPanelService.unlockKioskPin(tenantId, pin).subscribe({
+      next: (res) => {
+        if (res.success && res.valid) {
+          onUnlocked();
+        } else {
+          this.playKioskSound('error');
+          this.showToast('PIN de supervisor incorrecto.', 'error');
+        }
+      },
+      error: (err) => {
+        this.playKioskSound('error');
+        this.showToast(err.error?.message || 'PIN de supervisor incorrecto.', 'error');
+      }
+    });
+  }
+
+  requestKioskExitOrMenu(): void {
+    if (this.isKioskStandaloneRoute()) {
+      this.kioskExitPinInput.set('');
+      this.kioskSupervisorUnlocked.set(false);
+      this.kioskExitPinModalOpen.set(true);
+    } else {
+      this.closeAttendanceKiosk(true);
+    }
+  }
+
+  unlinkKioskTerminal(): void {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('piorico_kiosk_terminal_token');
+      localStorage.removeItem('piorico_kiosk_tenant_cache');
+    }
+    this.removeKioskPwaManifest();
+    this.closeAttendanceKiosk(true);
+    this.kioskTerminalAuthorized.set(false);
+    this.kioskSupervisorUnlocked.set(false);
+    this.kioskVerifiedTenant.set(null);
+    this.kioskLockReason.set('Terminal desvinculada por supervisor. Para reactivarla, escanee o abra un nuevo enlace desde Asistencia.');
+    this.showToast('Terminal Kiosko desvinculada de este dispositivo.', 'info');
+  }
+
+  private setupKioskInstallPromptListener(): void {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('beforeinstallprompt', (e: any) => {
+      e.preventDefault();
+      if (this.isKioskStandaloneRoute() && this.kioskTerminalAuthorized()) {
+        this.kioskInstallPromptEvent.set(e);
+      } else {
+        this.kioskInstallPromptEvent.set(null);
+      }
+    });
+    window.addEventListener('appinstalled', () => {
+      this.kioskInstallPromptEvent.set(null);
+      this.showToast('App Kiosko Pío Rico instalada en el dispositivo.', 'success');
+    });
+  }
+
+  async installKioskPwa(): Promise<void> {
+    const promptEvent = this.kioskInstallPromptEvent();
+    if (!promptEvent) return;
+    promptEvent.prompt();
+    const choiceResult = await promptEvent.userChoice.catch(() => null);
+    if (choiceResult?.outcome === 'accepted') {
+      this.kioskInstallPromptEvent.set(null);
+    }
+  }
+
+  isIosSafari(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent;
+    const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = (window.navigator as any)?.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+    return isIos && !isStandalone;
+  }
+
+  isKioskRunningStandalone(): boolean {
+    if (typeof window === 'undefined') return false;
+    return (window.navigator as any)?.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+  }
+
+  private injectKioskPwaManifest(): void {
+    if (typeof document === 'undefined') return;
+    if (!document.getElementById('piorico-kiosk-manifest')) {
+      const link = document.createElement('link');
+      link.id = 'piorico-kiosk-manifest';
+      link.rel = 'manifest';
+      link.href = '/kiosk-manifest.webmanifest';
+      document.head.appendChild(link);
+    }
+    const ensureMeta = (name: string, content: string) => {
+      let meta = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = name;
+        meta.setAttribute('data-kiosk-meta', 'true');
+        document.head.appendChild(meta);
+      }
+      meta.content = content;
+    };
+    ensureMeta('mobile-web-app-capable', 'yes');
+    ensureMeta('apple-mobile-web-app-capable', 'yes');
+    ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+    ensureMeta('apple-mobile-web-app-title', 'Pío Rico Kiosko');
+  }
+
+  private removeKioskPwaManifest(): void {
+    if (typeof document === 'undefined') return;
+    document.getElementById('piorico-kiosk-manifest')?.remove();
+    document.querySelectorAll('meta[data-kiosk-meta="true"]').forEach(el => el.remove());
+  }
+
+  private initExclusiveKioskTerminal(): void {
+    if (typeof window === 'undefined') return;
+    this.isKioskVerifying.set(true);
+
+    const params = new URLSearchParams(window.location.search);
+    const enrollToken = params.get('enroll');
+    if (enrollToken && enrollToken.trim().length > 20) {
+      localStorage.setItem('piorico_kiosk_terminal_token', enrollToken.trim());
+      window.history.replaceState({}, '', '/kiosko');
+    }
+
+    const kioskToken = localStorage.getItem('piorico_kiosk_terminal_token');
+    const hasAdminSession = this.auth.isAuthenticated();
+
+    if (!kioskToken && !hasAdminSession) {
+      this.isKioskVerifying.set(false);
+      this.kioskTerminalAuthorized.set(false);
+      this.removeKioskPwaManifest();
+      this.kioskLockReason.set('Este dispositivo no ha sido vinculado por RRHH. Solicite el enlace exclusivo de activación de Kiosko.');
+      return;
+    }
+
+    this.tenantPanelService.verifyKioskTerminal(this.currentTenant()?.id || '').subscribe({
+      next: (res) => {
+        this.isKioskVerifying.set(false);
+        if (res.success && res.data?.valid) {
+          const tenantMeta = {
+            id: res.data.tenantId,
+            businessName: res.data.businessName,
+            tradeName: res.data.tradeName,
+          };
+          this.kioskVerifiedTenant.set(tenantMeta);
+          localStorage.setItem('piorico_kiosk_tenant_cache', JSON.stringify(tenantMeta));
+          this.kioskTerminalAuthorized.set(true);
+          this.injectKioskPwaManifest();
+          this.openAttendanceKiosk();
+        } else {
+          this.kioskTerminalAuthorized.set(false);
+          this.removeKioskPwaManifest();
+          this.kioskLockReason.set('Terminal no autorizada.');
+        }
+      },
+      error: (err) => {
+        this.isKioskVerifying.set(false);
+        if ((!navigator.onLine || err.status === 0) && kioskToken) {
+          try {
+            const cachedRaw = localStorage.getItem('piorico_kiosk_tenant_cache');
+            if (cachedRaw) {
+              this.kioskVerifiedTenant.set(JSON.parse(cachedRaw));
+              this.kioskTerminalAuthorized.set(true);
+              this.injectKioskPwaManifest();
+              this.openAttendanceKiosk();
+              return;
+            }
+          } catch (_) { }
+        }
+        if (err.status === 401 || err.status === 403) {
+          localStorage.removeItem('piorico_kiosk_terminal_token');
+          localStorage.removeItem('piorico_kiosk_tenant_cache');
+        }
+        this.removeKioskPwaManifest();
+        this.kioskTerminalAuthorized.set(false);
+        this.kioskLockReason.set(err.error?.message || 'Vínculo inválido o revocado por el administrador.');
+      }
+    });
+  }
+
+  openKioskProvisionModal(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.isKioskProvisionModalOpen.set(true);
+    this.isLoadingKioskProvision.set(true);
+    this.tenantPanelService.getKioskProvisioningLink(tenant.id).subscribe({
+      next: (res) => {
+        this.isLoadingKioskProvision.set(false);
+        if (res.success && res.data) {
+          const origin = typeof window !== 'undefined' ? window.location.origin : '';
+          this.kioskProvisionUrl.set(`${origin}${res.data.activationPath}`);
+          this.kioskCustomPinInput.set(res.data.exitPin || '1234');
+        }
+      },
+      error: (err) => {
+        this.isLoadingKioskProvision.set(false);
+        this.showToast(err.error?.message || 'No se pudo generar el enlace del Kiosko.', 'error');
+      }
+    });
+  }
+
+  async copyKioskProvisionUrl(): Promise<void> {
+    const url = this.kioskProvisionUrl();
+    if (!url || typeof navigator === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.showToast('Enlace exclusivo de Kiosko copiado al portapapeles.', 'success');
+    } catch {
+      this.showToast('Copie el enlace manualmente desde el recuadro.', 'info');
+    }
+  }
+
+  saveKioskPinOrRotate(rotateToken: boolean): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    const pin = this.kioskCustomPinInput().trim();
+    if (pin.length < 4) {
+      this.showToast('El PIN de supervisor debe tener al menos 4 dígitos o caracteres.', 'warning');
+      return;
+    }
+    this.isLoadingKioskProvision.set(true);
+    this.tenantPanelService.rotateKioskSecret(tenant.id, { exitPin: pin, rotateToken }).subscribe({
+      next: (res) => {
+        this.isLoadingKioskProvision.set(false);
+        if (res.success && res.data) {
+          const origin = typeof window !== 'undefined' ? window.location.origin : '';
+          this.kioskProvisionUrl.set(`${origin}${res.data.activationPath}`);
+          this.kioskCustomPinInput.set(res.data.exitPin);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('piorico_kiosk_exit_pin_cache', res.data.exitPin);
+          }
+          this.showToast(res.message || 'Seguridad de Kiosko actualizada.', 'success');
+        }
+      },
+      error: (err) => {
+        this.isLoadingKioskProvision.set(false);
+        this.showToast(err.error?.message || 'Error al actualizar configuración de Kiosko.', 'error');
+      }
+    });
   }
 
   private handleKioskOnlineStatus = (): void => {
@@ -7426,8 +7708,8 @@ export class App implements OnInit {
   }
 
   async submitKioskPunch(): Promise<void> {
-    const tenant = this.currentTenant();
-    if (!tenant) return;
+    const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
+    if (!tenantId) return;
 
     const doc = this.kioskDocumentInput().trim();
     if (!doc || doc.length < 4) {
@@ -7554,7 +7836,7 @@ export class App implements OnInit {
       return;
     }
 
-    this.tenantPanelService.punchAttendance(tenant.id, {
+    this.tenantPanelService.punchAttendance(tenantId, {
       documentNumber: doc,
       punchTime: nowIso,
       device: 'KIOSKO_TABLET_PIORICO'
@@ -7608,7 +7890,9 @@ export class App implements OnInit {
             snapshot
           );
 
-          this.loadTenantAttendance(tenant.id);
+          if (this.auth.isAuthenticated() && !this.isKioskStandaloneRoute()) {
+            this.loadTenantAttendance(tenantId);
+          }
           this.startKioskAutoReset();
         }
       },
@@ -7901,8 +8185,8 @@ export class App implements OnInit {
   }
 
   syncOfflineKioskPunches(): void {
-    const tenant = this.currentTenant();
-    if (!tenant || typeof window === 'undefined') return;
+    const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
+    if (!tenantId || typeof window === 'undefined') return;
     const raw = localStorage.getItem('piorico_kiosk_offline_queue');
     if (!raw) return;
     try {
@@ -7910,7 +8194,7 @@ export class App implements OnInit {
       if (!Array.isArray(queue) || queue.length === 0) return;
 
       const item = queue[0];
-      this.tenantPanelService.punchAttendance(tenant.id, item).subscribe({
+      this.tenantPanelService.punchAttendance(tenantId, item).subscribe({
         next: () => {
           queue.shift();
           localStorage.setItem('piorico_kiosk_offline_queue', JSON.stringify(queue));
@@ -7919,7 +8203,9 @@ export class App implements OnInit {
             this.syncOfflineKioskPunches();
           } else {
             this.showToast('Marcaciones offline sincronizadas con éxito.', 'success');
-            this.loadTenantAttendance(tenant.id);
+            if (this.auth.isAuthenticated() && !this.isKioskStandaloneRoute()) {
+              this.loadTenantAttendance(tenantId);
+            }
           }
         },
         error: () => { }

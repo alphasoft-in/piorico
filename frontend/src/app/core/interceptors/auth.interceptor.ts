@@ -14,11 +14,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: HttpErrorResponse) => {
       // Si la respuesta es 401 Unauthorized y no proviene del intento de login ni logout
       if (err.status === 401 && !req.url.includes('/auth/login') && !req.url.includes('/auth/logout')) {
-        console.warn('[Seguridad] Sesión expirada o no autorizada (401). Redirigiendo a pantalla de login...');
-        const message =
-          err.error?.message ||
-          'Tu sesión ha expirado por inactividad (30 min). Por favor, ingresa de nuevo.';
-        auth.logout(message);
+        const isKioskFlow =
+          req.url.includes('/tenant/kiosk/') ||
+          (typeof window !== 'undefined' && window.location.pathname.startsWith('/kiosko'));
+        if (!isKioskFlow) {
+          console.warn('[Seguridad] Sesión expirada o no autorizada (401). Redirigiendo a pantalla de login...');
+          const message =
+            err.error?.message ||
+            'Tu sesión ha expirado por inactividad (30 min). Por favor, ingresa de nuevo.';
+          auth.logout(message);
+        }
       }
       return throwError(() => err);
     })

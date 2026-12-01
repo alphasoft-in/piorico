@@ -1,10 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../../lib/prisma.js';
+import { config } from '../../config/index.js';
 import { AuthRequest, authenticate, requireRoles } from '../../middleware/auth.js';
 import { SunatService } from '../sunat/sunat.service.js';
 import { SettlementService } from './settlement.service.js';
@@ -17,6 +19,7 @@ import {
   requireModuleAccess,
   getEffectiveTenantSettings,
   saveTenantOperationalSettings,
+  ensureKioskDeviceSecret,
 } from '../../lib/system-config.js';
 import {
   ensureAndGetShifts,
@@ -77,6 +80,21 @@ router.get('/resolve/:identifier', async (req: Request, res: Response): Promise<
 });
 
 router.use(authenticate);
+
+// Cortafuegos estricto: un token KIOSK_TERMINAL solo puede validar la terminal, desbloquear PIN y marcar asistencia
+router.use((req: AuthRequest, res: Response, next: NextFunction): void => {
+  if (req.user?.role === 'KIOSK_TERMINAL') {
+    const allowedKioskPaths = ['/kiosk/verify', '/kiosk/unlock', '/attendance/punch'];
+    if (!allowedKioskPaths.includes(req.path)) {
+      res.status(403).json({
+        success: false,
+        message: 'Acceso restringido: esta terminal solo está autorizada para marcaciones en modo Kiosko.',
+      });
+      return;
+    }
+  }
+  next();
+});
 
 // Variable global con el ID por defecto de Pío Rico
 let defaultPioRicoTenantId: string = 'piorico-rrhh-id';
@@ -2352,7 +2370,12 @@ router.get('/settings', async (req: AuthRequest, res: Response): Promise<void> =
       prisma.tenant.findUnique({ where: { id: tenantId } }),
       getEffectiveTenantSettings(tenantId),
     ]);
-    res.json({ success: true, data: { tenant, settings } });
+    const isAdminOrHr = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes(req.user?.role || '');
+    const { kioskDeviceSecret: _secret, kioskExitPin, ...publicSettings } = settings as any;
+    const safeSettings = isAdminOrHr
+      ? { ...publicSettings, kioskExitPin, kioskProvisioned: !!_secret }
+      : { ...publicSettings, kioskProvisioned: !!_secret };
+    res.json({ success: true, data: { tenant, settings: safeSettings } });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al cargar configuración del sistema.' });
   }
@@ -2367,7 +2390,9 @@ router.post('/settings/all', requireModuleAccess('settings', 'TOTAL'), async (re
       return;
     }
 
-    const saved = await saveTenantOperationalSettings(tenantId, req.body || {});
+    const sanitizedBody = { ...(req.body || {}) };
+    delete sanitizedBody.kioskDeviceSecret;
+    const saved = await saveTenantOperationalSettings(tenantId, sanitizedBody);
     await prisma.auditLog.create({
       data: {
         tenantId,
@@ -3865,7 +3890,14 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
 
 // POST /api/v1/tenant/attendance/punch
 // Lógica Secuencial de Marcaciones (1=Ingreso, 2=Salida Refrigerio, 3=Vuelta Refrigerio, 4=Salida Jornada)
-router.post('/attendance/punch', requireModuleAccess('attendance', 'OWN'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.user?.role === 'KIOSK_TERMINAL') {
+    (req as any).modulePermission = 'KIOSK';
+    next();
+    return;
+  }
+  return requireModuleAccess('attendance', 'OWN')(req, res, next);
+}, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const tenantId = getTenantId(req);
     if (!tenantId) {
@@ -3876,7 +3908,7 @@ router.post('/attendance/punch', requireModuleAccess('attendance', 'OWN'), async
     const permLevel = (req as any).modulePermission || 'NONE';
     const { employeeId, documentNumber, punchTime, device = 'PORTAL_HUELLERO_EN_VIVO', managerPassword, justification } = req.body;
 
-    if (permLevel === 'OWN' && device === 'MANUAL_RRHH') {
+    if ((permLevel === 'OWN' || req.user?.role === 'KIOSK_TERMINAL') && device === 'MANUAL_RRHH') {
       res.status(403).json({ success: false, message: 'No autorizado para registrar marcaciones manuales de RRHH.' });
       return;
     }
@@ -3978,7 +4010,7 @@ router.post('/attendance/punch', requireModuleAccess('attendance', 'OWN'), async
       return;
     }
 
-    if (permLevel === 'OWN' && req.user?.employeeId && employee.id !== req.user.employeeId) {
+    if (req.user?.role !== 'KIOSK_TERMINAL' && permLevel === 'OWN' && req.user?.employeeId && employee.id !== req.user.employeeId) {
       res.status(403).json({ success: false, message: 'Como colaborador solo puedes registrar tu propia asistencia.' });
       return;
     }
@@ -4479,6 +4511,175 @@ router.delete('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_AD
   } catch (error: any) {
     console.error('Error al eliminar usuario:', error);
     res.status(500).json({ success: false, message: 'Error interno al eliminar usuario.' });
+  }
+});
+
+// ==========================================
+// MODO KIOSKO EXCLUSIVO (PWA + APROVISIONAMIENTO DE TABLETS / MÓVILES)
+// ==========================================
+
+// POST /api/v1/tenant/kiosk/provisioning-link - Obtener o generar enlace único de enrolamiento de Tablet/Móvil Kiosko
+router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const settings = await ensureKioskDeviceSecret(tenantId);
+    const kioskToken = jwt.sign(
+      {
+        type: 'KIOSK_TERMINAL',
+        role: 'KIOSK_TERMINAL',
+        tenantId,
+        secret: settings.kioskDeviceSecret,
+      },
+      config.jwtSecret,
+      { expiresIn: '365d' }
+    );
+
+    res.json({
+      success: true,
+      data: {
+        tenantId,
+        kioskToken,
+        activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
+        exitPin: settings.kioskExitPin || '1234',
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al generar enlace Kiosko:', error);
+    res.status(500).json({ success: false, message: 'Error interno al generar enlace de Kiosko.' });
+  }
+});
+
+// POST /api/v1/tenant/kiosk/rotate-secret - Rotar secreto (revoca todas las tablets/móviles previos) y opcionalmente actualizar PIN
+router.post('/kiosk/rotate-secret', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { exitPin, rotateToken = true } = req.body || {};
+    const current = await ensureKioskDeviceSecret(tenantId);
+    const newSecret = rotateToken ? crypto.randomBytes(16).toString('hex') : current.kioskDeviceSecret;
+    const cleanPin =
+      typeof exitPin === 'string' && exitPin.trim().length >= 4 && exitPin.trim().length <= 12
+        ? exitPin.trim()
+        : (current.kioskExitPin || '1234');
+
+    const saved = await saveTenantOperationalSettings(tenantId, {
+      kioskDeviceSecret: newSecret,
+      kioskExitPin: cleanPin,
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: rotateToken ? 'KIOSK_SECRET_ROTATED' : 'KIOSK_PIN_UPDATED',
+        resource: 'KIOSK_TERMINAL',
+        details: JSON.stringify({ rotateToken, pinUpdated: !!exitPin }),
+      },
+    }).catch(() => {});
+
+    const kioskToken = jwt.sign(
+      {
+        type: 'KIOSK_TERMINAL',
+        role: 'KIOSK_TERMINAL',
+        tenantId,
+        secret: saved.kioskDeviceSecret,
+      },
+      config.jwtSecret,
+      { expiresIn: '365d' }
+    );
+
+    res.json({
+      success: true,
+      message: rotateToken
+        ? 'Vínculos anteriores revocados. Nuevo enlace de Kiosko generado correctamente.'
+        : 'PIN de supervisor del Kiosko actualizado.',
+      data: {
+        tenantId,
+        kioskToken,
+        activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
+        exitPin: saved.kioskExitPin,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al rotar secreto Kiosko:', error);
+    res.status(500).json({ success: false, message: 'Error interno al actualizar seguridad de Kiosko.' });
+  }
+});
+
+// GET /api/v1/tenant/kiosk/verify - Verifica si la terminal/sesión está autorizada para operar e instalar el Kiosko PWA
+router.get('/kiosk/verify', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const role = req.user?.role || '';
+    const isKioskRole = role === 'KIOSK_TERMINAL';
+    const isSupervisorRole = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'].includes(role);
+    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance')) === 'TOTAL';
+
+    if (!isKioskRole && !isSupervisorRole && !hasAttendanceTotal) {
+      res.status(403).json({
+        success: false,
+        message: 'Esta cuenta no tiene permisos para operar o instalar una Terminal Kiosko.',
+      });
+      return;
+    }
+
+    const tenantId = getTenantId(req);
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, businessName: true, tradeName: true, status: true },
+    });
+
+    if (!tenant || tenant.status === 'SUSPENDED') {
+      res.status(403).json({ success: false, message: 'Empresa suspendida o no encontrada.' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: {
+        valid: true,
+        mode: isKioskRole ? 'KIOSK_TERMINAL' : 'SUPERVISOR_SESSION',
+        tenantId: tenant.id,
+        businessName: tenant.businessName,
+        tradeName: tenant.tradeName,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al verificar autorización de Kiosko.' });
+  }
+});
+
+// POST /api/v1/tenant/kiosk/unlock - Valida el PIN de supervisor para desbloquear acciones del Kiosko
+router.post('/kiosk/unlock', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const pin = String(req.body?.pin || '').trim();
+    if (!pin) {
+      res.status(400).json({ success: false, message: 'Debe ingresar el PIN de supervisor.' });
+      return;
+    }
+
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const expectedPin = (settings.kioskExitPin || '1234').trim();
+
+    if (pin !== expectedPin) {
+      res.status(403).json({ success: false, valid: false, message: 'PIN de supervisor incorrecto.' });
+      return;
+    }
+
+    res.json({ success: true, valid: true, message: 'PIN de supervisor verificado.' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al verificar PIN de supervisor.' });
   }
 });
 

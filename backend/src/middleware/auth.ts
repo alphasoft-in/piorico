@@ -3,10 +3,12 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/index.js';
 import { prisma } from '../lib/prisma.js';
 
+import { getEffectiveTenantSettings } from '../lib/system-config.js';
+
 export interface AuthenticatedUser {
   id: string;
   email: string;
-  role: 'SUPER_ADMIN' | 'TENANT_ADMIN' | 'HR_MANAGER' | 'PAYROLL_ANALYST' | 'ATTENDANCE_SUPERVISOR' | 'EMPLOYEE';
+  role: 'SUPER_ADMIN' | 'TENANT_ADMIN' | 'HR_MANAGER' | 'PAYROLL_ANALYST' | 'ATTENDANCE_SUPERVISOR' | 'EMPLOYEE' | 'KIOSK_TERMINAL';
   tenantId: string | null;
   employeeId: string | null;
   fullName: string;
@@ -41,7 +43,46 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   }
 
   try {
-    const decoded = jwt.verify(token, config.jwtSecret) as { userId: string; role: string };
+    const decoded = jwt.verify(token, config.jwtSecret) as {
+      userId?: string;
+      role: string;
+      type?: string;
+      tenantId?: string;
+      secret?: string;
+    };
+
+    // Modo Terminal Kiosko (JWT persistente revocable por empresa; no expira por inactividad)
+    if (decoded.role === 'KIOSK_TERMINAL' && decoded.type === 'KIOSK_TERMINAL') {
+      if (!decoded.tenantId || !decoded.secret) {
+        res.status(401).json({ success: false, message: 'Token de terminal Kiosko inválido.' });
+        return;
+      }
+      const tenant = await prisma.tenant.findUnique({ where: { id: decoded.tenantId } });
+      if (!tenant || tenant.status === 'SUSPENDED') {
+        res.status(401).json({ success: false, message: 'Empresa inactiva o terminal deshabilitada.' });
+        return;
+      }
+      const settings = await getEffectiveTenantSettings(tenant.id);
+      if (!settings.kioskDeviceSecret || decoded.secret !== settings.kioskDeviceSecret) {
+        res.status(401).json({ success: false, message: 'Vínculo de terminal Kiosko revocado por administrador. Solicite un nuevo enlace.' });
+        return;
+      }
+      req.user = {
+        id: `kiosk:${tenant.id}`,
+        email: `kiosk@${tenant.id}`,
+        role: 'KIOSK_TERMINAL',
+        tenantId: tenant.id,
+        employeeId: null,
+        fullName: 'Terminal Kiosko Autorizada',
+      };
+      next();
+      return;
+    }
+
+    if (!decoded.userId) {
+      res.status(401).json({ success: false, message: 'Sesión inválida o no autenticada.' });
+      return;
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },

@@ -282,6 +282,8 @@ export interface TenantOperationalSettings {
   payslipFooterText: string;
   autoEmailPayslips: boolean;
   sessionTimeoutMinutes: number;
+  kioskDeviceSecret: string;
+  kioskExitPin: string;
 }
 
 export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
@@ -312,7 +314,22 @@ export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
   payslipFooterText: 'Boleta oficial de remuneraciones emitida de conformidad con el D.S. N° 001-98-TR, R.M. N° 020-2008-TR y D.S. N° 009-2011-TR.',
   autoEmailPayslips: false,
   sessionTimeoutMinutes: 30,
+  kioskDeviceSecret: '',
+  kioskExitPin: '1234',
 };
+
+export async function ensureKioskDeviceSecret(tenantId: string): Promise<TenantOperationalSettings> {
+  const settings = await getEffectiveTenantSettings(tenantId);
+  if (!settings.kioskDeviceSecret || settings.kioskDeviceSecret.trim().length < 16) {
+    const crypto = await import('crypto');
+    const generatedSecret = crypto.randomBytes(16).toString('hex');
+    return saveTenantOperationalSettings(tenantId, {
+      kioskDeviceSecret: generatedSecret,
+      kioskExitPin: settings.kioskExitPin || '1234',
+    });
+  }
+  return settings;
+}
 
 function getExistingSettingsFilePath(tenantId: string): string | null {
   try {
