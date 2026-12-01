@@ -1,0 +1,425 @@
+import fs from 'fs';
+import path from 'path';
+import { prisma } from './prisma.js';
+
+export interface TenantWorkShift {
+  id: string;
+  code: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  hours: string;
+  durationHours: number;
+  type: 'DIURNO' | 'MIXTO' | 'NOCTURNO';
+  surchargePct: number;
+  toleranceMinutes: number;
+  breakMinutes: number;
+  description: string;
+  isDefault?: boolean;
+}
+
+export const DEFAULT_OFFICIAL_SHIFTS: Omit<TenantWorkShift, 'id'>[] = [
+  {
+    code: 'TM',
+    name: 'Turno Mañana',
+    startTime: '07:00',
+    endTime: '15:00',
+    hours: '07:00 - 15:00',
+    durationHours: 8,
+    type: 'DIURNO',
+    surchargePct: 0,
+    toleranceMinutes: 15,
+    breakMinutes: 45,
+    description: 'Jornada ordinaria sin sobretasa. Cumple 48 horas semanales.',
+    isDefault: true,
+  },
+  {
+    code: 'TT',
+    name: 'Turno Tarde',
+    startTime: '15:00',
+    endTime: '23:00',
+    hours: '15:00 - 23:00',
+    durationHours: 8,
+    type: 'MIXTO',
+    surchargePct: 0,
+    toleranceMinutes: 15,
+    breakMinutes: 45,
+    description: 'Jornada vespertina con empalme operativo. Cumple 48 horas semanales.',
+    isDefault: true,
+  },
+  {
+    code: 'TN',
+    name: 'Turno Noche',
+    startTime: '23:00',
+    endTime: '07:00',
+    hours: '23:00 - 07:00',
+    durationHours: 8,
+    type: 'NOCTURNO',
+    surchargePct: 35,
+    toleranceMinutes: 15,
+    breakMinutes: 45,
+    description: 'Horario entre 22:00 y 06:00 sujeto a piso salarial legal D.S. 007-2002-TR.',
+    isDefault: true,
+  },
+];
+
+export const VALID_REST_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+function mapDbShift(s: any): TenantWorkShift {
+  const [sh] = (s.startTime || '07:00').split(':').map(Number);
+  const [eh] = (s.endTime || '15:00').split(':').map(Number);
+  let diff = (eh || 0) - (sh || 0);
+  if (diff <= 0) diff += 24;
+  const isNight = sh >= 22 || sh < 6 || (eh <= 7 && eh > 0);
+  const isMixed = !isNight && (eh >= 20 || sh >= 14);
+  const type: 'DIURNO' | 'MIXTO' | 'NOCTURNO' = isNight ? 'NOCTURNO' : isMixed ? 'MIXTO' : 'DIURNO';
+
+  return {
+    id: s.id,
+    code: s.code,
+    name: s.name,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    hours: `${s.startTime} - ${s.endTime}`,
+    durationHours: diff || 8,
+    type,
+    surchargePct: isNight ? 35 : 0,
+    toleranceMinutes: s.graceMinutes ?? 15,
+    breakMinutes: s.breakMinutes ?? 45,
+    description: isNight
+      ? 'Horario nocturno sujeto a sobretasa legal del 35% (D.S. 007-2002-TR).'
+      : `Jornada ${type.toLowerCase()} (${s.startTime} - ${s.endTime}).`,
+    isDefault: ['TM', 'TT', 'TN'].includes(s.code),
+  };
+}
+
+export async function ensureAndGetShifts(tenantId: string): Promise<TenantWorkShift[]> {
+  let dbShifts = await prisma.shift.findMany({
+    where: { tenantId, isActive: true },
+    orderBy: { code: 'asc' },
+  });
+
+  if (dbShifts.length === 0) {
+    for (const def of DEFAULT_OFFICIAL_SHIFTS) {
+      await prisma.shift.upsert({
+        where: { tenantId_code: { tenantId, code: def.code } },
+        create: {
+          tenantId,
+          code: def.code,
+          name: def.name,
+          startTime: def.startTime,
+          endTime: def.endTime,
+          breakMinutes: def.breakMinutes,
+          graceMinutes: def.toleranceMinutes,
+          isActive: true,
+        },
+        update: { isActive: true },
+      });
+    }
+    dbShifts = await prisma.shift.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  return dbShifts.map(mapDbShift);
+}
+
+export async function getEmployeeAssignedShift(
+  tenantId: string,
+  employeeId: string,
+  shifts?: TenantWorkShift[]
+): Promise<{ shift: TenantWorkShift; restDay: string; rotationCycle: string }> {
+  const allShifts = shifts || (await ensureAndGetShifts(tenantId));
+  const empShift = await prisma.employeeShift.findFirst({
+    where: { tenantId, employeeId },
+    orderBy: { createdAt: 'desc' },
+    include: { shift: true },
+  });
+
+  const restDayIdx = empShift?.dayOfWeek ?? 0; // 0 = Domingo
+  const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const restDay = dayNames[restDayIdx] || 'Domingo';
+
+  if (empShift?.shift && empShift.shift.isActive) {
+    const mapped = allShifts.find((s) => s.id === empShift.shiftId) || mapDbShift(empShift.shift);
+    return { shift: mapped, restDay, rotationCycle: 'SEMANAL' };
+  }
+
+  return { shift: allShifts[0], restDay, rotationCycle: 'SEMANAL' };
+}
+
+export async function assignEmployeeShiftInDb(
+  tenantId: string,
+  employeeId: string,
+  shiftIdOrCode: string,
+  restDayName: string
+) {
+  const shifts = await ensureAndGetShifts(tenantId);
+  const targetShift =
+    shifts.find((s) => s.id === shiftIdOrCode || s.code === shiftIdOrCode) ||
+    (shiftIdOrCode === 'TURNO_TARDE'
+      ? shifts.find((s) => s.code === 'TT')
+      : shiftIdOrCode === 'TURNO_NOCHE'
+        ? shifts.find((s) => s.code === 'TN')
+        : shifts.find((s) => s.code === 'TM')) ||
+    shifts[0];
+
+  const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const dayIdx = dayNames.findIndex((d) => d.toLowerCase() === (restDayName || 'Domingo').toLowerCase());
+  const dayOfWeek = dayIdx >= 0 ? dayIdx : 0;
+
+  await prisma.employeeShift.deleteMany({
+    where: { tenantId, employeeId },
+  });
+
+  return prisma.employeeShift.create({
+    data: {
+      tenantId,
+      employeeId,
+      shiftId: targetShift.id,
+      dayOfWeek,
+      isRestDay: false,
+    },
+  });
+}
+
+// ==================== ALMACÉN & KARDEX (PostgreSQL) ====================
+
+const DEFAULT_WAREHOUSE_CATALOG = [
+  { code: 'INS-001', name: 'Pollo Entero Eviscerado (1.8 - 2.0 kg)', category: 'carnes', unit: 'Unid', currentStock: 85, minimumStock: 30, costPrice: 17.5, salePrice: 120 },
+  { code: 'INS-002', name: 'Molleja de Pollo Fresca', category: 'carnes', unit: 'Kg', currentStock: 14, minimumStock: 10, costPrice: 12.0, salePrice: 35 },
+  { code: 'INS-003', name: 'Corazón de Pollo / Res (Anticuchera)', category: 'carnes', unit: 'Kg', currentStock: 18, minimumStock: 12, costPrice: 22.0, salePrice: 40 },
+  { code: 'INS-004', name: 'Filete de Pechuga de Pollo', category: 'carnes', unit: 'Kg', currentStock: 25, minimumStock: 15, costPrice: 19.8, salePrice: 50 },
+  { code: 'INS-005', name: 'Chuleta Parrillera de Cerdo', category: 'carnes', unit: 'Kg', currentStock: 12, minimumStock: 10, costPrice: 18.5, salePrice: 30 },
+  { code: 'INS-006', name: 'Lomo Fino / Bife Parrillero', category: 'carnes', unit: 'Kg', currentStock: 8, minimumStock: 10, costPrice: 38.0, salePrice: 25 },
+  { code: 'INS-007', name: 'Chorizo Parrillero Ahumado', category: 'carnes', unit: 'Kg', currentStock: 16, minimumStock: 8, costPrice: 24.0, salePrice: 30 },
+  { code: 'INS-008', name: 'Papa Canchán / Yungay Seleccionada', category: 'verduras', unit: 'Saco 50kg', currentStock: 12, minimumStock: 5, costPrice: 95.0, salePrice: 20 },
+  { code: 'INS-009', name: 'Lechuga Criolla e Hidropónica Fresca', category: 'verduras', unit: 'Docena', currentStock: 6, minimumStock: 8, costPrice: 14.0, salePrice: 25 },
+  { code: 'INS-010', name: 'Limón Sutil Seleccionado', category: 'verduras', unit: 'Malla 20kg', currentStock: 5, minimumStock: 3, costPrice: 75.0, salePrice: 10 },
+  { code: 'INS-011', name: 'Cebolla Roja Calidad A', category: 'verduras', unit: 'Saco 50kg', currentStock: 4, minimumStock: 2, costPrice: 80.0, salePrice: 8 },
+  { code: 'INS-012', name: 'Carbón Vegetal de Algarrobo', category: 'abarrotes', unit: 'Saco 40kg', currentStock: 35, minimumStock: 15, costPrice: 65.0, salePrice: 60 },
+  { code: 'INS-013', name: 'Aceite Vegetal Gran Cocina', category: 'abarrotes', unit: 'Bidón 20L', currentStock: 14, minimumStock: 6, costPrice: 135.0, salePrice: 25 },
+  { code: 'INS-014', name: 'Ají Panca Especial Molido Puro', category: 'abarrotes', unit: 'Balde 10kg', currentStock: 3, minimumStock: 4, costPrice: 68.0, salePrice: 12 },
+  { code: 'INS-018', name: 'Inca Kola 1.5L No Retornable', category: 'bebidas', unit: 'Paq. 6u', currentStock: 28, minimumStock: 10, costPrice: 32.5, salePrice: 45 },
+  { code: 'INS-020', name: 'Coca Cola 1.5L No Retornable', category: 'bebidas', unit: 'Paq. 6u', currentStock: 24, minimumStock: 10, costPrice: 33.0, salePrice: 40 },
+  { code: 'INS-021', name: 'Cerveza Cusqueña Trigo / Dorada 330ml', category: 'bebidas', unit: 'Caja 24u', currentStock: 15, minimumStock: 8, costPrice: 88.0, salePrice: 30 },
+  { code: 'INS-024', name: 'Caja Pollo a la Brasa Térmica Pío Rico', category: 'descartables', unit: 'Millar', currentStock: 4, minimumStock: 2, costPrice: 380.0, salePrice: 8 },
+  { code: 'INS-028', name: 'Desengrasante Industrial Horno Parrillero', category: 'limpieza', unit: 'Galón 4L', currentStock: 6, minimumStock: 3, costPrice: 48.0, salePrice: 12 },
+];
+
+export function computeStockStatus(currentStock: number, minimumStock: number): 'OPTIMO' | 'POR_AGOTAR' | 'CRITICO' {
+  if (currentStock <= minimumStock) return 'CRITICO';
+  if (currentStock <= minimumStock * 1.5) return 'POR_AGOTAR';
+  return 'OPTIMO';
+}
+
+export async function ensureAndGetWarehouse(tenantId: string) {
+  let items = await prisma.warehouseItem.findMany({
+    where: { tenantId, isActive: true },
+    orderBy: { code: 'asc' },
+  });
+
+  if (items.length === 0) {
+    for (const def of DEFAULT_WAREHOUSE_CATALOG) {
+      await prisma.warehouseItem.upsert({
+        where: { tenantId_code: { tenantId, code: def.code } },
+        create: {
+          tenantId,
+          code: def.code,
+          name: def.name,
+          category: def.category,
+          unit: def.unit,
+          currentStock: def.currentStock,
+          minimumStock: def.minimumStock,
+          costPrice: def.costPrice,
+          salePrice: def.salePrice,
+          isDish: false,
+          isActive: true,
+        },
+        update: {},
+      });
+    }
+    items = await prisma.warehouseItem.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  const movements = await prisma.warehouseMovement.findMany({
+    where: { tenantId },
+    include: { item: true },
+    orderBy: { date: 'desc' },
+    take: 500,
+  });
+
+  const formattedItems = items.map((i) => ({
+    id: i.id,
+    code: i.code,
+    name: i.name,
+    category: i.category,
+    unit: i.unit,
+    currentStock: i.currentStock,
+    minStock: i.minimumStock,
+    idealStock: i.salePrice && i.salePrice > 0 ? i.salePrice : Math.max(20, i.minimumStock * 3),
+    unitCost: i.costPrice,
+    lastSupplier: i.category === 'carnes' ? 'San Fernando S.A.' : i.category === 'bebidas' ? 'Arca Continental Lindley S.A.' : 'Proveedor Local',
+    status: computeStockStatus(i.currentStock, i.minimumStock),
+    updatedAt: i.updatedAt.toISOString().replace('T', ' ').substring(0, 16),
+  }));
+
+  const formattedMovements = movements.map((m) => ({
+    id: m.id,
+    itemId: m.itemId,
+    itemCode: m.item?.code || '',
+    itemName: m.item?.name || 'Insumo',
+    category: m.item?.category || 'abarrotes',
+    type: m.movementType,
+    date: m.date.toISOString().split('T')[0],
+    quantity: m.quantity,
+    unit: m.item?.unit || 'Unid',
+    unitCost: m.unitCost,
+    totalCost: m.totalCost,
+    balanceStock: m.balanceStock,
+    documentNumber: m.referenceDoc || 'DOC-INT',
+    destinationOrSupplier: m.movementType.startsWith('SALIDA_')
+      ? `Área ${m.movementType.replace('SALIDA_', '')}`
+      : m.movementType === 'MERMA'
+        ? 'Baja Operativa / Merma'
+        : 'Almacén / Proveedor',
+    responsible: m.responsible || 'Responsable Almacén',
+    notes: m.notes || '',
+  }));
+
+  return { items: formattedItems, movements: formattedMovements };
+}
+
+// ==================== CONTROL OPERATIVO DIARIO (PostgreSQL + Legacy JSON Fallback) ====================
+
+export async function getDailyControlWithWarehouse(tenantId: string, category: string, dateStr: string) {
+  const cleanCat = category.toUpperCase();
+  const targetDate = new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`);
+
+  const dbControl = await prisma.dailyShiftControl.findFirst({
+    where: {
+      tenantId,
+      category: cleanCat,
+      date: targetDate,
+    },
+    include: { items: { orderBy: { createdAt: 'asc' } } },
+  });
+
+  // Consultar despachos de almacén para esta fecha y área (Cruce Almacén -> Control Diario)
+  const movementTypeMap: Record<string, string> = {
+    PARRILLAS: 'SALIDA_PARRILLAS',
+    COCINA: 'SALIDA_COCINA',
+    BAR: 'SALIDA_BAR',
+  };
+  const targetMovementType = movementTypeMap[cleanCat];
+  const dayStart = new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`);
+  const dayEnd = new Date(`${dateStr.slice(0, 10)}T23:59:59.999Z`);
+
+  const warehouseDispatches = targetMovementType
+    ? await prisma.warehouseMovement.findMany({
+        where: {
+          tenantId,
+          movementType: targetMovementType,
+          date: { gte: dayStart, lte: dayEnd },
+        },
+        include: { item: true },
+      })
+    : [];
+
+  if (dbControl && dbControl.items.length > 0) {
+    const mappedItems = dbControl.items.map((it) => {
+      let extra: any = {};
+      try {
+        if (it.notes && it.notes.startsWith('{')) {
+          extra = JSON.parse(it.notes);
+        }
+      } catch {
+        extra = { textNotes: it.notes };
+      }
+      return {
+        id: it.id,
+        category: category.toLowerCase(),
+        date: dateStr,
+        productName: it.productName,
+        shift: it.shift === 'NIGHT' || it.shift === 'NOCHE' ? 'NIGHT' : 'DAY',
+        initialStock: it.initialStock,
+        production: it.incomingQty,
+        totalStock: it.totalAvailable,
+        finalStock: it.finalStock,
+        realConsumption: it.calculatedStock,
+        salesStore: it.salesShop,
+        salesDelivery: it.salesDelivery,
+        totalSales: it.salesTotal,
+        salesAmount: extra.salesAmount ?? 0,
+        difference: it.difference,
+        notes: extra.textNotes ?? (it.notes && !it.notes.startsWith('{') ? it.notes : ''),
+        supervisor: it.responsible || dbControl.supervisor || '',
+        createdAt: it.createdAt.toISOString(),
+      };
+    });
+
+    return {
+      data: {
+        tenantId,
+        category: category.toLowerCase(),
+        date: dateStr,
+        items: mappedItems,
+        notes: dbControl.notes || '',
+        supervisor: dbControl.supervisor || '',
+        updatedAt: dbControl.updatedAt.toISOString(),
+      },
+      warehouseDispatches: warehouseDispatches.map((d) => ({
+        id: d.id,
+        itemName: d.item?.name,
+        quantity: d.quantity,
+        unit: d.item?.unit,
+        responsible: d.responsible,
+        documentNumber: d.referenceDoc,
+      })),
+    };
+  }
+
+  // Fallback de lectura desde JSON históricos en disco
+  try {
+    const candidateDirs = [
+      path.join(process.cwd(), 'data', 'control', tenantId),
+      path.join(process.cwd(), 'backend', 'data', 'control', tenantId),
+    ];
+
+    for (const d of candidateDirs) {
+      const filePath = path.join(d, `${category.toLowerCase()}_${dateStr}.json`);
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        return {
+          data: parsed,
+          warehouseDispatches: warehouseDispatches.map((wd) => ({
+            id: wd.id,
+            itemName: wd.item?.name,
+            quantity: wd.quantity,
+            unit: wd.item?.unit,
+            responsible: wd.responsible,
+            documentNumber: wd.referenceDoc,
+          })),
+        };
+      }
+    }
+  } catch {
+    // Entorno serverless sin acceso a disco
+  }
+
+  return {
+    data: null,
+    warehouseDispatches: warehouseDispatches.map((d) => ({
+      id: d.id,
+      itemName: d.item?.name,
+      quantity: d.quantity,
+      unit: d.item?.unit,
+      responsible: d.responsible,
+      documentNumber: d.referenceDoc,
+    })),
+  };
+}
