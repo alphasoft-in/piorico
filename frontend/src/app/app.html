@@ -4273,50 +4273,78 @@
               <!-- Barra de Asignación Rápida Masiva -->
               <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200/80 space-y-2.5">
                 <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-3">
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1">
                     <div>
                       <label class="block text-[10px] font-medium text-slate-500 mb-1">Lun – Vie (Bloque)</label>
-                      <select [ngModel]="bulkWeekdayShiftId()" (ngModelChange)="bulkWeekdayShiftId.set($event)"
-                        class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
-                        @for (s of officialShifts(); track s.id) {
-                        <option [value]="s.id">{{ s.code }} ({{ s.hours }})</option>
-                        }
-                        <option value="DSO">DSO (Descanso)</option>
-                      </select>
+                      <div class="relative">
+                        <select [ngModel]="bulkWeekdayShiftId()" (ngModelChange)="bulkWeekdayShiftId.set($event)"
+                          class="w-full appearance-none pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                          @for (s of officialShifts(); track s.id) {
+                          <option [value]="s.id">{{ s.hours }} ({{ s.code }})</option>
+                          }
+                          <option value="DSO">DSO (Descanso)</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <label class="block text-[10px] font-medium text-slate-500 mb-1">Sábado</label>
-                      <select [ngModel]="bulkSaturdayShiftId()" (ngModelChange)="bulkSaturdayShiftId.set($event)"
-                        class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
-                        @for (s of officialShifts(); track s.id) {
-                        <option [value]="s.id">{{ s.code }} ({{ s.hours }})</option>
-                        }
-                        <option value="DSO">DSO (Descanso)</option>
-                      </select>
+                      <div class="relative">
+                        <select [ngModel]="bulkSaturdayShiftId()" (ngModelChange)="bulkSaturdayShiftId.set($event)"
+                          class="w-full appearance-none pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                          @for (s of officialShifts(); track s.id) {
+                          <option [value]="s.id">{{ s.hours }} ({{ s.code }})</option>
+                          }
+                          <option value="DSO">DSO (Descanso)</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <label class="block text-[10px] font-medium text-slate-500 mb-1">Domingo</label>
-                      <select [ngModel]="bulkSundayShiftId()" (ngModelChange)="bulkSundayShiftId.set($event)"
-                        class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
-                        @for (s of officialShifts(); track s.id) {
-                        <option [value]="s.id">{{ s.code }} ({{ s.hours }})</option>
-                        }
-                        <option value="DSO">DSO (Descanso)</option>
-                      </select>
+                      <div class="relative">
+                        <select [ngModel]="bulkSundayShiftId()" (ngModelChange)="bulkSundayShiftId.set($event)"
+                          class="w-full appearance-none pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                          @for (s of officialShifts(); track s.id) {
+                          <option [value]="s.id">{{ s.hours }} ({{ s.code }})</option>
+                          }
+                          <option value="DSO">DSO (Descanso)</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <label class="block text-[10px] font-medium text-slate-500 mb-1">Descanso Fijo (DSO)</label>
-                      <select [ngModel]="bulkRestDayOfWeek()" (ngModelChange)="bulkRestDayOfWeek.set(+$event)"
-                        class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
-                        <option [value]="-1">Ninguno (7 días / manual)</option>
-                        <option [value]="1">Lunes</option>
-                        <option [value]="2">Martes</option>
-                        <option [value]="3">Miércoles</option>
-                        <option [value]="4">Jueves</option>
-                        <option [value]="5">Viernes</option>
-                        <option [value]="6">Sábado</option>
-                        <option [value]="0">Domingo</option>
-                      </select>
+                      <div class="relative">
+                        <select [ngModel]="bulkRestDayOfWeek()" (ngModelChange)="bulkRestDayOfWeek.set(+$event)"
+                          class="w-full appearance-none pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                          <option [value]="-1">Ninguno (manual)</option>
+                          <option [value]="1">Lunes</option>
+                          <option [value]="2">Martes</option>
+                          <option [value]="3">Miércoles</option>
+                          <option [value]="4">Jueves</option>
+                          <option [value]="5">Viernes</option>
+                          <option [value]="6">Sábado</option>
+                          <option [value]="0">Domingo</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -4353,7 +4381,7 @@
                       </th>
                       <th class="py-2.5 px-3 min-w-[180px] sticky left-8 bg-slate-50 z-20 border-r border-slate-200">Colaborador</th>
                       @for (day of weeklyScheduleDays(); track day.date) {
-                      <th class="py-2 px-1.5 text-center min-w-[118px] border-r border-slate-100"
+                      <th class="py-2 px-1.5 text-center min-w-[132px] border-r border-slate-100"
                         [class]="day.dayOfWeek === 0 ? 'bg-amber-50/70 text-amber-800' : ''">
                         <div class="font-semibold text-[11px]">{{ day.shortLabel }}</div>
                         <div class="text-[10px] font-mono text-slate-400">{{ day.shortDate }}</div>
@@ -4381,19 +4409,28 @@
 
                       @for (cell of row.days; track cell.date) {
                       <td class="py-2 px-1.5 border-r border-slate-100">
-                        <select [ngModel]="cell.shiftId" (ngModelChange)="onWeeklyCellShiftChange(row.employee.id, cell.date, $event)"
-                          [class]="cell.isRestDay
-                            ? 'w-full px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 text-[11px] outline-none cursor-pointer'
-                            : (cell.type === 'NOCTURNO'
-                              ? 'w-full px-1.5 py-1 rounded-lg border border-purple-200 bg-purple-50/70 text-purple-800 text-[11px] outline-none cursor-pointer'
-                              : (cell.type === 'MIXTO'
-                                ? 'w-full px-1.5 py-1 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 text-[11px] outline-none cursor-pointer'
-                                : 'w-full px-1.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/60 text-emerald-800 text-[11px] outline-none cursor-pointer'))">
-                          @for (s of officialShifts(); track s.id) {
-                          <option [value]="s.id">{{ s.code }} ({{ s.hours }})</option>
-                          }
-                          <option value="DSO">DSO (Descanso)</option>
-                        </select>
+                        <div class="relative">
+                          <select [ngModel]="cell.shiftId" (ngModelChange)="onWeeklyCellShiftChange(row.employee.id, cell.date, $event)"
+                            [title]="cell.shiftName + ' (' + cell.hours + ')'"
+                            [class]="cell.isRestDay
+                              ? 'w-full appearance-none pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 text-[11px] outline-none cursor-pointer'
+                              : (cell.type === 'NOCTURNO'
+                                ? 'w-full appearance-none pl-2.5 pr-7 py-1.5 rounded-lg border border-purple-200 bg-purple-50/70 text-purple-800 text-[11px] outline-none cursor-pointer'
+                                : (cell.type === 'MIXTO'
+                                  ? 'w-full appearance-none pl-2.5 pr-7 py-1.5 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 text-[11px] outline-none cursor-pointer'
+                                  : 'w-full appearance-none pl-2.5 pr-7 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/60 text-emerald-800 text-[11px] outline-none cursor-pointer'))">
+                            @for (s of officialShifts(); track s.id) {
+                            <option [value]="s.id">{{ s.hours }}</option>
+                            }
+                            <option value="DSO">DSO · Libre</option>
+                          </select>
+                          <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center"
+                            [class]="cell.isRestDay ? 'text-slate-400' : (cell.type === 'NOCTURNO' ? 'text-purple-500' : (cell.type === 'MIXTO' ? 'text-amber-600' : 'text-emerald-600'))">
+                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                          </div>
+                        </div>
                       </td>
                       }
 
