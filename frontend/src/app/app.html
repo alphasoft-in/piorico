@@ -12945,14 +12945,20 @@
         {{ kioskLockReason() || 'Por seguridad, el Kiosko solo puede abrirse e instalarse desde un enlace oficial generado por RRHH o Administración.' }}
       </p>
       <div class="mt-5 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 text-left text-[11px] text-slate-400 space-y-1">
-        <div class="font-semibold text-amber-300">¿Cómo habilitar esta tablet o celular?</div>
-        <p>1. Un supervisor o RRHH debe ingresar a <span class="text-slate-200 font-medium">Asistencia → Vincular Tablet / Móvil</span>.</p>
-        <p>2. Abrir el enlace exclusivo de activación en este dispositivo para instalar únicamente el Kiosko.</p>
+        <div class="font-semibold text-amber-300">¿Cómo habilitar o reconectar esta tablet?</div>
+        <p>1. En RRHH abre <span class="text-slate-200 font-medium">Asistencia → Vincular Tablet / Móvil</span>.</p>
+        <p>2. Si este equipo ya está registrado, pulsa <span class="text-blue-300 font-medium">Conectar</span> sobre él y escanea su QR (no crea duplicados).</p>
       </div>
-      <a href="/"
-        class="mt-5 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
-        Ir al Portal Web (Personal / RRHH)
-      </a>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <button type="button" (click)="retryKioskTerminalConnection()"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 transition cursor-pointer">
+          Reintentar Conexión
+        </button>
+        <a href="/"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          Ir al Portal Web (Personal / RRHH)
+        </a>
+      </div>
       }
     </div>
   </div>
@@ -13035,6 +13041,16 @@
         </button>
         }
 
+        <!-- Botón Suspender (Modo Reposo sin cerrar sesión) -->
+        <button type="button" (click)="suspendKioskToStandby()" title="Suspender pantalla sin cerrar la sesión del Kiosko"
+          class="px-2.5 sm:px-3 py-1.5 sm:py-2 min-h-[38px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-amber-300 rounded-xl border border-slate-700/80 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <span class="hidden sm:inline">Reposo</span>
+        </button>
+
         <!-- Botón de Supervisor / Salida -->
         <button type="button" (click)="requestKioskExitOrMenu()"
           class="px-3 sm:px-3.5 py-1.5 sm:py-2 min-h-[38px] bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 rounded-xl border border-slate-700/80 hover:border-rose-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shadow-xs">
@@ -13046,6 +13062,35 @@
         </button>
       </div>
     </header>
+
+    <!-- Overlay Modo Suspendido / Reposo por Inactividad (Reactiva con 1 toque sin pedir contraseña ni nuevo token) -->
+    @if (kioskSuspended()) {
+    <div (click)="wakeKioskFromStandby()"
+      class="fixed inset-0 z-40 bg-slate-950/98 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center cursor-pointer select-none animate-fade">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium mb-6">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>Sesión Activa · {{ kioskVerifiedTenant()?.deviceSerialCode || 'Kiosko' }} {{ kioskVerifiedTenant()?.deviceName ? '· ' + kioskVerifiedTenant()?.deviceName : '' }}</span>
+      </div>
+
+      <div class="text-5xl sm:text-7xl font-mono font-bold text-white tracking-widest leading-none">
+        {{ kioskClockTime() }}
+      </div>
+      <div class="text-sm sm:text-base text-slate-400 capitalize mt-2">
+        {{ kioskClockDate() }}
+      </div>
+
+      <div class="mt-8 px-6 py-4 rounded-2xl bg-slate-900/90 border border-amber-500/30 shadow-xl max-w-sm w-full">
+        <div class="text-amber-400 font-semibold text-sm">Kiosko en Reposo por Inactividad</div>
+        <p class="text-xs text-slate-300 mt-1">Toca cualquier parte de la pantalla para activar la cámara y marcar tu asistencia (sin contraseña).</p>
+      </div>
+
+      @if (kioskLiveSummary()) {
+      <div class="mt-5 text-[11px] text-slate-500 font-mono">
+        {{ kioskLiveSummary()?.markedTodayCount }} de {{ kioskLiveSummary()?.totalActiveEmployees }} colaboradores marcados hoy
+      </div>
+      }
+    </div>
+    }
 
     @if (isKioskStandaloneRoute() && kioskSupervisorUnlocked()) {
     <div class="bg-slate-900 border-b border-amber-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -13125,17 +13170,17 @@
                 <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">1°</span>
-                  <span><strong>Ingreso:</strong> Entrada (tolerancia 15 min)</span>
+                  <span><strong>Ingreso:</strong> Entrada (tolerancia {{ kioskLiveRules()?.toleranceMinutes ?? 15 }} min)</span>
                 </div>
                 <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">2°</span>
-                  <span><strong>Refrigerio:</strong> Salida (30 min de ley)</span>
+                  <span><strong>Refrigerio / Bloque 1:</strong> Salida ({{ kioskLiveRules()?.lunchMinutes ?? 30 }} min)</span>
                 </div>
                 <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
                     class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">3°</span>
-                  <span><strong>Retorno:</strong> Vuelta de refrigerio</span>
+                  <span><strong>Retorno / Bloque 2:</strong> Reingreso</span>
                 </div>
                 <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
                   <span
@@ -13221,8 +13266,15 @@
 
           <!-- Historial Rápido de Marcaciones en esta Tablet/Móvil -->
           <div class="order-5 lg:order-none bg-slate-900/60 rounded-2xl p-3 border border-slate-800/60">
-            <span class="text-[10px] text-slate-400 uppercase tracking-widest font-semibold block mb-1.5">Últimas
-              Marcaciones en este Local</span>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] text-slate-400 uppercase tracking-widest font-semibold">Últimas
+                Marcaciones en este Local</span>
+              @if (kioskLiveSummary()) {
+              <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                {{ kioskLiveSummary()?.markedTodayCount }} / {{ kioskLiveSummary()?.totalActiveEmployees }} hoy
+              </span>
+              }
+            </div>
             <div class="space-y-1 max-h-28 overflow-y-auto">
               @for (item of kioskRecentPunches(); track $index) {
               <div
@@ -13442,6 +13494,11 @@
 
           @if (kioskProvisionUrl()) {
           <div class="pt-1 space-y-2.5">
+            @if (kioskProvisionLabel()) {
+            <div class="text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-200/80 rounded-lg px-2.5 py-1">
+              {{ kioskProvisionLabel() }}
+            </div>
+            }
             <div class="flex gap-2">
               <input type="text" readonly [value]="kioskProvisionUrl()"
                 class="flex-1 text-xs font-mono bg-slate-50 border border-blue-200 rounded-xl px-3 py-2 text-slate-700 select-all outline-none">
@@ -13507,6 +13564,11 @@
               </div>
 
               <div class="flex items-center gap-1 shrink-0">
+                <button type="button" (click)="reconnectKioskDevice(dev)" [disabled]="isGeneratingKioskLink()"
+                  title="Reconectar este dispositivo ya registrado sin crear duplicados"
+                  class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-medium cursor-pointer transition disabled:opacity-50">
+                  Conectar
+                </button>
                 <button type="button" (click)="toggleKioskDeviceStatus(dev)"
                   class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] cursor-pointer transition">
                   {{ dev.status === 'ACTIVE' ? 'Bloquear' : 'Activar' }}

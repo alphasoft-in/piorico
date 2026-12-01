@@ -61,8 +61,8 @@ export class AuthService {
   sessionExpiredReason = signal<string | null>(null);
 
   constructor() {
-    if (this.isAuthenticated()) {
-      // Verificar si ya pasaron más de 30 min sin actividad desde la última vez
+    if (this.isAuthenticated() && !this.isKioskModeContext()) {
+      // Verificar si ya pasaron más de 30 min sin actividad desde la última vez (solo en Portal Administrativo)
       const storedLast = this.getLastStoredActivity();
       const timeoutMs = this.getSessionTimeoutMinutes() * 60 * 1000;
       if (storedLast && Date.now() - storedLast > timeoutMs) {
@@ -70,6 +70,21 @@ export class AuthService {
       } else {
         this.initActivityTracker();
       }
+    } else if (this.isAuthenticated()) {
+      this.initActivityTracker();
+    }
+  }
+
+  private isKioskModeContext(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return (
+        window.location.pathname.startsWith('/kiosko') ||
+        new URLSearchParams(window.location.search).has('enroll') ||
+        localStorage.getItem('piorico_kiosk_open_flag') === '1'
+      );
+    } catch {
+      return false;
     }
   }
 
@@ -133,8 +148,9 @@ export class AuthService {
     window.addEventListener('storage', this.storageListener);
 
     // 1. Verificación periódica de inactividad (cada 10 segundos)
+    // Nunca cerrar sesión ni pedir contraseña mientras el equipo esté operando en Modo Kiosko
     this.idleCheckInterval = setInterval(() => {
-      if (!this.isAuthenticated()) return;
+      if (!this.isAuthenticated() || this.isKioskModeContext()) return;
 
       const timeoutMinutes = this.getSessionTimeoutMinutes();
       const maxIdleMs = timeoutMinutes * 60 * 1000;
@@ -149,7 +165,7 @@ export class AuthService {
     }, 10000);
 
     // 2. Heartbeat de sesión activa (cada 8 minutos)
-    // Mientras el usuario esté activo, renueva la sesión silenciosamente para que el backend nunca expire
+    // Mientras el usuario esté activo o el Kiosko esté operativo, renueva la sesión silenciosamente para que nunca expire
     this.heartbeatInterval = setInterval(() => {
       if (!this.isAuthenticated()) return;
 
@@ -159,14 +175,13 @@ export class AuthService {
       const effectiveLast = Math.max(this.lastActivityTime, storedLast);
       const idleDuration = Date.now() - effectiveLast;
 
-      // Solo enviar heartbeat si el usuario ha tenido actividad reciente
-      if (idleDuration < maxIdleMs) {
+      if (this.isKioskModeContext() || idleDuration < maxIdleMs) {
         this.refreshToken().subscribe({
           next: () => {
             // Actividad y token extendidos con éxito
           },
           error: (err) => {
-            if (err?.status === 401) {
+            if (err?.status === 401 && !this.isKioskModeContext()) {
               this.logout(`Tu sesión ha expirado por inactividad (${timeoutMinutes} min). Por favor, ingresa de nuevo.`);
             }
           },

@@ -548,19 +548,71 @@ export class TenantPanelService {
     return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
   }
 
-  getLocalKioskDeviceIdentity(): { deviceId: string; fingerprintHash: string; platformLabel: string } {
+  private readPersistentValue(key: string): string {
+    if (typeof window === 'undefined') return '';
+    try {
+      const ls = localStorage.getItem(key);
+      if (ls && ls.trim()) return ls.trim();
+    } catch {}
+    try {
+      if (typeof document !== 'undefined' && document.cookie) {
+        const prefix = `${key}=`;
+        const part = document.cookie.split('; ').find((c) => c.startsWith(prefix));
+        if (part) {
+          const decoded = decodeURIComponent(part.slice(prefix.length)).trim();
+          if (decoded) {
+            try { localStorage.setItem(key, decoded); } catch {}
+            return decoded;
+          }
+        }
+      }
+    } catch {}
+    return '';
+  }
+
+  savePersistentKioskValue(key: string, value: string): void {
+    if (typeof window === 'undefined') return;
+    try { localStorage.setItem(key, value); } catch {}
+    try {
+      if (typeof document !== 'undefined') {
+        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `${key}=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      }
+    } catch {}
+  }
+
+  removePersistentKioskValue(key: string): void {
+    if (typeof window === 'undefined') return;
+    try { localStorage.removeItem(key); } catch {}
+    try {
+      if (typeof document !== 'undefined') {
+        document.cookie = `${key}=; Path=/; Max-Age=0; SameSite=Lax`;
+      }
+    } catch {}
+  }
+
+  getStoredKioskTerminalToken(): string {
+    return this.readPersistentValue('piorico_kiosk_terminal_token');
+  }
+
+  getLocalKioskDeviceIdentity(): {
+    deviceId: string;
+    fingerprintHash: string;
+    legacyFingerprintHash: string;
+    platformLabel: string;
+  } {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-      return { deviceId: '', fingerprintHash: '', platformLabel: 'Desconocido' };
+      return { deviceId: '', fingerprintHash: '', legacyFingerprintHash: '', platformLabel: 'Desconocido' };
     }
-    let deviceId = localStorage.getItem('piorico_kiosk_device_id') || '';
+    let deviceId = this.readPersistentValue('piorico_kiosk_device_id');
     if (!deviceId || deviceId.length < 12) {
       if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
         deviceId = crypto.randomUUID();
       } else {
         deviceId = `ksk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
       }
-      localStorage.setItem('piorico_kiosk_device_id', deviceId);
     }
+    this.savePersistentKioskValue('piorico_kiosk_device_id', deviceId);
 
     const ua = navigator.userAgent || '';
     const isIpadTouch = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
@@ -585,27 +637,36 @@ export class TenantPanelService {
     const touch = navigator.maxTouchPoints || 0;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 
-    const rawSignature = `${osFamily}|${navigator.platform || ''}|${minDim}x${maxDim}|dpr:${dpr}|cpu:${cores}|touch:${touch}|tz:${tz}`;
+    // Huella V2 estable (inmune a rotación, zoom del navegador o modo PWA/ventana en Android)
+    const stableSignature = `${osFamily}|${navigator.platform || ''}|cpu:${cores}|touch:${touch}|tz:${tz}`;
     const fingerprintHash =
-      this.hashStringHex(rawSignature, 0x811c9dc5) +
-      this.hashStringHex(rawSignature.split('').reverse().join(''), 0xdeadbeef);
+      this.hashStringHex(stableSignature, 0x811c9dc5) +
+      this.hashStringHex(stableSignature.split('').reverse().join(''), 0xdeadbeef);
+
+    // Huella legada para migración transparente de equipos vinculados previamente
+    const legacySignature = `${osFamily}|${navigator.platform || ''}|${minDim}x${maxDim}|dpr:${dpr}|cpu:${cores}|touch:${touch}|tz:${tz}`;
+    const legacyFingerprintHash =
+      this.hashStringHex(legacySignature, 0x811c9dc5) +
+      this.hashStringHex(legacySignature.split('').reverse().join(''), 0xdeadbeef);
+
     const platformLabel = `${osFamily} - ${minDim}x${maxDim}`.replace(/[^\x20-\x7E]/g, '');
 
-    return { deviceId, fingerprintHash, platformLabel };
+    return { deviceId, fingerprintHash, legacyFingerprintHash, platformLabel };
   }
 
   private getHeaders(tenantId: string): HttpHeaders {
     let token = this.auth.token();
     let usingKioskToken = false;
-    if (!token && typeof window !== 'undefined') {
-      token = localStorage.getItem('piorico_kiosk_terminal_token');
-      usingKioskToken = !!token;
+    const storedKioskToken = this.getStoredKioskTerminalToken();
+    if (!token && storedKioskToken) {
+      token = storedKioskToken;
+      usingKioskToken = true;
     } else if (
       typeof window !== 'undefined' &&
-      window.location.pathname.startsWith('/kiosko') &&
-      localStorage.getItem('piorico_kiosk_terminal_token')
+      (window.location.pathname.startsWith('/kiosko') || new URLSearchParams(window.location.search).has('enroll')) &&
+      storedKioskToken
     ) {
-      token = localStorage.getItem('piorico_kiosk_terminal_token');
+      token = storedKioskToken;
       usingKioskToken = true;
     }
 
@@ -617,6 +678,7 @@ export class TenantPanelService {
       const identity = this.getLocalKioskDeviceIdentity();
       if (identity.deviceId) headers['X-Kiosk-Device-Id'] = identity.deviceId;
       if (identity.fingerprintHash) headers['X-Kiosk-Device-Fingerprint'] = identity.fingerprintHash;
+      if (identity.legacyFingerprintHash) headers['X-Kiosk-Device-Fingerprint-Legacy'] = identity.legacyFingerprintHash;
       if (identity.platformLabel) headers['X-Kiosk-Device-Platform'] = identity.platformLabel;
     }
     return new HttpHeaders(headers);
@@ -648,6 +710,26 @@ export class TenantPanelService {
     };
   }> {
     return this.http.post<any>(`${this.apiUrl}/kiosk/provisioning-link`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  reconnectKioskDevice(
+    tenantId: string,
+    deviceId: string
+  ): Observable<{
+    success: boolean;
+    message: string;
+    data: {
+      tenantId: string;
+      device: KioskAuthorizedDevice;
+      kioskToken: string;
+      activationPath: string;
+      exitPin: string;
+      devices: KioskAuthorizedDevice[];
+    };
+  }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}/reconnect-link`, {}, {
       headers: this.getHeaders(tenantId),
     });
   }
@@ -701,9 +783,32 @@ export class TenantPanelService {
       deviceSerialCode?: string | null;
       deviceName?: string | null;
       hardwareSerial?: string | null;
+      resolvedDeviceId?: string | null;
+      liveData?: {
+        employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string }>;
+        recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
+        shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
+        kioskRules: { toleranceMinutes: number; lunchMinutes: number; lunchGraceMinutes: number };
+        summary: { totalActiveEmployees: number; markedTodayCount: number; totalEventsToday: number };
+      };
     };
   }> {
     return this.http.get<any>(`${this.apiUrl}/kiosk/verify`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  getKioskLiveData(tenantId = ''): Observable<{
+    success: boolean;
+    data: {
+      employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string }>;
+      recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
+      shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
+      kioskRules: { toleranceMinutes: number; lunchMinutes: number; lunchGraceMinutes: number };
+      summary: { totalActiveEmployees: number; markedTodayCount: number; totalEventsToday: number };
+    };
+  }> {
+    return this.http.get<any>(`${this.apiUrl}/kiosk/live-data`, {
       headers: this.getHeaders(tenantId),
     });
   }

@@ -54,32 +54,39 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       tenantId?: string;
       secret?: string;
       nonce?: string;
+      boundDeviceId?: string;
     };
 
     // Modo Terminal Kiosko (JWT persistente + Vinculación estricta por ID y Huella de Hardware)
     if (decoded.role === 'KIOSK_TERMINAL' && decoded.type === 'KIOSK_TERMINAL') {
       if (!decoded.tenantId || !decoded.secret) {
-        res.status(401).json({ success: false, message: 'Token de terminal Kiosko inválido.' });
+        res.status(401).json({ success: false, code: 'KIOSK_TOKEN_INVALID', message: 'Token de terminal Kiosko inválido.' });
         return;
       }
       const tenant = await prisma.tenant.findUnique({ where: { id: decoded.tenantId } });
       if (!tenant || tenant.status === 'SUSPENDED') {
-        res.status(401).json({ success: false, message: 'Empresa inactiva o terminal deshabilitada.' });
+        res.status(401).json({ success: false, code: 'KIOSK_SECRET_REVOKED', message: 'Empresa inactiva o terminal deshabilitada.' });
         return;
       }
       const settings = await getEffectiveTenantSettings(tenant.id);
       if (!settings.kioskDeviceSecret || decoded.secret !== settings.kioskDeviceSecret) {
-        res.status(401).json({ success: false, message: 'Vínculo de terminal Kiosko revocado por administrador. Solicite un nuevo enlace.' });
+        res.status(401).json({
+          success: false,
+          code: 'KIOSK_SECRET_REVOKED',
+          message: 'Vínculo de terminal Kiosko revocado por administrador. Solicite un nuevo enlace.',
+        });
         return;
       }
 
       const deviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
       const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
+      const legacyFingerprintHash = String(req.headers['x-kiosk-device-fingerprint-legacy'] || '').trim();
       const platformLabel = String(req.headers['x-kiosk-device-platform'] || 'Tablet / Móvil').trim().slice(0, 80);
 
       if (!deviceId || deviceId.length < 12 || !fingerprintHash || fingerprintHash.length < 12) {
         res.status(403).json({
           success: false,
+          code: 'KIOSK_INVALID_DEVICE_HEADERS',
           message: 'Identificador de dispositivo o huella de equipo no válidos. Abra el enlace desde una terminal compatible.',
         });
         return;
@@ -98,11 +105,55 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         req.socket?.remoteAddress ||
         '';
 
-      let matchedDevice = devices.find(
-        (d) => d.deviceId === deviceId && (!decoded.nonce || d.nonce === decoded.nonce)
-      );
+      const fingerprintMatches = (dev: KioskAuthorizedDevice): boolean =>
+        dev.fingerprintHash === fingerprintHash ||
+        (!!legacyFingerprintHash && dev.fingerprintHash === legacyFingerprintHash);
 
-      // Si existe un registro anterior con el mismo deviceId pero distinto nonce y no está pendiente ese nonce:
+      let matchedDevice: KioskAuthorizedDevice | undefined;
+      let devicesDirty = false;
+
+      // 1) Enlace de Reconexión Directa ("Conectar" sobre equipo ya registrado): permite re-identificar mismo hardware sin duplicar equipo
+      if (decoded.boundDeviceId) {
+        const reboundTarget = devices.find((d) => d.deviceId === decoded.boundDeviceId || d.id === decoded.boundDeviceId);
+        if (!reboundTarget) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_DEVICE_REVOKED',
+            message: 'Esta terminal ya no existe en la lista de equipos autorizados. Genere un nuevo enlace único.',
+          });
+          return;
+        }
+        if (reboundTarget.status !== 'ACTIVE') {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_DEVICE_REVOKED',
+            message: 'Este dispositivo fue bloqueado o revocado por Administración.',
+          });
+          return;
+        }
+        if (!fingerprintMatches(reboundTarget)) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_FINGERPRINT_MISMATCH',
+            message: `Este enlace de reconexión pertenece exclusivamente al equipo ${reboundTarget.id} (${reboundTarget.name}). Para otro dispositivo genere un enlace nuevo.`,
+          });
+          return;
+        }
+        if (reboundTarget.deviceId !== deviceId) {
+          reboundTarget.deviceId = deviceId;
+          devicesDirty = true;
+        }
+        matchedDevice = reboundTarget;
+      }
+
+      // 2) Validación habitual por deviceId (y nonce si el token lo trae)
+      if (!matchedDevice) {
+        matchedDevice = devices.find(
+          (d) => d.deviceId === deviceId && (!decoded.nonce || d.nonce === decoded.nonce)
+        );
+      }
+
+      // 3) Si existe un registro anterior con el mismo deviceId pero sin nonce en token:
       if (!matchedDevice && !decoded.nonce) {
         matchedDevice = devices.find((d) => d.deviceId === deviceId);
       }
@@ -111,21 +162,30 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         if (matchedDevice.status !== 'ACTIVE') {
           res.status(403).json({
             success: false,
+            code: 'KIOSK_DEVICE_REVOKED',
             message: 'Este dispositivo fue revocado o bloqueado por Administración. Solicite un nuevo enlace de vinculación.',
           });
           return;
         }
-        if (matchedDevice.fingerprintHash !== fingerprintHash) {
+        if (!fingerprintMatches(matchedDevice)) {
           res.status(403).json({
             success: false,
+            code: 'KIOSK_FINGERPRINT_MISMATCH',
             message: 'Dispositivo no reconocido: esta credencial pertenece a otro equipo físico autorizado.',
           });
           return;
         }
 
-        // Actualizar última conexión si pasaron más de 5 minutos
+        // Migrar silenciosamente huella legada a la huella V2 estable si coincide vía cabecera legacy
+        if (matchedDevice.fingerprintHash !== fingerprintHash && legacyFingerprintHash && matchedDevice.fingerprintHash === legacyFingerprintHash) {
+          matchedDevice.fingerprintHash = fingerprintHash;
+          if (platformLabel) matchedDevice.platformLabel = platformLabel;
+          devicesDirty = true;
+        }
+
+        // Actualizar última conexión si pasaron más de 2 minutos o cambió algún metadato
         const lastSeenMs = new Date(matchedDevice.lastSeenAt || 0).getTime();
-        if (Date.now() - lastSeenMs > 5 * 60 * 1000) {
+        if (devicesDirty || Date.now() - lastSeenMs > 2 * 60 * 1000) {
           matchedDevice.lastSeenAt = nowIso;
           if (clientIp) matchedDevice.lastIp = clientIp;
           await saveTenantOperationalSettings(tenant.id, { kioskAuthorizedDevices: devices }).catch(() => {});
@@ -139,6 +199,7 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         if (!tokenNonce || alreadyBoundToOther || pendingIdx === -1) {
           res.status(403).json({
             success: false,
+            code: alreadyBoundToOther ? 'KIOSK_NONCE_CONSUMED' : 'KIOSK_LINK_EXPIRED',
             message: alreadyBoundToOther
               ? 'Este enlace de vinculación ya fue utilizado en otro dispositivo. Solicite uno nuevo a RRHH.'
               : 'Enlace de vinculación expirado, inválido o no autorizado para este dispositivo.',
@@ -152,6 +213,7 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           await saveTenantOperationalSettings(tenant.id, { kioskPendingEnrollments: pending }).catch(() => {});
           res.status(403).json({
             success: false,
+            code: 'KIOSK_LINK_EXPIRED',
             message: 'El enlace de vinculación expiró. Solicite uno nuevo en Asistencia → Vincular Tablet / Móvil.',
           });
           return;

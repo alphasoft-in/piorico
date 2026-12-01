@@ -85,10 +85,10 @@ router.get('/resolve/:identifier', async (req: Request, res: Response): Promise<
 
 router.use(authenticate);
 
-// Cortafuegos estricto: un token KIOSK_TERMINAL solo puede validar la terminal, desbloquear PIN y marcar asistencia
+// Cortafuegos estricto: un token KIOSK_TERMINAL solo puede validar la terminal, cargar datos operativos del kiosko, desbloquear PIN y marcar asistencia
 router.use((req: AuthRequest, res: Response, next: NextFunction): void => {
   if (req.user?.role === 'KIOSK_TERMINAL') {
-    const allowedKioskPaths = ['/kiosk/verify', '/kiosk/unlock', '/attendance/punch'];
+    const allowedKioskPaths = ['/kiosk/verify', '/kiosk/live-data', '/kiosk/unlock', '/attendance/punch'];
     if (!allowedKioskPaths.includes(req.path)) {
       res.status(403).json({
         success: false,
@@ -5130,6 +5130,78 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
   }
 });
 
+// POST /api/v1/tenant/kiosk/devices/:deviceId/reconnect-link - Reconectar una terminal YA REGISTRADA sin generar duplicados ni nuevo cupo pendiente
+router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const { deviceId } = req.params;
+
+    const settings = await ensureKioskDeviceSecret(tenantId);
+    const devices = Array.isArray(settings.kioskAuthorizedDevices) ? [...settings.kioskAuthorizedDevices] : [];
+    const target = devices.find((d) => d.deviceId === deviceId || d.id === deviceId);
+
+    if (!target) {
+      res.status(404).json({ success: false, message: 'Terminal Kiosko no encontrada.' });
+      return;
+    }
+
+    let modified = false;
+    if (target.status !== 'ACTIVE') {
+      target.status = 'ACTIVE';
+      modified = true;
+    }
+    if (!target.nonce) {
+      target.nonce = crypto.randomBytes(12).toString('hex');
+      modified = true;
+    }
+
+    const saved = modified
+      ? await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices })
+      : settings;
+
+    const kioskToken = jwt.sign(
+      {
+        type: 'KIOSK_TERMINAL',
+        role: 'KIOSK_TERMINAL',
+        tenantId,
+        secret: saved.kioskDeviceSecret,
+        nonce: target.nonce,
+        boundDeviceId: target.deviceId,
+      },
+      config.jwtSecret,
+      { expiresIn: '365d' }
+    );
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'KIOSK_DEVICE_RECONNECT_ISSUED',
+        resource: 'KIOSK_TERMINAL',
+        details: JSON.stringify({ terminalCode: target.id, name: target.name }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: `Enlace de reconexión listo para "${target.name}" (${target.id}).`,
+      data: {
+        tenantId,
+        device: target,
+        kioskToken,
+        activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
+        exitPin: saved.kioskExitPin || '1234',
+        devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al generar enlace de reconexión Kiosko:', error);
+    res.status(500).json({ success: false, message: 'Error interno al generar reconexión del dispositivo.' });
+  }
+});
+
 // PATCH /api/v1/tenant/kiosk/devices/:deviceId - Revocar, reactivar o editar alias/serie de una terminal específica
 router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -5280,6 +5352,148 @@ router.post('/kiosk/rotate-secret', requireModuleAccess('attendance', 'TOTAL'), 
   }
 });
 
+// Helper seguro: datos operativos reales para el Kiosko (colaboradores activos, marcaciones reales del día y turnos configurados)
+async function buildKioskLiveData(tenantId: string) {
+  const { utcDate } = getLimaDateInfo(new Date());
+  const [settings, shifts, activeEmployees, todayRecords] = await Promise.all([
+    getEffectiveTenantSettings(tenantId),
+    ensureAndGetShifts(tenantId),
+    prisma.employee.findMany({
+      where: { tenantId, status: 'ACTIVE' },
+      select: { id: true, fullName: true, documentNumber: true, position: true, department: true },
+      orderBy: { fullName: 'asc' },
+    }),
+    prisma.attendanceRecord.findMany({
+      where: { tenantId, date: utcDate },
+      include: {
+        employee: {
+          select: { id: true, fullName: true, documentNumber: true, position: true },
+        },
+      },
+    }),
+  ]);
+
+  const formatLimaTime = (dt: Date) =>
+    dt.toLocaleTimeString('es-PE', {
+      timeZone: 'America/Lima',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
+  type KioskFeedItem = {
+    ts: number;
+    employeeName: string;
+    documentNumber: string;
+    step: string;
+    time: string;
+    status: 'on_time' | 'late' | 'break' | 'checkout';
+    statusLabel: string;
+  };
+  const events: KioskFeedItem[] = [];
+
+  for (const r of todayRecords) {
+    const empName = r.employee?.fullName || 'Colaborador';
+    const docNum = r.employee?.documentNumber || '';
+    if (r.checkIn) {
+      const lateMin = Number(r.lateMinutes || 0);
+      events.push({
+        ts: r.checkIn.getTime(),
+        employeeName: empName,
+        documentNumber: docNum,
+        step: 'Ingreso',
+        time: formatLimaTime(r.checkIn),
+        status: lateMin > 0 ? 'late' : 'on_time',
+        statusLabel: lateMin > 0 ? `Tardanza (+${lateMin}m)` : 'Puntual',
+      });
+    }
+    if (r.lunchOut) {
+      events.push({
+        ts: r.lunchOut.getTime(),
+        employeeName: empName,
+        documentNumber: docNum,
+        step: 'Salida Intermedia',
+        time: formatLimaTime(r.lunchOut),
+        status: 'break',
+        statusLabel: 'Pausa / Corte',
+      });
+    }
+    if (r.lunchReturn) {
+      const excMin = Number(r.lunchExcessMinutes || 0);
+      events.push({
+        ts: r.lunchReturn.getTime(),
+        employeeName: empName,
+        documentNumber: docNum,
+        step: 'Reingreso',
+        time: formatLimaTime(r.lunchReturn),
+        status: excMin > 0 ? 'late' : 'on_time',
+        statusLabel: excMin > 0 ? `Exceso (+${excMin}m)` : 'Retorno puntual',
+      });
+    }
+    if (r.checkOut) {
+      const ot = Number(r.overtimeHours || 0);
+      events.push({
+        ts: r.checkOut.getTime(),
+        employeeName: empName,
+        documentNumber: docNum,
+        step: 'Salida Final',
+        time: formatLimaTime(r.checkOut),
+        status: 'checkout',
+        statusLabel: ot > 0 ? `+${ot}h extra` : 'Salida',
+      });
+    }
+  }
+
+  events.sort((a, b) => b.ts - a.ts);
+  const recentPunches = events.slice(0, 12).map(({ ts: _ts, ...rest }) => rest);
+
+  return {
+    employees: activeEmployees,
+    recentPunches,
+    shifts: shifts.map((s) => ({
+      id: s.id,
+      code: s.code,
+      name: s.name,
+      hours: s.hours,
+      isSplitShift: Boolean(s.isSplitShift),
+      toleranceMinutes: s.toleranceMinutes,
+      breakMinutes: s.breakMinutes,
+      type: s.type,
+    })),
+    kioskRules: {
+      toleranceMinutes: settings.graceMinutes ?? 15,
+      lunchMinutes: settings.lunchMinutes ?? 30,
+      lunchGraceMinutes: settings.lunchGraceMinutes ?? 5,
+    },
+    summary: {
+      totalActiveEmployees: activeEmployees.length,
+      markedTodayCount: todayRecords.length,
+      totalEventsToday: events.length,
+    },
+  };
+}
+
+// GET /api/v1/tenant/kiosk/live-data - Obtener marcaciones reales del día y colaboradores activos en el Kiosko
+router.get('/kiosk/live-data', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const role = req.user?.role || '';
+    const isKioskRole = role === 'KIOSK_TERMINAL';
+    const isSupervisorRole = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'].includes(role);
+    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance')) === 'TOTAL';
+
+    if (!isKioskRole && !isSupervisorRole && !hasAttendanceTotal) {
+      res.status(403).json({ success: false, message: 'No autorizado para consultar datos del Kiosko.' });
+      return;
+    }
+
+    const tenantId = getTenantId(req);
+    const liveData = await buildKioskLiveData(tenantId);
+    res.json({ success: true, data: liveData });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al obtener datos en vivo del Kiosko.' });
+  }
+});
+
 // GET /api/v1/tenant/kiosk/verify - Verifica si la terminal/sesión está autorizada para operar e instalar el Kiosko PWA
 router.get('/kiosk/verify', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -5307,6 +5521,8 @@ router.get('/kiosk/verify', async (req: AuthRequest, res: Response): Promise<voi
       return;
     }
 
+    const liveData = await buildKioskLiveData(tenantId);
+
     res.json({
       success: true,
       data: {
@@ -5318,6 +5534,8 @@ router.get('/kiosk/verify', async (req: AuthRequest, res: Response): Promise<voi
         deviceSerialCode: req.user?.kioskDeviceSerialCode || null,
         deviceName: req.user?.kioskDeviceName || null,
         hardwareSerial: req.user?.kioskHardwareSerial || null,
+        resolvedDeviceId: req.user?.kioskDeviceId || null,
+        liveData,
       },
     });
   } catch (error: any) {
