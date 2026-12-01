@@ -458,6 +458,20 @@ export interface AttendanceResponse {
   };
 }
 
+export interface KioskAuthorizedDevice {
+  id: string;
+  name: string;
+  hardwareSerial?: string;
+  deviceId: string;
+  fingerprintHash: string;
+  platformLabel: string;
+  status: 'ACTIVE' | 'REVOKED';
+  nonce: string;
+  boundAt: string;
+  lastSeenAt: string;
+  lastIp?: string;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -466,22 +480,138 @@ export class TenantPanelService {
   private auth = inject(AuthService);
   private apiUrl = `${getApiBaseUrl()}/tenant`;
 
+  private hashStringHex(input: string, seed = 0x811c9dc5): string {
+    let h1 = seed >>> 0;
+    let h2 = (seed ^ 0x9e3779b9) >>> 0;
+    for (let i = 0; i < input.length; i++) {
+      const c = input.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= c + (i & 255);
+      h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+
+  getLocalKioskDeviceIdentity(): { deviceId: string; fingerprintHash: string; platformLabel: string } {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+      return { deviceId: '', fingerprintHash: '', platformLabel: 'Desconocido' };
+    }
+    let deviceId = localStorage.getItem('piorico_kiosk_device_id') || '';
+    if (!deviceId || deviceId.length < 12) {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        deviceId = crypto.randomUUID();
+      } else {
+        deviceId = `ksk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      }
+      localStorage.setItem('piorico_kiosk_device_id', deviceId);
+    }
+
+    const ua = navigator.userAgent || '';
+    const isIpadTouch = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+    const osFamily = /Android/i.test(ua)
+      ? 'Android'
+      : (/iPhone|iPad|iPod/i.test(ua) || isIpadTouch)
+        ? 'iOS'
+        : /Windows/i.test(ua)
+          ? 'Windows'
+          : /Mac/i.test(ua)
+            ? 'macOS'
+            : /Linux/i.test(ua)
+              ? 'Linux'
+              : 'Otro';
+
+    const sw = typeof screen !== 'undefined' ? screen.width : 0;
+    const sh = typeof screen !== 'undefined' ? screen.height : 0;
+    const minDim = Math.min(sw, sh);
+    const maxDim = Math.max(sw, sh);
+    const dpr = Math.round((window.devicePixelRatio || 1) * 100);
+    const cores = navigator.hardwareConcurrency || 0;
+    const touch = navigator.maxTouchPoints || 0;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+
+    const rawSignature = `${osFamily}|${navigator.platform || ''}|${minDim}x${maxDim}|dpr:${dpr}|cpu:${cores}|touch:${touch}|tz:${tz}`;
+    const fingerprintHash =
+      this.hashStringHex(rawSignature, 0x811c9dc5) +
+      this.hashStringHex(rawSignature.split('').reverse().join(''), 0xdeadbeef);
+    const platformLabel = `${osFamily} • ${minDim}×${maxDim}`;
+
+    return { deviceId, fingerprintHash, platformLabel };
+  }
+
   private getHeaders(tenantId: string): HttpHeaders {
     let token = this.auth.token();
+    let usingKioskToken = false;
     if (!token && typeof window !== 'undefined') {
       token = localStorage.getItem('piorico_kiosk_terminal_token');
+      usingKioskToken = !!token;
+    } else if (
+      typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/kiosko') &&
+      localStorage.getItem('piorico_kiosk_terminal_token')
+    ) {
+      token = localStorage.getItem('piorico_kiosk_terminal_token');
+      usingKioskToken = true;
     }
+
     const headers: Record<string, string> = {};
     if (tenantId) headers['X-Tenant-Id'] = tenantId;
     if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    if (usingKioskToken) {
+      const identity = this.getLocalKioskDeviceIdentity();
+      if (identity.deviceId) headers['X-Kiosk-Device-Id'] = identity.deviceId;
+      if (identity.fingerprintHash) headers['X-Kiosk-Device-Fingerprint'] = identity.fingerprintHash;
+      if (identity.platformLabel) headers['X-Kiosk-Device-Platform'] = identity.platformLabel;
+    }
     return new HttpHeaders(headers);
   }
 
-  getKioskProvisioningLink(tenantId: string): Observable<{
+  getKioskDevices(tenantId: string): Observable<{
     success: boolean;
-    data: { tenantId: string; kioskToken: string; activationPath: string; exitPin: string };
+    data: { devices: KioskAuthorizedDevice[]; pendingCount: number; exitPin: string };
   }> {
-    return this.http.post<any>(`${this.apiUrl}/kiosk/provisioning-link`, {}, {
+    return this.http.get<any>(`${this.apiUrl}/kiosk/devices`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  getKioskProvisioningLink(
+    tenantId: string,
+    payload: { deviceName?: string; hardwareSerial?: string } = {}
+  ): Observable<{
+    success: boolean;
+    data: {
+      tenantId: string;
+      kioskToken: string;
+      activationPath: string;
+      exitPin: string;
+      deviceName: string;
+      hardwareSerial: string | null;
+      devices: KioskAuthorizedDevice[];
+      pendingCount: number;
+    };
+  }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/provisioning-link`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  updateKioskDevice(
+    tenantId: string,
+    deviceId: string,
+    payload: { status?: 'ACTIVE' | 'REVOKED'; name?: string; hardwareSerial?: string }
+  ): Observable<{ success: boolean; message: string; data: { devices: KioskAuthorizedDevice[] } }> {
+    return this.http.patch<any>(`${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  deleteKioskDevice(
+    tenantId: string,
+    deviceId: string
+  ): Observable<{ success: boolean; message: string; data: { devices: KioskAuthorizedDevice[] } }> {
+    return this.http.delete<any>(`${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}`, {
       headers: this.getHeaders(tenantId),
     });
   }
@@ -492,7 +622,13 @@ export class TenantPanelService {
   ): Observable<{
     success: boolean;
     message: string;
-    data: { tenantId: string; kioskToken: string; activationPath: string; exitPin: string };
+    data: {
+      tenantId: string;
+      kioskToken: string;
+      activationPath: string;
+      exitPin: string;
+      devices: KioskAuthorizedDevice[];
+    };
   }> {
     return this.http.post<any>(`${this.apiUrl}/kiosk/rotate-secret`, payload, {
       headers: this.getHeaders(tenantId),
@@ -501,7 +637,16 @@ export class TenantPanelService {
 
   verifyKioskTerminal(tenantId = ''): Observable<{
     success: boolean;
-    data: { valid: boolean; mode: string; tenantId: string; businessName: string; tradeName: string | null };
+    data: {
+      valid: boolean;
+      mode: string;
+      tenantId: string;
+      businessName: string;
+      tradeName: string | null;
+      deviceSerialCode?: string | null;
+      deviceName?: string | null;
+      hardwareSerial?: string | null;
+    };
   }> {
     return this.http.get<any>(`${this.apiUrl}/kiosk/verify`, {
       headers: this.getHeaders(tenantId),

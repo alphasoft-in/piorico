@@ -6,7 +6,7 @@ import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -1551,11 +1551,23 @@ export class App implements OnInit {
   isKioskVerifying = signal<boolean>(false);
   kioskTerminalAuthorized = signal<boolean>(false);
   kioskLockReason = signal<string>('');
-  kioskVerifiedTenant = signal<{ id: string; businessName: string; tradeName?: string | null } | null>(null);
+  kioskVerifiedTenant = signal<{
+    id: string;
+    businessName: string;
+    tradeName?: string | null;
+    deviceSerialCode?: string | null;
+    deviceName?: string | null;
+    hardwareSerial?: string | null;
+  } | null>(null);
   kioskInstallPromptEvent = signal<any>(null);
   isKioskProvisionModalOpen = signal<boolean>(false);
   isLoadingKioskProvision = signal<boolean>(false);
+  isGeneratingKioskLink = signal<boolean>(false);
   kioskProvisionUrl = signal<string>('');
+  kioskDeviceNameInput = signal<string>('');
+  kioskHardwareSerialInput = signal<string>('');
+  kioskAuthorizedDevices = signal<KioskAuthorizedDevice[]>([]);
+  kioskPendingInviteCount = signal<number>(0);
   kioskCustomPinInput = signal<string>('1234');
   kioskSupervisorUnlocked = signal<boolean>(false);
 
@@ -7423,6 +7435,9 @@ export class App implements OnInit {
             id: res.data.tenantId,
             businessName: res.data.businessName,
             tradeName: res.data.tradeName,
+            deviceSerialCode: res.data.deviceSerialCode || null,
+            deviceName: res.data.deviceName || null,
+            hardwareSerial: res.data.hardwareSerial || null,
           };
           this.kioskVerifiedTenant.set(tenantMeta);
           localStorage.setItem('piorico_kiosk_tenant_cache', JSON.stringify(tenantMeta));
@@ -7465,18 +7480,81 @@ export class App implements OnInit {
     if (!tenant) return;
     this.isKioskProvisionModalOpen.set(true);
     this.isLoadingKioskProvision.set(true);
-    this.tenantPanelService.getKioskProvisioningLink(tenant.id).subscribe({
+    this.kioskProvisionUrl.set('');
+    this.kioskDeviceNameInput.set('');
+    this.kioskHardwareSerialInput.set('');
+
+    this.tenantPanelService.getKioskDevices(tenant.id).subscribe({
       next: (res) => {
         this.isLoadingKioskProvision.set(false);
         if (res.success && res.data) {
-          const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          this.kioskProvisionUrl.set(`${origin}${res.data.activationPath}`);
+          this.kioskAuthorizedDevices.set(res.data.devices || []);
+          this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
           this.kioskCustomPinInput.set(res.data.exitPin || '1234');
         }
       },
       error: (err) => {
         this.isLoadingKioskProvision.set(false);
-        this.showToast(err.error?.message || 'No se pudo generar el enlace del Kiosko.', 'error');
+        this.showToast(err.error?.message || 'No se pudo cargar los dispositivos Kiosko.', 'error');
+      }
+    });
+  }
+
+  generateSingleUseKioskLink(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.isGeneratingKioskLink.set(true);
+    this.tenantPanelService.getKioskProvisioningLink(tenant.id, {
+      deviceName: this.kioskDeviceNameInput().trim() || undefined,
+      hardwareSerial: this.kioskHardwareSerialInput().trim() || undefined,
+    }).subscribe({
+      next: (res) => {
+        this.isGeneratingKioskLink.set(false);
+        if (res.success && res.data) {
+          const origin = typeof window !== 'undefined' ? window.location.origin : '';
+          this.kioskProvisionUrl.set(`${origin}${res.data.activationPath}`);
+          this.kioskAuthorizedDevices.set(res.data.devices || []);
+          this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
+          this.kioskCustomPinInput.set(res.data.exitPin || '1234');
+          this.showToast('Enlace único generado. Válido para vincular exactamente 1 dispositivo.', 'success');
+        }
+      },
+      error: (err) => {
+        this.isGeneratingKioskLink.set(false);
+        this.showToast(err.error?.message || 'No se pudo generar el enlace único.', 'error');
+      }
+    });
+  }
+
+  toggleKioskDeviceStatus(dev: KioskAuthorizedDevice): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    const nextStatus = dev.status === 'ACTIVE' ? 'REVOKED' : 'ACTIVE';
+    this.tenantPanelService.updateKioskDevice(tenant.id, dev.deviceId, { status: nextStatus }).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.kioskAuthorizedDevices.set(res.data?.devices || []);
+          this.showToast(res.message, nextStatus === 'REVOKED' ? 'warning' : 'success');
+        }
+      },
+      error: (err) => {
+        this.showToast(err.error?.message || 'No se pudo actualizar el estado del equipo.', 'error');
+      }
+    });
+  }
+
+  removeKioskDevice(dev: KioskAuthorizedDevice): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.tenantPanelService.deleteKioskDevice(tenant.id, dev.deviceId).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.kioskAuthorizedDevices.set(res.data?.devices || []);
+          this.showToast(res.message, 'info');
+        }
+      },
+      error: (err) => {
+        this.showToast(err.error?.message || 'No se pudo eliminar el registro.', 'error');
       }
     });
   }
@@ -7486,7 +7564,7 @@ export class App implements OnInit {
     if (!url || typeof navigator === 'undefined') return;
     try {
       await navigator.clipboard.writeText(url);
-      this.showToast('Enlace exclusivo de Kiosko copiado al portapapeles.', 'success');
+      this.showToast('Enlace único de Kiosko copiado al portapapeles.', 'success');
     } catch {
       this.showToast('Copie el enlace manualmente desde el recuadro.', 'info');
     }
@@ -7506,8 +7584,11 @@ export class App implements OnInit {
         this.isLoadingKioskProvision.set(false);
         if (res.success && res.data) {
           const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          this.kioskProvisionUrl.set(`${origin}${res.data.activationPath}`);
+          this.kioskProvisionUrl.set(res.data.activationPath ? `${origin}${res.data.activationPath}` : '');
           this.kioskCustomPinInput.set(res.data.exitPin);
+          if (res.data.devices) {
+            this.kioskAuthorizedDevices.set(res.data.devices);
+          }
           if (typeof window !== 'undefined') {
             localStorage.setItem('piorico_kiosk_exit_pin_cache', res.data.exitPin);
           }

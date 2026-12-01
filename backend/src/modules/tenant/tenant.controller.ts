@@ -2371,7 +2371,12 @@ router.get('/settings', async (req: AuthRequest, res: Response): Promise<void> =
       getEffectiveTenantSettings(tenantId),
     ]);
     const isAdminOrHr = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes(req.user?.role || '');
-    const { kioskDeviceSecret: _secret, kioskExitPin, ...publicSettings } = settings as any;
+    const {
+      kioskDeviceSecret: _secret,
+      kioskPendingEnrollments: _pending,
+      kioskExitPin,
+      ...publicSettings
+    } = settings as any;
     const safeSettings = isAdminOrHr
       ? { ...publicSettings, kioskExitPin, kioskProvisioned: !!_secret }
       : { ...publicSettings, kioskProvisioned: !!_secret };
@@ -2392,6 +2397,8 @@ router.post('/settings/all', requireModuleAccess('settings', 'TOTAL'), async (re
 
     const sanitizedBody = { ...(req.body || {}) };
     delete sanitizedBody.kioskDeviceSecret;
+    delete sanitizedBody.kioskAuthorizedDevices;
+    delete sanitizedBody.kioskPendingEnrollments;
     const saved = await saveTenantOperationalSettings(tenantId, sanitizedBody);
     await prisma.auditLog.create({
       data: {
@@ -4518,8 +4525,8 @@ router.delete('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_AD
 // MODO KIOSKO EXCLUSIVO (PWA + APROVISIONAMIENTO DE TABLETS / MÓVILES)
 // ==========================================
 
-// POST /api/v1/tenant/kiosk/provisioning-link - Obtener o generar enlace único de enrolamiento de Tablet/Móvil Kiosko
-router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+// GET /api/v1/tenant/kiosk/devices - Listar terminales vinculadas, enlaces pendientes y PIN de supervisor
+router.get('/kiosk/devices', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const tenantId = getTenantId(req);
     if (!tenantId) {
@@ -4528,12 +4535,67 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
     }
 
     const settings = await ensureKioskDeviceSecret(tenantId);
+    const nowMs = Date.now();
+    const devices = Array.isArray(settings.kioskAuthorizedDevices) ? settings.kioskAuthorizedDevices : [];
+    const pending = (Array.isArray(settings.kioskPendingEnrollments) ? settings.kioskPendingEnrollments : [])
+      .filter((p) => new Date(p.expiresAt).getTime() > nowMs);
+
+    res.json({
+      success: true,
+      data: {
+        devices,
+        pendingCount: pending.length,
+        pendingEnrollments: pending,
+        exitPin: settings.kioskExitPin || '1234',
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al consultar terminales autorizadas.' });
+  }
+});
+
+// POST /api/v1/tenant/kiosk/provisioning-link - Generar enlace único de 1 SOLO USO para vincular 1 Tablet / Móvil específico
+router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const rawName = String(req.body?.deviceName || '').trim();
+    const rawSerial = String(req.body?.hardwareSerial || '').trim();
+    const deviceName = rawName ? rawName.slice(0, 60) : 'Tablet / Móvil Kiosko';
+    const hardwareSerial = rawSerial ? rawSerial.slice(0, 60) : undefined;
+
+    const settings = await ensureKioskDeviceSecret(tenantId);
+    const nonce = crypto.randomBytes(12).toString('hex');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
+
+    const activePending = (Array.isArray(settings.kioskPendingEnrollments) ? settings.kioskPendingEnrollments : [])
+      .filter((p) => new Date(p.expiresAt).getTime() > now.getTime())
+      .slice(-19);
+
+    activePending.push({
+      nonce,
+      name: deviceName,
+      hardwareSerial,
+      createdAt: now.toISOString(),
+      expiresAt,
+    });
+
+    const saved = await saveTenantOperationalSettings(tenantId, {
+      kioskPendingEnrollments: activePending,
+    });
+
     const kioskToken = jwt.sign(
       {
         type: 'KIOSK_TERMINAL',
         role: 'KIOSK_TERMINAL',
         tenantId,
-        secret: settings.kioskDeviceSecret,
+        secret: saved.kioskDeviceSecret,
+        nonce,
       },
       config.jwtSecret,
       { expiresIn: '365d' }
@@ -4544,8 +4606,13 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
       data: {
         tenantId,
         kioskToken,
+        nonce,
+        deviceName,
+        hardwareSerial: hardwareSerial || null,
         activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
-        exitPin: settings.kioskExitPin || '1234',
+        exitPin: saved.kioskExitPin || '1234',
+        devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
+        pendingCount: activePending.length,
       },
     });
   } catch (error: any) {
@@ -4554,7 +4621,70 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
   }
 });
 
-// POST /api/v1/tenant/kiosk/rotate-secret - Rotar secreto (revoca todas las tablets/móviles previos) y opcionalmente actualizar PIN
+// PATCH /api/v1/tenant/kiosk/devices/:deviceId - Revocar, reactivar o editar alias/serie de una terminal específica
+router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const { deviceId } = req.params;
+    const { status, name, hardwareSerial } = req.body || {};
+
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const devices = Array.isArray(settings.kioskAuthorizedDevices) ? [...settings.kioskAuthorizedDevices] : [];
+    const target = devices.find((d) => d.deviceId === deviceId || d.id === deviceId);
+
+    if (!target) {
+      res.status(404).json({ success: false, message: 'Terminal Kiosko no encontrada.' });
+      return;
+    }
+
+    if (status === 'ACTIVE' || status === 'REVOKED') target.status = status;
+    if (typeof name === 'string' && name.trim()) target.name = name.trim().slice(0, 60);
+    if (typeof hardwareSerial === 'string') target.hardwareSerial = hardwareSerial.trim().slice(0, 60) || undefined;
+
+    await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: status === 'REVOKED' ? 'KIOSK_DEVICE_REVOKED' : 'KIOSK_DEVICE_UPDATED',
+        resource: 'KIOSK_TERMINAL',
+        details: JSON.stringify({ terminalCode: target.id, status: target.status, name: target.name }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: status === 'REVOKED'
+        ? `Terminal "${target.name}" (${target.id}) revocada inmediatamente.`
+        : `Terminal "${target.name}" (${target.id}) actualizada.`,
+      data: { devices },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al actualizar estado de terminal.' });
+  }
+});
+
+// DELETE /api/v1/tenant/kiosk/devices/:deviceId - Eliminar registro de una terminal revocada/descartada
+router.delete('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const { deviceId } = req.params;
+
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const devices = Array.isArray(settings.kioskAuthorizedDevices) ? settings.kioskAuthorizedDevices : [];
+    const filtered = devices.filter((d) => d.deviceId !== deviceId && d.id !== deviceId);
+
+    await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: filtered });
+    res.json({ success: true, message: 'Terminal eliminada de la lista de dispositivos.', data: { devices: filtered } });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al eliminar terminal.' });
+  }
+});
+
+// POST /api/v1/tenant/kiosk/rotate-secret - Rotar secreto global (revoca TODAS las tablets/enlaces previos) y opcionalmente actualizar PIN
 router.post('/kiosk/rotate-secret', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const tenantId = getTenantId(req);
@@ -4571,9 +4701,29 @@ router.post('/kiosk/rotate-secret', requireModuleAccess('attendance', 'TOTAL'), 
         ? exitPin.trim()
         : (current.kioskExitPin || '1234');
 
+    const currentDevices = Array.isArray(current.kioskAuthorizedDevices) ? current.kioskAuthorizedDevices : [];
+    const updatedDevices = rotateToken
+      ? currentDevices.map((d) => ({ ...d, status: 'REVOKED' as const }))
+      : currentDevices;
+
+    let newNonce = '';
+    const nextPending = rotateToken ? [] : (Array.isArray(current.kioskPendingEnrollments) ? [...current.kioskPendingEnrollments] : []);
+    if (rotateToken) {
+      newNonce = crypto.randomBytes(12).toString('hex');
+      const now = new Date();
+      nextPending.push({
+        nonce: newNonce,
+        name: 'Nueva Terminal Kiosko',
+        createdAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString(),
+      });
+    }
+
     const saved = await saveTenantOperationalSettings(tenantId, {
       kioskDeviceSecret: newSecret,
       kioskExitPin: cleanPin,
+      kioskAuthorizedDevices: updatedDevices,
+      kioskPendingEnrollments: nextPending,
     });
 
     await prisma.auditLog.create({
@@ -4588,27 +4738,31 @@ router.post('/kiosk/rotate-secret', requireModuleAccess('attendance', 'TOTAL'), 
       },
     }).catch(() => {});
 
-    const kioskToken = jwt.sign(
-      {
-        type: 'KIOSK_TERMINAL',
-        role: 'KIOSK_TERMINAL',
-        tenantId,
-        secret: saved.kioskDeviceSecret,
-      },
-      config.jwtSecret,
-      { expiresIn: '365d' }
-    );
+    const kioskToken = rotateToken
+      ? jwt.sign(
+          {
+            type: 'KIOSK_TERMINAL',
+            role: 'KIOSK_TERMINAL',
+            tenantId,
+            secret: saved.kioskDeviceSecret,
+            nonce: newNonce,
+          },
+          config.jwtSecret,
+          { expiresIn: '365d' }
+        )
+      : '';
 
     res.json({
       success: true,
       message: rotateToken
-        ? 'Vínculos anteriores revocados. Nuevo enlace de Kiosko generado correctamente.'
+        ? 'Todas las terminales anteriores fueron revocadas. Se generó un nuevo enlace único.'
         : 'PIN de supervisor del Kiosko actualizado.',
       data: {
         tenantId,
         kioskToken,
-        activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
+        activationPath: kioskToken ? `/kiosko?enroll=${encodeURIComponent(kioskToken)}` : '',
         exitPin: saved.kioskExitPin,
+        devices: saved.kioskAuthorizedDevices,
       },
     });
   } catch (error: any) {
@@ -4652,6 +4806,9 @@ router.get('/kiosk/verify', async (req: AuthRequest, res: Response): Promise<voi
         tenantId: tenant.id,
         businessName: tenant.businessName,
         tradeName: tenant.tradeName,
+        deviceSerialCode: req.user?.kioskDeviceSerialCode || null,
+        deviceName: req.user?.kioskDeviceName || null,
+        hardwareSerial: req.user?.kioskHardwareSerial || null,
       },
     });
   } catch (error: any) {

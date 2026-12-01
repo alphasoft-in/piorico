@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/index.js';
 import { prisma } from '../lib/prisma.js';
 
-import { getEffectiveTenantSettings } from '../lib/system-config.js';
+import { getEffectiveTenantSettings, saveTenantOperationalSettings, KioskAuthorizedDevice } from '../lib/system-config.js';
 
 export interface AuthenticatedUser {
   id: string;
@@ -12,6 +12,10 @@ export interface AuthenticatedUser {
   tenantId: string | null;
   employeeId: string | null;
   fullName: string;
+  kioskDeviceId?: string;
+  kioskDeviceSerialCode?: string;
+  kioskDeviceName?: string;
+  kioskHardwareSerial?: string;
 }
 
 export interface AuthRequest extends Request {
@@ -49,9 +53,10 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       type?: string;
       tenantId?: string;
       secret?: string;
+      nonce?: string;
     };
 
-    // Modo Terminal Kiosko (JWT persistente revocable por empresa; no expira por inactividad)
+    // Modo Terminal Kiosko (JWT persistente + Vinculación estricta por ID y Huella de Hardware)
     if (decoded.role === 'KIOSK_TERMINAL' && decoded.type === 'KIOSK_TERMINAL') {
       if (!decoded.tenantId || !decoded.secret) {
         res.status(401).json({ success: false, message: 'Token de terminal Kiosko inválido.' });
@@ -67,13 +72,147 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         res.status(401).json({ success: false, message: 'Vínculo de terminal Kiosko revocado por administrador. Solicite un nuevo enlace.' });
         return;
       }
+
+      const deviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
+      const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
+      const platformLabel = String(req.headers['x-kiosk-device-platform'] || 'Tablet / Móvil').trim().slice(0, 80);
+
+      if (!deviceId || deviceId.length < 12 || !fingerprintHash || fingerprintHash.length < 12) {
+        res.status(403).json({
+          success: false,
+          message: 'Identificador de dispositivo o huella de equipo no válidos. Abra el enlace desde una terminal compatible.',
+        });
+        return;
+      }
+
+      const devices: KioskAuthorizedDevice[] = Array.isArray(settings.kioskAuthorizedDevices)
+        ? [...settings.kioskAuthorizedDevices]
+        : [];
+      const pending = Array.isArray(settings.kioskPendingEnrollments)
+        ? [...settings.kioskPendingEnrollments]
+        : [];
+
+      const nowIso = new Date().toISOString();
+      const clientIp =
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+        req.socket?.remoteAddress ||
+        '';
+
+      let matchedDevice = devices.find(
+        (d) => d.deviceId === deviceId && (!decoded.nonce || d.nonce === decoded.nonce)
+      );
+
+      // Si existe un registro anterior con el mismo deviceId pero distinto nonce y no está pendiente ese nonce:
+      if (!matchedDevice && !decoded.nonce) {
+        matchedDevice = devices.find((d) => d.deviceId === deviceId);
+      }
+
+      if (matchedDevice) {
+        if (matchedDevice.status !== 'ACTIVE') {
+          res.status(403).json({
+            success: false,
+            message: 'Este dispositivo fue revocado o bloqueado por Administración. Solicite un nuevo enlace de vinculación.',
+          });
+          return;
+        }
+        if (matchedDevice.fingerprintHash !== fingerprintHash) {
+          res.status(403).json({
+            success: false,
+            message: 'Dispositivo no reconocido: esta credencial pertenece a otro equipo físico autorizado.',
+          });
+          return;
+        }
+
+        // Actualizar última conexión si pasaron más de 5 minutos
+        const lastSeenMs = new Date(matchedDevice.lastSeenAt || 0).getTime();
+        if (Date.now() - lastSeenMs > 5 * 60 * 1000) {
+          matchedDevice.lastSeenAt = nowIso;
+          if (clientIp) matchedDevice.lastIp = clientIp;
+          await saveTenantOperationalSettings(tenant.id, { kioskAuthorizedDevices: devices }).catch(() => {});
+        }
+      } else {
+        // Primer enlace: solo permitir si el token incluye un nonce pendiente, no expirado y no usado por otro equipo
+        const tokenNonce = decoded.nonce || '';
+        const pendingIdx = pending.findIndex((p) => p.nonce === tokenNonce);
+        const alreadyBoundToOther = tokenNonce ? devices.find((d) => d.nonce === tokenNonce) : null;
+
+        if (!tokenNonce || alreadyBoundToOther || pendingIdx === -1) {
+          res.status(403).json({
+            success: false,
+            message: alreadyBoundToOther
+              ? 'Este enlace de vinculación ya fue utilizado en otro dispositivo. Solicite uno nuevo a RRHH.'
+              : 'Enlace de vinculación expirado, inválido o no autorizado para este dispositivo.',
+          });
+          return;
+        }
+
+        const pendingEntry = pending[pendingIdx];
+        if (new Date(pendingEntry.expiresAt).getTime() < Date.now()) {
+          pending.splice(pendingIdx, 1);
+          await saveTenantOperationalSettings(tenant.id, { kioskPendingEnrollments: pending }).catch(() => {});
+          res.status(403).json({
+            success: false,
+            message: 'El enlace de vinculación expiró. Solicite uno nuevo en Asistencia → Vincular Tablet / Móvil.',
+          });
+          return;
+        }
+
+        // Consumir nonce (enlace de un solo uso) y amarrar dispositivo + huella de hardware
+        const newDevice: KioskAuthorizedDevice = {
+          id: `KSK-${deviceId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+          name: pendingEntry.name || 'Tablet / Móvil Kiosko',
+          hardwareSerial: pendingEntry.hardwareSerial || undefined,
+          deviceId,
+          fingerprintHash,
+          platformLabel,
+          status: 'ACTIVE',
+          nonce: tokenNonce,
+          boundAt: nowIso,
+          lastSeenAt: nowIso,
+          lastIp: clientIp || undefined,
+        };
+
+        pending.splice(pendingIdx, 1);
+        // También limpiar invitaciones expiradas antiguas
+        const cleanPending = pending.filter((p) => new Date(p.expiresAt).getTime() > Date.now());
+        devices.unshift(newDevice);
+
+        await saveTenantOperationalSettings(tenant.id, {
+          kioskAuthorizedDevices: devices,
+          kioskPendingEnrollments: cleanPending,
+        });
+
+        await prisma.auditLog.create({
+          data: {
+            tenantId: tenant.id,
+            userEmail: `kiosk@${tenant.id}`,
+            userRole: 'KIOSK_TERMINAL',
+            action: 'KIOSK_DEVICE_BOUND',
+            resource: 'KIOSK_TERMINAL',
+            details: JSON.stringify({
+              terminalCode: newDevice.id,
+              name: newDevice.name,
+              hardwareSerial: newDevice.hardwareSerial,
+              platformLabel: newDevice.platformLabel,
+              lastIp: clientIp,
+            }),
+          },
+        }).catch(() => {});
+
+        matchedDevice = newDevice;
+      }
+
       req.user = {
-        id: `kiosk:${tenant.id}`,
+        id: `kiosk:${matchedDevice.deviceId}`,
         email: `kiosk@${tenant.id}`,
         role: 'KIOSK_TERMINAL',
         tenantId: tenant.id,
         employeeId: null,
-        fullName: 'Terminal Kiosko Autorizada',
+        fullName: `${matchedDevice.name} (${matchedDevice.id})`,
+        kioskDeviceId: matchedDevice.deviceId,
+        kioskDeviceSerialCode: matchedDevice.id,
+        kioskDeviceName: matchedDevice.name,
+        kioskHardwareSerial: matchedDevice.hardwareSerial,
       };
       next();
       return;

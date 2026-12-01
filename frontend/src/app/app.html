@@ -12803,10 +12803,12 @@
             </span>
             <span
               class="hidden sm:inline-block text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
-              Kiosko
+              {{ kioskVerifiedTenant()?.deviceSerialCode || 'Kiosko' }}
             </span>
           </div>
-          <p class="hidden sm:block text-[11px] text-slate-400 tracking-wider uppercase font-medium">Marcador Digital de Asistencia</p>
+          <p class="hidden sm:block text-[11px] text-slate-400 tracking-wider uppercase font-medium">
+            {{ kioskVerifiedTenant()?.deviceName ? kioskVerifiedTenant()?.deviceName + (kioskVerifiedTenant()?.hardwareSerial ? ' • S/N: ' + kioskVerifiedTenant()?.hardwareSerial : '') : 'Marcador Digital de Asistencia' }}
+          </p>
         </div>
       </div>
 
@@ -13209,7 +13211,7 @@
   <!-- Modal de Aprovisionamiento y Seguridad de Kiosko Exclusivo (Solo Tablet / Móvil Autorizado) -->
   @if (isKioskProvisionModalOpen()) {
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade">
-    <div class="w-full max-w-lg bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div class="w-full max-w-2xl bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
       <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
@@ -13219,8 +13221,8 @@
             </svg>
           </div>
           <div>
-            <h3 class="text-sm font-bold text-white">Instalar Solo Kiosko en Tablet / Móvil</h3>
-            <p class="text-[11px] text-slate-300">Los trabajadores no podrán instalar el sistema completo</p>
+            <h3 class="text-sm font-bold text-white">Seguridad Kiosko: Enlace Único y Vinculación por Equipo</h3>
+            <p class="text-[11px] text-slate-300">Cada enlace ata el Kiosko a 1 solo dispositivo y bloquea copias en otros equipos</p>
           </div>
         </div>
         <button type="button" (click)="isKioskProvisionModalOpen.set(false)"
@@ -13232,52 +13234,139 @@
       </div>
 
       <div class="p-5 sm:p-6 overflow-y-auto space-y-5">
-        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 space-y-1.5">
-          <div class="font-semibold">Aislamiento y Bloqueo de Instalación</div>
+        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 space-y-1">
+          <div class="font-semibold">Protección Anti-Clonado e Instalación Exclusiva</div>
           <p class="leading-relaxed">
-            La app web principal (<code class="font-mono">/</code>) no es instalable. Solo este enlace abre la ruta
-            aislada <code class="font-mono">/kiosko</code> y habilita la instalación PWA exclusiva del marcador biométrico sin acceso a planillas ni personal.
+            La web principal (<code class="font-mono">/</code>) no es instalable. Cada enlace es de <strong>1 solo uso</strong>: al abrirlo en la tablet autorizada, el sistema registra su ID único + huella de hardware. Si otro teléfono intenta abrir el mismo enlace o copiar el token, la conexión es <strong>bloqueada automáticamente</strong>.
           </p>
         </div>
 
         @if (isLoadingKioskProvision()) {
-        <div class="py-8 text-center text-xs text-slate-500">Generando credencial segura de terminal...</div>
+        <div class="py-8 text-center text-xs text-slate-500">Cargando terminales autorizadas...</div>
         } @else {
-        <div class="space-y-2">
-          <label class="block text-xs font-semibold text-slate-700">Enlace Privado de Activación para Tablet / Celular</label>
-          <div class="flex gap-2">
-            <input type="text" readonly [value]="kioskProvisionUrl()"
-              class="flex-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 select-all outline-none">
-            <button type="button" (click)="copyKioskProvisionUrl()"
-              class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer shrink-0 transition">
-              Copiar
+        <!-- Bloque 1: Generar enlace único para 1 dispositivo -->
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800">Vincular Nueva Tablet o Móvil (Enlace de 1 Uso)</span>
+            @if (kioskPendingInviteCount() > 0) {
+            <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+              {{ kioskPendingInviteCount() }} enlace(s) pendiente(s) de activar
+            </span>
+            }
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Alias / Sede del Equipo</label>
+              <input type="text" [ngModel]="kioskDeviceNameInput()" (ngModelChange)="kioskDeviceNameInput.set($event)"
+                placeholder="Ej. Tablet Caja Local 1"
+                class="w-full text-xs bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 outline-none focus:border-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">N° Serie Físico (Opcional)</label>
+              <input type="text" [ngModel]="kioskHardwareSerialInput()" (ngModelChange)="kioskHardwareSerialInput.set($event)"
+                placeholder="Ej. SN-R52X8042K"
+                class="w-full text-xs font-mono bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 outline-none focus:border-blue-500">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" (click)="generateSingleUseKioskLink()" [disabled]="isGeneratingKioskLink()"
+              class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-amber-300 text-xs font-semibold cursor-pointer transition">
+              {{ isGeneratingKioskLink() ? 'Generando...' : 'Generar Enlace Único (1 Equipo)' }}
             </button>
           </div>
-          <p class="text-[11px] text-slate-500">
-            En Android (Chrome): abra este enlace y toque <strong>"Instalar App Kiosko"</strong>. En iPhone/iPad (Safari): abra el enlace → Compartir → <strong>"Agregar a inicio"</strong>.
-          </p>
+
+          @if (kioskProvisionUrl()) {
+          <div class="pt-2 space-y-1.5">
+            <div class="flex gap-2">
+              <input type="text" readonly [value]="kioskProvisionUrl()"
+                class="flex-1 text-xs font-mono bg-white border border-blue-200 rounded-xl px-3 py-2 text-slate-700 select-all outline-none">
+              <button type="button" (click)="copyKioskProvisionUrl()"
+                class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer shrink-0 transition">
+                Copiar
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500">
+              Ábralo una única vez en el equipo autorizado y pulse <strong>"Instalar App Kiosko"</strong> (Android/Chrome) o <strong>Compartir → Agregar a inicio</strong> (iPhone/iPad).
+            </p>
+          </div>
+          }
         </div>
 
-        <div class="border-t border-slate-100 pt-4 space-y-3">
-          <label class="block text-xs font-semibold text-slate-700">PIN de Supervisor en el Kiosko</label>
-          <div class="flex flex-wrap gap-2 items-center">
-            <input type="text" maxlength="12" [ngModel]="kioskCustomPinInput()"
-              (ngModelChange)="kioskCustomPinInput.set($event)" placeholder="Mínimo 4 dígitos"
-              class="w-40 text-sm font-mono tracking-widest text-center bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 outline-none focus:border-blue-500">
-            <button type="button" (click)="saveKioskPinOrRotate(false)"
-              class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer transition">
-              Guardar PIN
-            </button>
+        <!-- Bloque 2: Lista de Terminales Registradas con su ID / Serie y Estado -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-800">
+              Terminales Vinculadas ({{ kioskAuthorizedDevices().length }})
+            </h4>
           </div>
+
+          @if (kioskAuthorizedDevices().length === 0) {
+          <div class="p-4 rounded-2xl border border-dashed border-slate-300 text-center text-xs text-slate-500">
+            Aún no hay tablets o celulares vinculados. Genere un enlace único arriba y ábralo en el dispositivo del local.
+          </div>
+          } @else {
+          <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
+            @for (dev of kioskAuthorizedDevices(); track dev.deviceId) {
+            <div class="p-3 rounded-2xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-900 text-amber-300">
+                    {{ dev.id }}
+                  </span>
+                  <span class="text-xs font-semibold text-slate-800 truncate">{{ dev.name }}</span>
+                  @if (dev.status === 'ACTIVE') {
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">ACTIVO</span>
+                  } @else {
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">REVOCADO</span>
+                  }
+                </div>
+                <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                  <span>{{ dev.platformLabel }}</span>
+                  @if (dev.hardwareSerial) {
+                  <span class="font-mono text-slate-700">S/N: {{ dev.hardwareSerial }}</span>
+                  }
+                  <span>Huella: <code class="font-mono">{{ dev.fingerprintHash.slice(0, 10) }}...</code></span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" (click)="toggleKioskDeviceStatus(dev)"
+                  [class]="dev.status === 'ACTIVE'
+                    ? 'px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-medium cursor-pointer transition'
+                    : 'px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-medium cursor-pointer transition'">
+                  {{ dev.status === 'ACTIVE' ? 'Bloquear' : 'Reactivar' }}
+                </button>
+                <button type="button" (click)="removeKioskDevice(dev)"
+                  class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-medium cursor-pointer transition">
+                  Eliminar
+                </button>
+              </div>
+            </div>
+            }
+          </div>
+          }
         </div>
 
-        <div class="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="text-[11px] text-slate-500">
-            Si un enlace se filtró o cambió de equipo, revoque todas las tablets vinculadas al instante.
+        <!-- Bloque 3: PIN y Revocación Masiva -->
+        <div class="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-700">PIN de Supervisor en Kiosko</label>
+            <div class="flex gap-2 items-center">
+              <input type="text" maxlength="12" [ngModel]="kioskCustomPinInput()"
+                (ngModelChange)="kioskCustomPinInput.set($event)" placeholder="Mínimo 4 dígitos"
+                class="w-36 text-sm font-mono tracking-widest text-center bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-800 outline-none focus:border-blue-500">
+              <button type="button" (click)="saveKioskPinOrRotate(false)"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer transition">
+                Guardar PIN
+              </button>
+            </div>
           </div>
+
           <button type="button" (click)="saveKioskPinOrRotate(true)"
             class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer shrink-0 transition">
-            Revocar y Rotar Enlace
+            Bloquear Todas y Rotar Secreto
           </button>
         </div>
         }

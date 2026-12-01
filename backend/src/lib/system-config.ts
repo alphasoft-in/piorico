@@ -254,6 +254,28 @@ export function requireModuleAccess(moduleId: string, minLevel: 'TOTAL' | 'READ'
   };
 }
 
+export interface KioskAuthorizedDevice {
+  id: string;
+  name: string;
+  hardwareSerial?: string;
+  deviceId: string;
+  fingerprintHash: string;
+  platformLabel: string;
+  status: 'ACTIVE' | 'REVOKED';
+  nonce: string;
+  boundAt: string;
+  lastSeenAt: string;
+  lastIp?: string;
+}
+
+export interface KioskPendingEnrollment {
+  nonce: string;
+  name: string;
+  hardwareSerial?: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface TenantOperationalSettings {
   logoUrl: string;
   legalRepName: string;
@@ -284,6 +306,8 @@ export interface TenantOperationalSettings {
   sessionTimeoutMinutes: number;
   kioskDeviceSecret: string;
   kioskExitPin: string;
+  kioskAuthorizedDevices: KioskAuthorizedDevice[];
+  kioskPendingEnrollments: KioskPendingEnrollment[];
 }
 
 export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
@@ -316,6 +340,8 @@ export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
   sessionTimeoutMinutes: 30,
   kioskDeviceSecret: '',
   kioskExitPin: '1234',
+  kioskAuthorizedDevices: [],
+  kioskPendingEnrollments: [],
 };
 
 export async function ensureKioskDeviceSecret(tenantId: string): Promise<TenantOperationalSettings> {
