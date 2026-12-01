@@ -20,12 +20,12 @@ dev.db
 .neon
 .vercel
 
-# Datos JSON locales de desarrollo y scripts temporales
-data/
-backend/data/
-backend/backend/
-scratch/
-backend/scratch_*.ts
+# Datos JSON locales de desarrollo y scripts temporales (solo en raíz y backend)
+/data/
+/backend/data/
+/backend/backend/
+/scratch/
+/backend/scratch_*.ts
 
 # Logs del sistema
 npm-debug.log*
