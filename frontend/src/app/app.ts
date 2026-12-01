@@ -10,6 +10,7 @@ import { TenantPanelService, KioskAuthorizedDevice, Employee, PayrollPeriod, Pay
 import { Workbook } from 'exceljs';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
+import QRCode from 'qrcode';
 import { OFFICIAL_HUELLERO_DATA } from './core/data/huellero-official-data';
 import { AlertService } from './services/alert.service';
 import Swal from 'sweetalert2';
@@ -1564,6 +1565,7 @@ export class App implements OnInit {
   isLoadingKioskProvision = signal<boolean>(false);
   isGeneratingKioskLink = signal<boolean>(false);
   kioskProvisionUrl = signal<string>('');
+  kioskProvisionQrDataUrl = signal<string | null>(null);
   kioskDeviceNameInput = signal<string>('');
   kioskHardwareSerialInput = signal<string>('');
   kioskAuthorizedDevices = signal<KioskAuthorizedDevice[]>([]);
@@ -7359,6 +7361,7 @@ export class App implements OnInit {
     this.isKioskProvisionModalOpen.set(true);
     this.isLoadingKioskProvision.set(true);
     this.kioskProvisionUrl.set('');
+    this.kioskProvisionQrDataUrl.set(null);
     this.kioskDeviceNameInput.set('');
     this.kioskHardwareSerialInput.set('');
 
@@ -7390,7 +7393,9 @@ export class App implements OnInit {
         this.isGeneratingKioskLink.set(false);
         if (res.success && res.data) {
           const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          this.kioskProvisionUrl.set(`${origin}${res.data.activationPath}`);
+          const fullUrl = `${origin}${res.data.activationPath}`;
+          this.kioskProvisionUrl.set(fullUrl);
+          this.updateKioskProvisionQr(fullUrl);
           this.kioskAuthorizedDevices.set(res.data.devices || []);
           this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
           this.kioskCustomPinInput.set(res.data.exitPin || '1234');
@@ -7448,6 +7453,21 @@ export class App implements OnInit {
     }
   }
 
+  private async updateKioskProvisionQr(url: string): Promise<void> {
+    this.kioskProvisionQrDataUrl.set(null);
+    if (!url) return;
+    try {
+      const dataUrl = await QRCode.toDataURL(url, {
+        width: 220,
+        margin: 1,
+        color: { dark: '#0f172a', light: '#ffffff' },
+      });
+      this.kioskProvisionQrDataUrl.set(dataUrl);
+    } catch {
+      this.kioskProvisionQrDataUrl.set(null);
+    }
+  }
+
   saveKioskPinOrRotate(rotateToken: boolean): void {
     const tenant = this.currentTenant();
     if (!tenant) return;
@@ -7462,7 +7482,9 @@ export class App implements OnInit {
         this.isLoadingKioskProvision.set(false);
         if (res.success && res.data) {
           const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          this.kioskProvisionUrl.set(res.data.activationPath ? `${origin}${res.data.activationPath}` : '');
+          const fullUrl = res.data.activationPath ? `${origin}${res.data.activationPath}` : '';
+          this.kioskProvisionUrl.set(fullUrl);
+          this.updateKioskProvisionQr(fullUrl);
           this.kioskCustomPinInput.set(res.data.exitPin);
           if (res.data.devices) {
             this.kioskAuthorizedDevices.set(res.data.devices);
