@@ -83,6 +83,112 @@ router.get('/resolve/:identifier', async (req: Request, res: Response): Promise<
   }
 });
 
+// POST /api/v1/tenant/kiosk/activate-code - Canjea un código corto de QR (/kiosko?k=XXXXXXXXXX) por el token JWT de terminal
+router.post('/kiosk/activate-code', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const code = String(req.body?.code || '').trim().toUpperCase();
+    if (!code || code.length < 6) {
+      res.status(400).json({ success: false, code: 'KIOSK_LINK_EXPIRED', message: 'Código de activación Kiosko inválido.' });
+      return;
+    }
+
+    const deviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
+    const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
+    const legacyFingerprintHash = String(req.headers['x-kiosk-device-fingerprint-legacy'] || '').trim();
+
+    const rows = await prisma.legalParameter.findMany({
+      where: { category: 'SYSTEM_SETTINGS', parameterKey: { startsWith: 'TENANT_SETTINGS_' } },
+    });
+
+    const nowMs = Date.now();
+    for (const r of rows) {
+      const tenantId = r.parameterKey.replace('TENANT_SETTINGS_', '');
+      if (!r.stringValue) continue;
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(r.stringValue);
+      } catch {
+        continue;
+      }
+      if (!parsed || !parsed.kioskDeviceSecret) continue;
+
+      const pendingList = Array.isArray(parsed.kioskPendingEnrollments) ? parsed.kioskPendingEnrollments : [];
+      const pendingMatch = pendingList.find((p: any) => String(p.shortCode || '').toUpperCase() === code);
+      if (pendingMatch) {
+        if (new Date(pendingMatch.expiresAt).getTime() < nowMs) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_LINK_EXPIRED',
+            message: 'Este código QR expiró. Genere un nuevo enlace en Asistencia → Vincular Tablet / Móvil.',
+          });
+          return;
+        }
+        const kioskToken = jwt.sign(
+          {
+            type: 'KIOSK_TERMINAL',
+            role: 'KIOSK_TERMINAL',
+            tenantId,
+            secret: parsed.kioskDeviceSecret,
+            nonce: pendingMatch.nonce,
+          },
+          config.jwtSecret,
+          { expiresIn: '365d' }
+        );
+        res.json({ success: true, data: { tenantId, kioskToken, mode: 'NEW_DEVICE' } });
+        return;
+      }
+
+      const devicesList = Array.isArray(parsed.kioskAuthorizedDevices) ? parsed.kioskAuthorizedDevices : [];
+      const devMatch = devicesList.find((d: any) => String(d.reconnectCode || '').toUpperCase() === code);
+      if (devMatch) {
+        if (devMatch.status !== 'ACTIVE') {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_DEVICE_REVOKED',
+            message: `El equipo ${devMatch.id} fue revocado por Administración.`,
+          });
+          return;
+        }
+        const fpMatches =
+          (!!fingerprintHash && devMatch.fingerprintHash === fingerprintHash) ||
+          (!!legacyFingerprintHash && devMatch.fingerprintHash === legacyFingerprintHash);
+        const idMatches = !!deviceId && devMatch.deviceId === deviceId;
+        if (!idMatches && !fpMatches) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_FINGERPRINT_MISMATCH',
+            message: `Este QR pertenece exclusivamente al equipo ${devMatch.id} (${devMatch.name}).`,
+          });
+          return;
+        }
+        const kioskToken = jwt.sign(
+          {
+            type: 'KIOSK_TERMINAL',
+            role: 'KIOSK_TERMINAL',
+            tenantId,
+            secret: parsed.kioskDeviceSecret,
+            nonce: devMatch.nonce,
+            boundDeviceId: devMatch.deviceId,
+          },
+          config.jwtSecret,
+          { expiresIn: '365d' }
+        );
+        res.json({ success: true, data: { tenantId, kioskToken, mode: 'RECONNECT', resolvedDeviceId: devMatch.deviceId } });
+        return;
+      }
+    }
+
+    res.status(404).json({
+      success: false,
+      code: 'KIOSK_LINK_EXPIRED',
+      message: 'Este enlace o código QR ya fue utilizado o expiró. Genere uno nuevo desde RRHH.',
+    });
+  } catch (error: any) {
+    console.error('Error al activar código corto Kiosko:', error);
+    res.status(500).json({ success: false, message: 'Error interno al validar código QR de Kiosko.' });
+  }
+});
+
 router.use(authenticate);
 
 // Cortafuegos estricto: un token KIOSK_TERMINAL solo puede validar la terminal, cargar datos operativos del kiosko, desbloquear PIN y marcar asistencia
@@ -5079,6 +5185,7 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
 
     const settings = await ensureKioskDeviceSecret(tenantId);
     const nonce = crypto.randomBytes(12).toString('hex');
+    const shortCode = crypto.randomBytes(5).toString('hex').toUpperCase();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
 
@@ -5088,6 +5195,7 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
 
     activePending.push({
       nonce,
+      shortCode,
       name: deviceName,
       hardwareSerial,
       createdAt: now.toISOString(),
@@ -5115,10 +5223,12 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
       data: {
         tenantId,
         kioskToken,
+        shortCode,
         nonce,
         deviceName,
         hardwareSerial: hardwareSerial || null,
-        activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
+        activationPath: `/kiosko?k=${shortCode}`,
+        enrollPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
         exitPin: saved.kioskExitPin || '1234',
         devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
         pendingCount: activePending.length,
@@ -5154,6 +5264,9 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
       target.nonce = crypto.randomBytes(12).toString('hex');
       modified = true;
     }
+    const reconnectCode = crypto.randomBytes(5).toString('hex').toUpperCase();
+    target.reconnectCode = reconnectCode;
+    modified = true;
 
     // Si un administrador autenticado hace clic en "Conectar" directamente desde la misma tablet/móvil, adoptar su ID y huella V2 estable sin duplicar equipo
     if (req.body?.adoptCurrentDevice === true) {
@@ -5207,7 +5320,9 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
         tenantId,
         device: target,
         kioskToken,
-        activationPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
+        shortCode: reconnectCode,
+        activationPath: `/kiosko?k=${reconnectCode}`,
+        enrollPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
         exitPin: saved.kioskExitPin || '1234',
         devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
       },
@@ -5234,7 +5349,12 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
       return;
     }
 
-    if (status === 'ACTIVE' || status === 'REVOKED') target.status = status;
+    if (status === 'ACTIVE' || status === 'REVOKED') {
+      target.status = status;
+      if (status === 'REVOKED') {
+        delete target.reconnectCode;
+      }
+    }
     if (typeof name === 'string' && name.trim()) target.name = name.trim().slice(0, 60);
     if (typeof hardwareSerial === 'string') target.hardwareSerial = hardwareSerial.trim().slice(0, 60) || undefined;
 

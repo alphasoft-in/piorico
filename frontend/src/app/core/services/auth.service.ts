@@ -78,9 +78,11 @@ export class AuthService {
   private isKioskModeContext(): boolean {
     if (typeof window === 'undefined') return false;
     try {
+      const search = new URLSearchParams(window.location.search);
       return (
         window.location.pathname.startsWith('/kiosko') ||
-        new URLSearchParams(window.location.search).has('enroll') ||
+        search.has('enroll') ||
+        search.has('k') ||
         localStorage.getItem('piorico_kiosk_open_flag') === '1'
       );
     } catch {

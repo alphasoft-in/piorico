@@ -263,6 +263,7 @@ export interface KioskAuthorizedDevice {
   platformLabel: string;
   status: 'ACTIVE' | 'REVOKED';
   nonce: string;
+  reconnectCode?: string;
   boundAt: string;
   lastSeenAt: string;
   lastIp?: string;
@@ -270,6 +271,7 @@ export interface KioskAuthorizedDevice {
 
 export interface KioskPendingEnrollment {
   nonce: string;
+  shortCode?: string;
   name: string;
   hardwareSerial?: string;
   createdAt: string;

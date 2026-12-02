@@ -1590,7 +1590,8 @@ export class App implements OnInit {
   isKioskStandaloneRoute = signal<boolean>(
     typeof window !== 'undefined' &&
       (window.location.pathname.startsWith('/kiosko') ||
-        new URLSearchParams(window.location.search).has('enroll'))
+        new URLSearchParams(window.location.search).has('enroll') ||
+        new URLSearchParams(window.location.search).has('k'))
   );
   isKioskVerifying = signal<boolean>(false);
   kioskTerminalAuthorized = signal<boolean>(false);
@@ -7761,12 +7762,45 @@ export class App implements OnInit {
     this.kioskAuthErrorCode.set('');
 
     const params = new URLSearchParams(window.location.search);
+    const shortCode = params.get('k');
+    if (shortCode && shortCode.trim().length >= 6) {
+      window.history.replaceState({}, '', '/kiosko');
+      this.tenantPanelService.activateKioskShortCode(shortCode.trim()).subscribe({
+        next: (res) => {
+          if (res.success && res.data?.kioskToken) {
+            this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', res.data.kioskToken);
+            if (res.data.resolvedDeviceId) {
+              this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_device_id', res.data.resolvedDeviceId);
+            }
+            this.verifyStoredKioskToken();
+          } else {
+            this.isKioskVerifying.set(false);
+            this.kioskTerminalAuthorized.set(false);
+            this.removeKioskPwaManifest();
+            this.kioskLockReason.set('Código QR inválido o expirado.');
+          }
+        },
+        error: (err) => {
+          this.isKioskVerifying.set(false);
+          this.kioskAuthErrorCode.set(err.error?.code || 'KIOSK_LINK_EXPIRED');
+          this.removeKioskPwaManifest();
+          this.kioskTerminalAuthorized.set(false);
+          this.kioskLockReason.set(err.error?.message || 'Este código QR expiró o ya fue utilizado.');
+        },
+      });
+      return;
+    }
+
     const enrollToken = params.get('enroll');
     if (enrollToken && enrollToken.trim().length > 20) {
       this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', enrollToken.trim());
       window.history.replaceState({}, '', '/kiosko');
     }
 
+    this.verifyStoredKioskToken();
+  }
+
+  private verifyStoredKioskToken(): void {
     const kioskToken = this.tenantPanelService.getStoredKioskTerminalToken();
     const hasAdminSession = this.auth.isAuthenticated();
 
@@ -7924,7 +7958,7 @@ export class App implements OnInit {
             this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', res.data.kioskToken);
             this.isKioskProvisionModalOpen.set(false);
             this.showToast(`Conectando ${dev.name} al Kiosko Biométrico...`, 'success');
-            window.location.assign(res.data.activationPath);
+            window.location.assign('/kiosko');
             return;
           }
 
@@ -7990,8 +8024,9 @@ export class App implements OnInit {
     if (!url) return;
     try {
       const dataUrl = await QRCode.toDataURL(url, {
-        width: 220,
-        margin: 1,
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
         color: { dark: '#0f172a', light: '#ffffff' },
       });
       this.kioskProvisionQrDataUrl.set(dataUrl);

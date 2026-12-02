@@ -663,7 +663,9 @@ export class TenantPanelService {
       usingKioskToken = true;
     } else if (
       typeof window !== 'undefined' &&
-      (window.location.pathname.startsWith('/kiosko') || new URLSearchParams(window.location.search).has('enroll')) &&
+      (window.location.pathname.startsWith('/kiosko') ||
+        new URLSearchParams(window.location.search).has('enroll') ||
+        new URLSearchParams(window.location.search).has('k')) &&
       storedKioskToken
     ) {
       token = storedKioskToken;
@@ -712,6 +714,19 @@ export class TenantPanelService {
     return this.http.post<any>(`${this.apiUrl}/kiosk/provisioning-link`, payload, {
       headers: this.getHeaders(tenantId),
     });
+  }
+
+  activateKioskShortCode(code: string): Observable<{
+    success: boolean;
+    data: { tenantId: string; kioskToken: string; mode: string; resolvedDeviceId?: string };
+  }> {
+    let headers = new HttpHeaders();
+    const identity = this.getLocalKioskDeviceIdentity();
+    if (identity.deviceId) headers = headers.set('X-Kiosk-Device-Id', identity.deviceId);
+    if (identity.fingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint', identity.fingerprintHash);
+    if (identity.legacyFingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint-Legacy', identity.legacyFingerprintHash);
+    if (identity.platformLabel) headers = headers.set('X-Kiosk-Device-Platform', identity.platformLabel);
+    return this.http.post<any>(`${this.apiUrl}/kiosk/activate-code`, { code }, { headers });
   }
 
   reconnectKioskDevice(
