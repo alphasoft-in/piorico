@@ -1219,7 +1219,7 @@ export class TenantPanelService {
     );
   }
 
-  createUser(tenantId: string, data: { email: string; fullName: string; password: string; role: string }): Observable<{ success: boolean; message: string; data: TenantUser }> {
+  createUser(tenantId: string, data: { email: string; fullName: string; password: string; role: string; documentNumber?: string }): Observable<{ success: boolean; message: string; data: TenantUser }> {
     return this.http.post<{ success: boolean; message: string; data: TenantUser }>(
       `${this.apiUrl}/users`,
       data,

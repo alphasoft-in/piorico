@@ -5455,7 +5455,7 @@ export class App implements OnInit {
     this.tenantPanelService.getUsers(tenantId).subscribe({
       next: (res) => {
         this.isLoadingUsers.set(false);
-        if (res.success && res.data && res.data.length > 0) {
+        if (res.success && Array.isArray(res.data)) {
           this.tenantUsers.set(res.data);
           try {
             localStorage.setItem('piorico_users_list', JSON.stringify(res.data));
@@ -5645,59 +5645,32 @@ export class App implements OnInit {
           this.showToast('Usuario actualizado correctamente.', 'success');
           this.closeUserModal();
         },
-        error: () => {
+        error: (err) => {
           this.isSavingUser.set(false);
-          const list = this.tenantUsers().map(u => u.id === editId ? { ...u, fullName, role, isActive: this.userModalIsActive() } : u);
-          this.tenantUsers.set(list);
-          localStorage.setItem('piorico_users_list', JSON.stringify(list));
-
-          const current = this.auth.currentUser();
-          if (current && (current.id === editId || current.email?.toLowerCase() === email.toLowerCase())) {
-            const updatedUser = {
-              ...current,
-              fullName,
-              email,
-              role,
-            };
-            this.auth.currentUser.set(updatedUser);
-            localStorage.setItem('payroll_saas_user', JSON.stringify(updatedUser));
-          }
-
-          this.showToast('Usuario actualizado en caché local.', 'info');
-          this.closeUserModal();
+          this.showToast(err?.error?.message || 'Error al actualizar usuario en el servidor.', 'error');
         }
       });
     } else {
-      this.tenantPanelService.createUser(tenantId, { email, fullName, password, role }).subscribe({
+      const documentNumber = userType === 'COLLABORATOR' ? (this.selectedEmployeeForUser() || undefined) : undefined;
+      this.tenantPanelService.createUser(tenantId, { email, fullName, password, role, documentNumber }).subscribe({
         next: (res) => {
           this.isSavingUser.set(false);
           const created: TenantUser = {
             ...res.data,
-            documentNumber: this.selectedEmployeeForUser() || null,
+            documentNumber: res.data?.documentNumber || this.selectedEmployeeForUser() || null,
           };
-          const list = [created, ...this.tenantUsers()];
+          const list = [created, ...this.tenantUsers().filter((u) => u.id !== created.id)];
           this.tenantUsers.set(list);
-          localStorage.setItem('piorico_users_list', JSON.stringify(list));
+          try {
+            localStorage.setItem('piorico_users_list', JSON.stringify(list));
+          } catch (_) {}
+          this.loadTenantUsers();
           this.showToast(`${userType === 'COLLABORATOR' ? 'Acceso al Colaborador' : 'Usuario del Sistema'} ${res.data.fullName} creado con éxito.`, 'success');
           this.closeUserModal();
         },
-        error: () => {
+        error: (err) => {
           this.isSavingUser.set(false);
-          const newUser: TenantUser = {
-            id: 'u-' + Date.now(),
-            email,
-            fullName,
-            role,
-            documentNumber: this.selectedEmployeeForUser() || null,
-            isActive: true,
-            createdAt: new Date().toISOString(),
-            lastLoginAt: null,
-          };
-          const list = [newUser, ...this.tenantUsers()];
-          this.tenantUsers.set(list);
-          localStorage.setItem('piorico_users_list', JSON.stringify(list));
-          this.showToast(`${userType === 'COLLABORATOR' ? 'Acceso de Colaborador' : 'Usuario'} guardado localmente.`, 'info');
-          this.closeUserModal();
+          this.showToast(err?.error?.message || 'No se pudo registrar el usuario. Verifique los datos.', 'error');
         }
       });
     }

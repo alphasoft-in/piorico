@@ -4862,11 +4862,24 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
 // 10. GESTIÓN DE USUARIOS Y ROLES (RBAC)
 // ==========================================
 
+const ROLE_ALIAS_MAP: Record<string, string> = {
+  HR_ADMIN: 'TENANT_ADMIN',
+  HR_ASSISTANT: 'ATTENDANCE_SUPERVISOR',
+  ACCOUNTANT: 'PAYROLL_ANALYST',
+};
+
+function normalizeUserRoleInput(rawRole: unknown): unknown {
+  if (typeof rawRole !== 'string') return rawRole;
+  const upper = rawRole.trim().toUpperCase();
+  return ROLE_ALIAS_MAP[upper] || upper;
+}
+
 const createUserSchema = z.object({
   email: z.string().email('Formato de correo inválido'),
   fullName: z.string().min(2, 'El nombre debe tener al menos 2 caracteres'),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
   role: z.enum(['TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST', 'ATTENDANCE_SUPERVISOR', 'EMPLOYEE']),
+  documentNumber: z.string().optional(),
 });
 
 const updateUserSchema = z.object({
@@ -4896,7 +4909,7 @@ router.get('/users', async (req: AuthRequest, res: Response): Promise<void> => {
       }
     }
 
-    const users = await prisma.user.findMany({
+    const rawUsers = await prisma.user.findMany({
       where: whereClause,
       select: {
         id: true,
@@ -4907,9 +4920,22 @@ router.get('/users', async (req: AuthRequest, res: Response): Promise<void> => {
         lastLoginAt: true,
         createdAt: true,
         updatedAt: true,
+        employee: { select: { documentNumber: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    const users = rawUsers.map((u) => ({
+      id: u.id,
+      email: u.email,
+      fullName: u.fullName,
+      role: u.role,
+      documentNumber: u.employee?.documentNumber || null,
+      isActive: u.isActive,
+      lastLoginAt: u.lastLoginAt,
+      createdAt: u.createdAt,
+      updatedAt: u.updatedAt,
+    }));
 
     res.json({ success: true, data: users });
   } catch (error: any) {
@@ -4921,7 +4947,11 @@ router.get('/users', async (req: AuthRequest, res: Response): Promise<void> => {
 // POST /api/v1/tenant/users - Crear nuevo usuario
 router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const parse = createUserSchema.safeParse(req.body);
+    const normalizedBody = {
+      ...(req.body || {}),
+      role: normalizeUserRoleInput(req.body?.role),
+    };
+    const parse = createUserSchema.safeParse(normalizedBody);
     if (!parse.success) {
       res.status(400).json({
         success: false,
@@ -4931,23 +4961,17 @@ router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 
       return;
     }
 
-    let tenantId = req.user?.tenantId;
-    if (!tenantId && req.user?.role === 'SUPER_ADMIN') {
-      const qTenant = (req.body.tenantId || req.query.tenantId) as string;
-      if (qTenant) {
-        tenantId = qTenant;
-      } else {
-        const first = await prisma.tenant.findFirst({ select: { id: true } });
-        tenantId = first?.id || null;
-      }
-    }
+    const tenantId =
+      req.user?.role === 'SUPER_ADMIN' && (req.body?.tenantId || req.query?.tenantId)
+        ? String(req.body?.tenantId || req.query?.tenantId)
+        : getTenantId(req);
 
     if (!tenantId) {
       res.status(400).json({ success: false, message: 'Empresa no especificada.' });
       return;
     }
 
-    const { email, fullName, password, role } = parse.data;
+    const { email, fullName, password, role, documentNumber } = parse.data;
     if (req.user?.role === 'HR_MANAGER' && role !== 'EMPLOYEE') {
       res.status(403).json({ success: false, message: 'El perfil Jefe de RRHH solo puede crear cuentas de Colaborador (EMPLOYEE).' });
       return;
@@ -4962,6 +4986,28 @@ router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 
       return;
     }
 
+    let linkedEmployeeId: string | undefined;
+    let linkedDocNum: string | null = null;
+    if (role === 'EMPLOYEE') {
+      const candidateDoc = (documentNumber || cleanEmail.split('@')[0] || '').trim();
+      const matchedEmp = candidateDoc
+        ? await prisma.employee.findFirst({
+            where: { tenantId, documentNumber: candidateDoc },
+            select: { id: true, documentNumber: true },
+          })
+        : null;
+      if (matchedEmp) {
+        const alreadyLinked = await prisma.user.findFirst({
+          where: { employeeId: matchedEmp.id },
+          select: { id: true },
+        });
+        if (!alreadyLinked) {
+          linkedEmployeeId = matchedEmp.id;
+          linkedDocNum = matchedEmp.documentNumber;
+        }
+      }
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
 
     const newUser = await prisma.user.create({
@@ -4972,6 +5018,7 @@ router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 
         role,
         isActive: true,
         tenantId,
+        employeeId: linkedEmployeeId || null,
       },
       select: {
         id: true,
@@ -5005,7 +5052,7 @@ router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 
     res.status(201).json({
       success: true,
       message: `Usuario ${newUser.fullName} creado exitosamente con el rol ${role}.`,
-      data: newUser,
+      data: { ...newUser, documentNumber: linkedDocNum },
     });
   } catch (error: any) {
     console.error('Error al crear usuario en tenant:', error);
@@ -5017,7 +5064,11 @@ router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 
 router.put('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const parse = updateUserSchema.safeParse(req.body);
+    const normalizedBody = {
+      ...(req.body || {}),
+      ...(req.body?.role !== undefined ? { role: normalizeUserRoleInput(req.body.role) } : {}),
+    };
+    const parse = updateUserSchema.safeParse(normalizedBody);
     if (!parse.success) {
       res.status(400).json({ success: false, message: 'Datos de actualización inválidos.' });
       return;

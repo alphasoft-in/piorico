@@ -13903,10 +13903,10 @@
           <div class="relative">
             <select [(ngModel)]="userModalRole" [disabled]="userModalType() === 'COLLABORATOR'"
               class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none transition disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer">
-              <option value="HR_ADMIN">Administrador de RRHH (Control total)</option>
-              <option value="HR_MANAGER">Gestor de Nómina (Cálculo y reportes)</option>
-              <option value="HR_ASSISTANT">Asistente de Personal (Asistencia y turnos)</option>
-              <option value="ACCOUNTANT">Contador Externo (PLAME y AFPnet)</option>
+              <option value="TENANT_ADMIN">Administrador de Empresa (Control total)</option>
+              <option value="HR_MANAGER">Jefe de Recursos Humanos (Personal y boletas)</option>
+              <option value="PAYROLL_ANALYST">Analista de Planillas (Cálculo, PLAME y AFPnet)</option>
+              <option value="ATTENDANCE_SUPERVISOR">Supervisor Operativo / Tienda (Asistencia y control)</option>
               <option value="EMPLOYEE">Colaborador (Solo visualización)</option>
             </select>
             <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
