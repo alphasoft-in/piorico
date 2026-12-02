@@ -5232,6 +5232,7 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
         exitPin: saved.kioskExitPin || '1234',
         devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
         pendingCount: activePending.length,
+        pendingEnrollments: activePending,
       },
     });
   } catch (error: any) {
@@ -5258,6 +5259,10 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
     let modified = false;
     if (target.status !== 'ACTIVE') {
       target.status = 'ACTIVE';
+      modified = true;
+    }
+    if (target.isConnected !== true) {
+      target.isConnected = true;
       modified = true;
     }
     if (!target.nonce) {
@@ -5333,7 +5338,62 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
   }
 });
 
-// PATCH /api/v1/tenant/kiosk/devices/:deviceId - Revocar, reactivar o editar alias/serie de una terminal específica
+// POST /api/v1/tenant/kiosk/devices/:deviceId/disconnect - Desconectar sesión activa de una terminal sin bloquearla
+router.post('/kiosk/devices/:deviceId/disconnect', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const { deviceId } = req.params;
+
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const devices = Array.isArray(settings.kioskAuthorizedDevices) ? [...settings.kioskAuthorizedDevices] : [];
+    const target = devices.find((d) => d.deviceId === deviceId || d.id === deviceId);
+
+    if (!target) {
+      res.status(404).json({ success: false, message: 'Terminal Kiosko no encontrada.' });
+      return;
+    }
+
+    target.isConnected = false;
+    target.nonce = crypto.randomBytes(12).toString('hex');
+    delete target.reconnectCode;
+
+    await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices });
+
+    res.json({
+      success: true,
+      message: `Dispositivo "${target.name}" desconectado correctamente.`,
+      data: { devices },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al desconectar dispositivo Kiosko.' });
+  }
+});
+
+// DELETE /api/v1/tenant/kiosk/pending/:nonce - Eliminar una solicitud pendiente (o 'ALL' para limpiar todas)
+router.delete('/kiosk/pending/:nonce', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const { nonce } = req.params;
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const currentPending = Array.isArray(settings.kioskPendingEnrollments) ? settings.kioskPendingEnrollments : [];
+    const nowMs = Date.now();
+    const nextPending =
+      nonce === 'ALL'
+        ? []
+        : currentPending.filter((p) => p.nonce !== nonce && new Date(p.expiresAt).getTime() > nowMs);
+
+    await saveTenantOperationalSettings(tenantId, { kioskPendingEnrollments: nextPending });
+    res.json({
+      success: true,
+      message: nonce === 'ALL' ? 'Solicitudes pendientes eliminadas.' : 'Solicitud pendiente eliminada.',
+      data: { pendingCount: nextPending.length, pendingEnrollments: nextPending },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al eliminar solicitud pendiente.' });
+  }
+});
+
+// PATCH /api/v1/tenant/kiosk/devices/:deviceId - Bloquear, desbloquear o editar alias/serie de una terminal específica
 router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const tenantId = getTenantId(req);
@@ -5352,11 +5412,17 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
     if (status === 'ACTIVE' || status === 'REVOKED') {
       target.status = status;
       if (status === 'REVOKED') {
+        target.isConnected = false;
         delete target.reconnectCode;
+      } else {
+        target.isConnected = false;
       }
     }
     if (typeof name === 'string' && name.trim()) target.name = name.trim().slice(0, 60);
-    if (typeof hardwareSerial === 'string') target.hardwareSerial = hardwareSerial.trim().slice(0, 60) || undefined;
+    if (typeof hardwareSerial === 'string') {
+      const cleanSn = hardwareSerial.trim().slice(0, 60);
+      target.hardwareSerial = cleanSn || undefined;
+    }
 
     await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices });
 
@@ -5368,15 +5434,15 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
         userRole: req.user?.role || 'SYSTEM',
         action: status === 'REVOKED' ? 'KIOSK_DEVICE_REVOKED' : 'KIOSK_DEVICE_UPDATED',
         resource: 'KIOSK_TERMINAL',
-        details: JSON.stringify({ terminalCode: target.id, status: target.status, name: target.name }),
+        details: JSON.stringify({ terminalCode: target.id, status: target.status, name: target.name, hardwareSerial: target.hardwareSerial }),
       },
     }).catch(() => {});
 
     res.json({
       success: true,
       message: status === 'REVOKED'
-        ? `Terminal "${target.name}" (${target.id}) revocada inmediatamente.`
-        : `Terminal "${target.name}" (${target.id}) actualizada.`,
+        ? `Dispositivo "${target.name}" bloqueado. Ya no podrá acceder al sistema.`
+        : `Dispositivo "${target.name}" actualizado.`,
       data: { devices },
     });
   } catch (error: any) {

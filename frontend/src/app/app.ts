@@ -6,7 +6,7 @@ import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, KioskAuthorizedDevice, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -1614,6 +1614,10 @@ export class App implements OnInit {
   kioskHardwareSerialInput = signal<string>('');
   kioskAuthorizedDevices = signal<KioskAuthorizedDevice[]>([]);
   kioskPendingInviteCount = signal<number>(0);
+  kioskPendingEnrollments = signal<KioskPendingEnrollment[]>([]);
+  editingKioskDeviceId = signal<string | null>(null);
+  editingKioskDeviceName = signal<string>('');
+  editingKioskDeviceSerial = signal<string>('');
   kioskCustomPinInput = signal<string>('1234');
   kioskSupervisorUnlocked = signal<boolean>(false);
   kioskSuspended = signal<boolean>(false);
@@ -7846,6 +7850,7 @@ export class App implements OnInit {
         const errCode = String(err.error?.code || '');
         const isExplicitRevocation =
           errCode === 'KIOSK_DEVICE_REVOKED' ||
+          errCode === 'KIOSK_DEVICE_DISCONNECTED' ||
           errCode === 'KIOSK_SECRET_REVOKED' ||
           errCode === 'KIOSK_NONCE_CONSUMED';
 
@@ -7886,12 +7891,15 @@ export class App implements OnInit {
     this.kioskDeviceNameInput.set('');
     this.kioskHardwareSerialInput.set('');
 
+    this.editingKioskDeviceId.set(null);
+
     this.tenantPanelService.getKioskDevices(tenant.id).subscribe({
       next: (res) => {
         this.isLoadingKioskProvision.set(false);
         if (res.success && res.data) {
           this.kioskAuthorizedDevices.set(res.data.devices || []);
           this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
+          this.kioskPendingEnrollments.set(res.data.pendingEnrollments || []);
           this.kioskCustomPinInput.set(res.data.exitPin || '1234');
         }
       },
@@ -7915,18 +7923,106 @@ export class App implements OnInit {
         if (res.success && res.data) {
           const origin = typeof window !== 'undefined' ? window.location.origin : '';
           const fullUrl = `${origin}${res.data.activationPath}`;
-          this.kioskProvisionLabel.set(`Nuevo enlace único (${res.data.deviceName})`);
+          const snText = res.data.hardwareSerial ? ` · S/N: ${res.data.hardwareSerial}` : '';
+          this.kioskProvisionLabel.set(`Nueva solicitud: ${res.data.deviceName}${snText}`);
           this.kioskProvisionUrl.set(fullUrl);
           this.updateKioskProvisionQr(fullUrl);
           this.kioskAuthorizedDevices.set(res.data.devices || []);
           this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
+          this.kioskPendingEnrollments.set(res.data.pendingEnrollments || []);
           this.kioskCustomPinInput.set(res.data.exitPin || '1234');
-          this.showToast('Enlace único generado. Válido para vincular exactamente 1 dispositivo nuevo.', 'success');
+          this.showToast('Solicitud de vinculación creada.', 'success');
         }
       },
       error: (err) => {
         this.isGeneratingKioskLink.set(false);
         this.showToast(err.error?.message || 'No se pudo generar el enlace único.', 'error');
+      }
+    });
+  }
+
+  openPendingKioskQr(pending: KioskPendingEnrollment): void {
+    if (!pending.shortCode || typeof window === 'undefined') {
+      this.showToast('Esta solicitud antigua no tiene código QR corto. Elimínala y genera una nueva.', 'info');
+      return;
+    }
+    const fullUrl = `${window.location.origin}/kiosko?k=${pending.shortCode}`;
+    const snText = pending.hardwareSerial ? ` · S/N: ${pending.hardwareSerial}` : '';
+    this.kioskProvisionLabel.set(`Solicitud pendiente: ${pending.name}${snText}`);
+    this.kioskProvisionUrl.set(fullUrl);
+    this.updateKioskProvisionQr(fullUrl);
+  }
+
+  deletePendingKioskEnrollment(nonce: string): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.tenantPanelService.deletePendingKioskEnrollment(tenant.id, nonce).subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          this.kioskPendingEnrollments.set(res.data.pendingEnrollments || []);
+          this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
+          if (nonce === 'ALL') {
+            this.kioskProvisionUrl.set('');
+            this.kioskProvisionQrDataUrl.set(null);
+            this.kioskProvisionLabel.set('');
+          }
+          this.showToast(res.message || 'Solicitud eliminada.', 'info');
+        }
+      },
+      error: (err) => {
+        this.showToast(err.error?.message || 'No se pudo eliminar la solicitud.', 'error');
+      }
+    });
+  }
+
+  disconnectKioskDevice(dev: KioskAuthorizedDevice): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.tenantPanelService.disconnectKioskDevice(tenant.id, dev.deviceId).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.kioskAuthorizedDevices.set(res.data?.devices || []);
+          const localId = this.tenantPanelService.getLocalKioskDeviceIdentity();
+          if (dev.deviceId === localId.deviceId || dev.fingerprintHash === localId.fingerprintHash || dev.fingerprintHash === localId.legacyFingerprintHash) {
+            this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_terminal_token');
+            if (typeof window !== 'undefined') {
+              localStorage.removeItem('piorico_kiosk_tenant_cache');
+            }
+          }
+          this.showToast(res.message || 'Dispositivo desconectado.', 'info');
+        }
+      },
+      error: (err) => {
+        this.showToast(err.error?.message || 'No se pudo desconectar el dispositivo.', 'error');
+      }
+    });
+  }
+
+  startEditKioskDevice(dev: KioskAuthorizedDevice): void {
+    this.editingKioskDeviceId.set(dev.deviceId);
+    this.editingKioskDeviceName.set(dev.name || '');
+    this.editingKioskDeviceSerial.set(dev.hardwareSerial || '');
+  }
+
+  cancelEditKioskDevice(): void {
+    this.editingKioskDeviceId.set(null);
+  }
+
+  saveEditKioskDevice(dev: KioskAuthorizedDevice): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    const name = this.editingKioskDeviceName().trim() || dev.name;
+    const hardwareSerial = this.editingKioskDeviceSerial().trim();
+    this.tenantPanelService.updateKioskDevice(tenant.id, dev.deviceId, { name, hardwareSerial }).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.kioskAuthorizedDevices.set(res.data?.devices || []);
+          this.editingKioskDeviceId.set(null);
+          this.showToast('Datos del dispositivo actualizados.', 'success');
+        }
+      },
+      error: (err) => {
+        this.showToast(err.error?.message || 'No se pudo actualizar el dispositivo.', 'error');
       }
     });
   }

@@ -521,10 +521,20 @@ export interface KioskAuthorizedDevice {
   fingerprintHash: string;
   platformLabel: string;
   status: 'ACTIVE' | 'REVOKED';
+  isConnected?: boolean;
   nonce: string;
   boundAt: string;
   lastSeenAt: string;
   lastIp?: string;
+}
+
+export interface KioskPendingEnrollment {
+  nonce: string;
+  shortCode?: string;
+  name: string;
+  hardwareSerial?: string;
+  createdAt: string;
+  expiresAt: string;
 }
 
 @Injectable({
@@ -688,7 +698,12 @@ export class TenantPanelService {
 
   getKioskDevices(tenantId: string): Observable<{
     success: boolean;
-    data: { devices: KioskAuthorizedDevice[]; pendingCount: number; exitPin: string };
+    data: {
+      devices: KioskAuthorizedDevice[];
+      pendingCount: number;
+      pendingEnrollments?: KioskPendingEnrollment[];
+      exitPin: string;
+    };
   }> {
     return this.http.get<any>(`${this.apiUrl}/kiosk/devices`, {
       headers: this.getHeaders(tenantId),
@@ -703,12 +718,14 @@ export class TenantPanelService {
     data: {
       tenantId: string;
       kioskToken: string;
+      shortCode?: string;
       activationPath: string;
       exitPin: string;
       deviceName: string;
       hardwareSerial: string | null;
       devices: KioskAuthorizedDevice[];
       pendingCount: number;
+      pendingEnrollments?: KioskPendingEnrollment[];
     };
   }> {
     return this.http.post<any>(`${this.apiUrl}/kiosk/provisioning-link`, payload, {
@@ -756,6 +773,28 @@ export class TenantPanelService {
       { adoptCurrentDevice },
       { headers }
     );
+  }
+
+  disconnectKioskDevice(
+    tenantId: string,
+    deviceId: string
+  ): Observable<{ success: boolean; message: string; data: { devices: KioskAuthorizedDevice[] } }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}/disconnect`, {}, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  deletePendingKioskEnrollment(
+    tenantId: string,
+    nonce: string
+  ): Observable<{
+    success: boolean;
+    message: string;
+    data: { pendingCount: number; pendingEnrollments: KioskPendingEnrollment[] };
+  }> {
+    return this.http.delete<any>(`${this.apiUrl}/kiosk/pending/${encodeURIComponent(nonce)}`, {
+      headers: this.getHeaders(tenantId),
+    });
   }
 
   updateKioskDevice(

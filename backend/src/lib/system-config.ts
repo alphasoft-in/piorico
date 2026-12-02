@@ -262,6 +262,7 @@ export interface KioskAuthorizedDevice {
   fingerprintHash: string;
   platformLabel: string;
   status: 'ACTIVE' | 'REVOKED';
+  isConnected?: boolean;
   nonce: string;
   reconnectCode?: string;
   boundAt: string;

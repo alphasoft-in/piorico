@@ -131,6 +131,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           });
           return;
         }
+        if (reboundTarget.isConnected === false || (decoded.nonce && reboundTarget.nonce !== decoded.nonce)) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_DEVICE_DISCONNECTED',
+            message: 'Esta terminal fue desconectada por Administración. Use "Conectar" en RRHH para volver a activarla.',
+          });
+          return;
+        }
         if (!fingerprintMatches(reboundTarget)) {
           res.status(403).json({
             success: false,
@@ -176,6 +184,19 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           return;
         }
 
+        if (matchedDevice.isConnected === false && !decoded.boundDeviceId) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_DEVICE_DISCONNECTED',
+            message: 'Esta terminal fue desconectada por Administración. Use "Conectar" en RRHH para volver a activarla.',
+          });
+          return;
+        }
+        if (matchedDevice.isConnected !== true && (decoded.boundDeviceId || matchedDevice.isConnected === undefined)) {
+          matchedDevice.isConnected = true;
+          devicesDirty = true;
+        }
+
         // Migrar silenciosamente huella legada a la huella V2 estable si coincide vía cabecera legacy
         if (matchedDevice.fingerprintHash !== fingerprintHash && legacyFingerprintHash && matchedDevice.fingerprintHash === legacyFingerprintHash) {
           matchedDevice.fingerprintHash = fingerprintHash;
@@ -191,6 +212,19 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           await saveTenantOperationalSettings(tenant.id, { kioskAuthorizedDevices: devices }).catch(() => {});
         }
       } else {
+        // Bloqueo estricto: si este equipo físico fue bloqueado por Administración, no permitir ni siquiera nueva vinculación
+        const blockedMatch = devices.find(
+          (d) => d.status === 'REVOKED' && (d.deviceId === deviceId || fingerprintMatches(d))
+        );
+        if (blockedMatch) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_DEVICE_REVOKED',
+            message: `El dispositivo "${blockedMatch.name}" está bloqueado por Administración y no puede acceder al sistema.`,
+          });
+          return;
+        }
+
         // Primer enlace: solo permitir si el token incluye un nonce pendiente, no expirado y no usado por otro equipo
         const tokenNonce = decoded.nonce || '';
         const pendingIdx = pending.findIndex((p) => p.nonce === tokenNonce);
@@ -220,14 +254,18 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         }
 
         // Consumir nonce (enlace de un solo uso) y amarrar dispositivo + huella de hardware
+        const cleanSerialId = pendingEntry.hardwareSerial
+          ? pendingEntry.hardwareSerial.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20)
+          : '';
         const newDevice: KioskAuthorizedDevice = {
-          id: `KSK-${deviceId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+          id: cleanSerialId || `KSK-${deviceId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
           name: pendingEntry.name || 'Tablet / Móvil Kiosko',
           hardwareSerial: pendingEntry.hardwareSerial || undefined,
           deviceId,
           fingerprintHash,
           platformLabel,
           status: 'ACTIVE',
+          isConnected: true,
           nonce: tokenNonce,
           boundAt: nowIso,
           lastSeenAt: nowIso,
