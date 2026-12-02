@@ -13118,17 +13118,29 @@
         </div>
       </div>
 
-      <!-- Reloj Digital Central -->
-      <div class="flex flex-col items-center order-3 w-full sm:w-auto sm:order-none pt-1 sm:pt-0 border-t border-slate-800/60 sm:border-t-0">
-        <div class="text-2xl sm:text-3xl lg:text-4xl font-mono font-bold text-white tracking-widest drop-shadow-sm leading-none">
-          {{ kioskClockTime() }}
+      <!-- Reloj Digital Central + Botón Reposo al costado -->
+      <div class="flex items-center justify-center gap-3 order-3 w-full sm:w-auto sm:order-none pt-1.5 sm:pt-0 border-t border-slate-800/60 sm:border-t-0">
+        <div class="flex flex-col items-center">
+          <div class="text-2xl sm:text-3xl lg:text-4xl font-mono font-bold text-white tracking-widest drop-shadow-sm leading-none">
+            {{ kioskClockTime() }}
+          </div>
+          <div class="text-[10px] sm:text-xs text-slate-400 font-medium capitalize mt-0.5">
+            {{ kioskClockDate() }}
+          </div>
         </div>
-        <div class="text-[10px] sm:text-xs text-slate-400 font-medium capitalize mt-0.5">
-          {{ kioskClockDate() }}
-        </div>
+
+        <button type="button" (click)="suspendKioskToStandby()" title="Suspender pantalla sin cerrar la sesión del Kiosko"
+          class="px-2.5 sm:px-3 py-1.5 sm:py-2 min-h-[36px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-amber-300 rounded-xl border border-slate-700/80 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shrink-0">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <span>Reposo</span>
+        </button>
       </div>
 
-      <!-- Estado de Conexión, Botón Instalar App Kiosko y Salida de Supervisor -->
+      <!-- Acciones opcionales (Instalar PWA / Offline / Salir solo en modo PC) -->
+      @if ((isKioskStandaloneRoute() && (kioskInstallPromptEvent() || isIosSafari())) || !kioskWifiOnline() || kioskOfflinePendingCount() > 0 || !isKioskStandaloneRoute()) {
       <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0 flex-wrap justify-end">
         @if (isKioskStandaloneRoute() && kioskInstallPromptEvent()) {
         <button type="button" (click)="installKioskPwa()"
@@ -13145,13 +13157,7 @@
         </div>
         }
 
-        @if (kioskWifiOnline()) {
-        <div
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span class="hidden sm:inline">En Línea</span>
-        </div>
-        } @else {
+        @if (!kioskWifiOnline()) {
         <div
           class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
           <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
@@ -13166,26 +13172,18 @@
         </button>
         }
 
-        <!-- Botón Suspender (Modo Reposo sin cerrar sesión) -->
-        <button type="button" (click)="suspendKioskToStandby()" title="Suspender pantalla sin cerrar la sesión del Kiosko"
-          class="px-2.5 sm:px-3 py-1.5 sm:py-2 min-h-[38px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-amber-300 rounded-xl border border-slate-700/80 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium">
-          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-          </svg>
-          <span class="hidden sm:inline">Reposo</span>
-        </button>
-
-        <!-- Botón de Supervisor / Salida -->
+        @if (!isKioskStandaloneRoute()) {
         <button type="button" (click)="requestKioskExitOrMenu()"
           class="px-3 sm:px-3.5 py-1.5 sm:py-2 min-h-[38px] bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 rounded-xl border border-slate-700/80 hover:border-rose-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shadow-xs">
           <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
           </svg>
-          <span>{{ isKioskStandaloneRoute() ? 'Supervisor' : 'Salir' }}</span>
+          <span>Salir</span>
         </button>
+        }
       </div>
+      }
     </header>
 
     <!-- Overlay Modo Suspendido / Reposo por Inactividad (Reactiva con 1 toque sin pedir contraseña ni nuevo token) -->
@@ -13246,109 +13244,74 @@
         <!-- Columna Izquierda (en Móvil usa 'contents' para reordenar visor, resultado, guía e historial alrededor del teclado) -->
         <div class="contents lg:flex lg:col-span-5 lg:flex-col lg:justify-between lg:gap-4">
 
-          <!-- Visor de Validación Facial (Compacto en Móvil, Grande en Tablet Landscape/Desktop) -->
+          <!-- Visor de Validación Facial (Centrado en Tablet, Móvil y Desktop) -->
           <div
-            class="order-1 lg:order-none relative bg-slate-900/90 rounded-2xl sm:rounded-3xl border border-slate-800/80 overflow-hidden p-3 sm:p-4 lg:p-5 flex flex-row lg:flex-col items-center lg:justify-center gap-3.5 lg:gap-0 min-h-0 lg:min-h-[240px] shadow-xl">
+            class="order-1 lg:order-none relative bg-slate-900/90 rounded-2xl sm:rounded-3xl border border-slate-800/80 overflow-hidden p-4 sm:p-5 flex flex-col items-center justify-center text-center gap-2.5 sm:gap-3 min-h-[165px] sm:min-h-[210px] lg:min-h-[240px] shadow-xl">
             @if (isKioskCameraActive()) {
-            <div class="relative shrink-0">
+            <div class="relative shrink-0 mx-auto">
               <video id="kioskCameraVideo" autoplay playsinline muted
-                class="w-16 h-16 sm:w-24 sm:h-24 lg:w-44 lg:h-44 object-cover rounded-full border-2 lg:border-4 border-amber-500/40 shadow-inner -scale-x-100"></video>
+                class="w-24 h-24 sm:w-32 sm:h-32 lg:w-44 lg:h-44 object-cover rounded-full border-2 lg:border-4 border-amber-500/40 shadow-inner -scale-x-100 mx-auto"></video>
               <div class="absolute inset-0 rounded-full border border-dashed border-amber-400/50 pointer-events-none">
               </div>
             </div>
-            <div class="lg:mt-3 flex flex-col lg:items-center text-left lg:text-center min-w-0">
-              <div class="flex items-center gap-2 text-xs font-medium text-slate-200">
+            <div class="flex flex-col items-center text-center min-w-0">
+              <div class="flex items-center justify-center gap-2 text-xs font-medium text-slate-200">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                 <span>Cámara activa</span>
               </div>
-              <span class="text-[11px] text-slate-400 mt-0.5 truncate">Verificación fotográfica automática</span>
+              <span class="text-[11px] text-slate-400 mt-0.5">Verificación fotográfica automática</span>
             </div>
             } @else {
             <div
-              class="w-14 h-14 sm:w-20 sm:h-20 lg:w-32 lg:h-32 rounded-full bg-slate-800/80 border-2 border-dashed border-slate-700 flex flex-col items-center justify-center text-slate-500 shrink-0">
-              <svg class="w-7 h-7 sm:w-9 sm:h-9 lg:w-12 lg:h-12 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              class="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 rounded-full bg-slate-800/80 border-2 border-dashed border-slate-700 flex flex-col items-center justify-center text-slate-500 shrink-0 mx-auto">
+              <svg class="w-9 h-9 sm:w-11 sm:h-11 lg:w-12 lg:h-12 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                   d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span class="hidden lg:block text-[10px] mt-1 text-slate-400 font-medium">Marcador por DNI</span>
             </div>
-            <div class="lg:mt-3 text-left lg:text-center min-w-0">
-              <div class="text-xs font-medium text-slate-200 lg:hidden">Marcador por DNI</div>
+            <div class="text-center min-w-0">
+              <div class="text-xs font-medium text-slate-200">Marcador por DNI</div>
               <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5">Identifíquese con su DNI para validar su jornada</p>
             </div>
             }
           </div>
 
-          <!-- Tarjeta de Resultado Dinámica (Arriba del teclado en móvil cuando hay respuesta; Guía queda abajo del teclado en móvil) -->
-          @if (!kioskLastPunchResult()) {
-          <div class="order-4 lg:order-none lg:flex-1 flex flex-col">
-            <!-- Guía de Marcaciones -->
-            <div class="bg-slate-900/70 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-800/80 flex-1 flex flex-col justify-center">
-              <h4 class="text-xs sm:text-sm font-semibold text-white mb-2 sm:mb-2.5 flex items-center gap-2">
-                <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>Secuencia Laboral Automática</span>
-              </h4>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-300">
-                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
-                  <span
-                    class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">1°</span>
-                  <span><strong>Ingreso:</strong> Entrada (tolerancia {{ kioskLiveRules()?.toleranceMinutes ?? 15 }} min)</span>
-                </div>
-                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
-                  <span
-                    class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">2°</span>
-                  <span><strong>Refrigerio / Bloque 1:</strong> Salida ({{ kioskLiveRules()?.lunchMinutes ?? 30 }} min)</span>
-                </div>
-                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
-                  <span
-                    class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">3°</span>
-                  <span><strong>Retorno / Bloque 2:</strong> Reingreso</span>
-                </div>
-                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-950/40 border border-slate-800/60">
-                  <span
-                    class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0">4°</span>
-                  <span><strong>Salida:</strong> Cierre y horas extras</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          } @else if (kioskLastPunchResult()?.success) {
+          <!-- Tarjeta de Resultado Dinámica (solo se muestra cuando hay respuesta de marcación) -->
+          @if (kioskLastPunchResult(); as punchRes) {
+            @if (punchRes.success) {
           <div class="order-2 lg:order-none lg:flex-1 flex flex-col">
             <!-- Tarjeta de Confirmación de Éxito -->
             <div
               class="bg-gradient-to-br from-emerald-950/80 via-slate-900 to-slate-950 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-emerald-500/40 shadow-2xl flex-1 flex flex-col justify-between animate-fade">
               <div>
                 <div class="flex items-start gap-3">
-                  @if (kioskLastPunchResult()?.snapshotUrl) {
-                  <img [src]="kioskLastPunchResult()?.snapshotUrl"
+                  @if (punchRes.snapshotUrl) {
+                  <img [src]="punchRes.snapshotUrl"
                     class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-emerald-400 shadow-md shrink-0">
                   } @else {
                   <div
                     class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 font-bold text-base sm:text-lg shrink-0">
-                    {{ kioskLastPunchResult()?.employee?.fullName?.slice(0, 2)?.toUpperCase() || 'PR' }}
+                    {{ punchRes.employee?.fullName?.slice(0, 2)?.toUpperCase() || 'PR' }}
                   </div>
                   }
                   <div class="min-w-0 flex-1">
                     <span
                       class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400 text-slate-950 uppercase tracking-wide mb-1">
-                      ✓ {{ kioskLastPunchResult()?.punchLabel }}
+                      ✓ {{ punchRes.punchLabel }}
                     </span>
                     <h3 class="text-sm sm:text-base font-bold text-white tracking-tight truncate">
-                      {{ kioskLastPunchResult()?.employee?.fullName }}
+                      {{ punchRes.employee?.fullName }}
                     </h3>
                     <p class="text-[11px] sm:text-xs text-slate-300">
-                      {{ kioskLastPunchResult()?.employee?.position || 'Colaborador' }} • DNI {{
-                      kioskLastPunchResult()?.employee?.documentNumber }}
+                      {{ punchRes.employee?.position || 'Colaborador' }} • DNI {{
+                      punchRes.employee?.documentNumber }}
                     </p>
                   </div>
                 </div>
 
                 <div
                   class="mt-2.5 p-2.5 sm:p-3 bg-emerald-950/80 rounded-xl sm:rounded-2xl border border-emerald-800/60 text-xs text-emerald-200">
-                  {{ kioskLastPunchResult()?.message }}
+                  {{ punchRes.message }}
                 </div>
               </div>
 
@@ -13361,7 +13324,7 @@
               </div>
             </div>
           </div>
-          } @else {
+            } @else {
           <div class="order-2 lg:order-none lg:flex-1 flex flex-col">
             <!-- Tarjeta de Error -->
             <div
@@ -13374,7 +13337,7 @@
                 </svg>
                 <div class="min-w-0">
                   <h3 class="text-sm font-bold text-white">No se pudo registrar la marcación</h3>
-                  <p class="text-xs text-rose-300 mt-1">{{ kioskLastPunchResult()?.message }}</p>
+                  <p class="text-xs text-rose-300 mt-1">{{ punchRes.message }}</p>
                 </div>
               </div>
 
@@ -13387,6 +13350,7 @@
               </div>
             </div>
           </div>
+            }
           }
 
           <!-- Historial Rápido de Marcaciones en esta Tablet/Móvil -->
