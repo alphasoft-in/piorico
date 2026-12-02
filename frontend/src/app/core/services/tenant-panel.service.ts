@@ -848,7 +848,7 @@ export class TenantPanelService {
       hardwareSerial?: string | null;
       resolvedDeviceId?: string | null;
       liveData?: {
-        employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string }>;
+        employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string; photoUrl?: string; biometricEnrolled?: boolean; enrolledAt?: string | null }>;
         recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
         shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
         kioskRules: { toleranceMinutes: number; lunchMinutes: number; lunchGraceMinutes: number };
@@ -864,7 +864,7 @@ export class TenantPanelService {
   getKioskLiveData(tenantId = ''): Observable<{
     success: boolean;
     data: {
-      employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string }>;
+      employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string; photoUrl?: string; biometricEnrolled?: boolean; enrolledAt?: string | null }>;
       recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
       shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
       kioskRules: { toleranceMinutes: number; lunchMinutes: number; lunchGraceMinutes: number };
@@ -872,6 +872,42 @@ export class TenantPanelService {
     };
   }> {
     return this.http.get<any>(`${this.apiUrl}/kiosk/live-data`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  kioskEnrollEmployee(
+    tenantId = '',
+    payload: {
+      mode: 'NEW' | 'EXISTING';
+      employeeId?: string;
+      documentType?: 'DNI' | 'CE' | 'PASAPORTE';
+      documentNumber: string;
+      firstName?: string;
+      paternalSurname?: string;
+      maternalSurname?: string;
+      position?: string;
+      department?: string;
+      basicSalary?: number;
+      shiftId?: string;
+      restDay?: string;
+      photoDataUrl?: string | null;
+    }
+  ): Observable<{
+    success: boolean;
+    message: string;
+    data: {
+      employee: { id: string; fullName: string; documentNumber: string; position: string; department?: string; photoUrl?: string; biometricEnrolled: boolean };
+      liveData: {
+        employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string; photoUrl?: string; biometricEnrolled?: boolean; enrolledAt?: string | null }>;
+        recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
+        shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
+        kioskRules: { toleranceMinutes: number; lunchMinutes: number; lunchGraceMinutes: number };
+        summary: { totalActiveEmployees: number; markedTodayCount: number; totalEventsToday: number };
+      };
+    };
+  }> {
+    return this.http.post<any>(`${this.apiUrl}/kiosk/employees/enroll`, payload, {
       headers: this.getHeaders(tenantId),
     });
   }

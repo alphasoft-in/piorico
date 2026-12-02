@@ -194,7 +194,7 @@ router.use(authenticate);
 // Cortafuegos estricto: un token KIOSK_TERMINAL solo puede validar la terminal, cargar datos operativos del kiosko, desbloquear PIN y marcar asistencia
 router.use((req: AuthRequest, res: Response, next: NextFunction): void => {
   if (req.user?.role === 'KIOSK_TERMINAL') {
-    const allowedKioskPaths = ['/kiosk/verify', '/kiosk/live-data', '/kiosk/unlock', '/attendance/punch'];
+    const allowedKioskPaths = ['/kiosk/verify', '/kiosk/live-data', '/kiosk/unlock', '/kiosk/employees/enroll', '/attendance/punch'];
     if (!allowedKioskPaths.includes(req.path)) {
       res.status(403).json({
         success: false,
@@ -5613,7 +5613,20 @@ async function buildKioskLiveData(tenantId: string) {
     ensureAndGetShifts(tenantId),
     prisma.employee.findMany({
       where: { tenantId, status: 'ACTIVE' },
-      select: { id: true, fullName: true, documentNumber: true, position: true, department: true },
+      select: {
+        id: true,
+        fullName: true,
+        documentNumber: true,
+        position: true,
+        department: true,
+        biometric: {
+          select: {
+            faceDescriptor: true,
+            isActive: true,
+            deviceSyncDate: true,
+          },
+        },
+      },
       orderBy: { fullName: 'asc' },
     }),
     prisma.attendanceRecord.findMany({
@@ -5701,7 +5714,19 @@ async function buildKioskLiveData(tenantId: string) {
   const recentPunches = events.slice(0, 12).map(({ ts: _ts, ...rest }) => rest);
 
   return {
-    employees: activeEmployees,
+    employees: activeEmployees.map((e) => {
+      const bioPhoto = e.biometric?.isActive && e.biometric?.faceDescriptor ? e.biometric.faceDescriptor : undefined;
+      return {
+        id: e.id,
+        fullName: e.fullName,
+        documentNumber: e.documentNumber,
+        position: e.position,
+        department: e.department,
+        photoUrl: bioPhoto,
+        biometricEnrolled: Boolean(bioPhoto),
+        enrolledAt: e.biometric?.deviceSyncDate ? e.biometric.deviceSyncDate.toISOString() : null,
+      };
+    }),
     recentPunches,
     shifts: shifts.map((s) => ({
       id: s.id,
@@ -5817,6 +5842,217 @@ router.post('/kiosk/unlock', async (req: AuthRequest, res: Response): Promise<vo
     res.json({ success: true, valid: true, message: 'PIN de supervisor verificado.' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al verificar PIN de supervisor.' });
+  }
+});
+
+// POST /api/v1/tenant/kiosk/employees/enroll - Registrar nuevo colaborador y/o guardar enrolamiento facial desde la tablet Kiosko
+router.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const role = req.user?.role || '';
+    const isKioskRole = role === 'KIOSK_TERMINAL';
+    const isSupervisorRole = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'].includes(role);
+    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance')) === 'TOTAL';
+
+    if (!isKioskRole && !isSupervisorRole && !hasAttendanceTotal) {
+      res.status(403).json({ success: false, message: 'No autorizado para registrar o enrolar colaboradores desde el Kiosko.' });
+      return;
+    }
+
+    const tenantId = getTenantId(req);
+    const body = req.body || {};
+    const mode: 'NEW' | 'EXISTING' = body.mode === 'EXISTING' ? 'EXISTING' : 'NEW';
+    const cleanDoc = String(body.documentNumber || '').trim().replace(/\s+/g, '');
+
+    if (!cleanDoc && mode === 'NEW') {
+      res.status(400).json({ success: false, message: 'Ingrese el DNI / documento del colaborador.' });
+      return;
+    }
+
+    const rawPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl.trim() : '';
+    const hasPhoto = Boolean(rawPhoto);
+    if (hasPhoto) {
+      if (!rawPhoto.startsWith('data:image/')) {
+        res.status(400).json({ success: false, message: 'Formato de captura facial inválido.' });
+        return;
+      }
+      if (rawPhoto.length > 1_800_000) {
+        res.status(400).json({ success: false, message: 'La fotografía facial supera el tamaño máximo permitido.' });
+        return;
+      }
+    }
+
+    let employee: { id: string; fullName: string; documentNumber: string; position: string; department: string | null } | null = null;
+
+    if (mode === 'EXISTING') {
+      const empId = typeof body.employeeId === 'string' ? body.employeeId.trim() : '';
+      if (empId) {
+        employee = await prisma.employee.findFirst({
+          where: { id: empId, tenantId, status: 'ACTIVE' },
+          select: { id: true, fullName: true, documentNumber: true, position: true, department: true },
+        });
+      }
+      if (!employee && cleanDoc) {
+        employee = await prisma.employee.findFirst({
+          where: { tenantId, documentNumber: cleanDoc, status: 'ACTIVE' },
+          select: { id: true, fullName: true, documentNumber: true, position: true, department: true },
+        });
+      }
+      if (!employee) {
+        res.status(404).json({ success: false, message: 'Colaborador activo no encontrado.' });
+        return;
+      }
+      if (!hasPhoto) {
+        res.status(400).json({ success: false, message: 'Capture la fotografía facial antes de guardar el enrolamiento.' });
+        return;
+      }
+    } else {
+      if (cleanDoc.length < 4 || cleanDoc.length > 20) {
+        res.status(400).json({ success: false, message: 'El número de documento debe tener entre 4 y 20 caracteres.' });
+        return;
+      }
+
+      const firstName = String(body.firstName || '').trim();
+      const paternalSurname = String(body.paternalSurname || '').trim();
+      const maternalSurname = String(body.maternalSurname || '').trim();
+      const position = String(body.position || '').trim();
+      const department = String(body.department || '').trim() || 'Operaciones';
+      const documentType = ['DNI', 'CE', 'PASAPORTE'].includes(String(body.documentType || '').toUpperCase())
+        ? String(body.documentType).toUpperCase()
+        : 'DNI';
+      const parsedSalary = Number(body.basicSalary);
+      const basicSalary = Number.isFinite(parsedSalary) && parsedSalary >= 1230 ? parsedSalary : 1230;
+
+      if (!firstName || !paternalSurname || !maternalSurname || !position) {
+        res.status(400).json({
+          success: false,
+          message: 'Complete nombres, ambos apellidos y cargo del colaborador.',
+        });
+        return;
+      }
+
+      const existing = await prisma.employee.findUnique({
+        where: { tenantId_documentNumber: { tenantId, documentNumber: cleanDoc } },
+        select: { id: true },
+      });
+
+      if (!existing) {
+        const [tenant, activeCount] = await Promise.all([
+          prisma.tenant.findUnique({ where: { id: tenantId }, select: { maxEmployees: true, status: true } }),
+          prisma.employee.count({ where: { tenantId, status: { not: 'TERMINATED' } } }),
+        ]);
+        if (!tenant || tenant.status === 'SUSPENDED') {
+          res.status(403).json({ success: false, message: 'Empresa suspendida o no encontrada.' });
+          return;
+        }
+        if (activeCount >= tenant.maxEmployees) {
+          res.status(400).json({
+            success: false,
+            message: `Límite máximo de colaboradores alcanzado (${tenant.maxEmployees}).`,
+          });
+          return;
+        }
+      }
+
+      const fullName = `${paternalSurname} ${maternalSurname}, ${firstName}`.toUpperCase();
+      employee = await prisma.employee.upsert({
+        where: { tenantId_documentNumber: { tenantId, documentNumber: cleanDoc } },
+        update: {
+          documentType,
+          firstName: firstName.toUpperCase(),
+          paternalSurname: paternalSurname.toUpperCase(),
+          maternalSurname: maternalSurname.toUpperCase(),
+          fullName,
+          position,
+          department,
+          basicSalary,
+          status: 'ACTIVE',
+          terminationDate: null,
+          terminationReason: null,
+        },
+        create: {
+          tenantId,
+          documentType,
+          documentNumber: cleanDoc,
+          firstName: firstName.toUpperCase(),
+          paternalSurname: paternalSurname.toUpperCase(),
+          maternalSurname: maternalSurname.toUpperCase(),
+          fullName,
+          position,
+          department,
+          basicSalary,
+          hireDate: new Date(),
+          regime: 'DL_728',
+          pensionSystem: 'ONP',
+          status: 'ACTIVE',
+        },
+        select: { id: true, fullName: true, documentNumber: true, position: true, department: true },
+      });
+
+      const shiftId = typeof body.shiftId === 'string' ? body.shiftId.trim() : '';
+      const restDay = typeof body.restDay === 'string' && body.restDay.trim() ? body.restDay.trim() : 'Domingo';
+      if (shiftId) {
+        await assignEmployeeShiftInDb(tenantId, employee.id, shiftId, restDay).catch(() => {});
+      }
+    }
+
+    if (hasPhoto && employee) {
+      await prisma.employeeBiometric.upsert({
+        where: { employeeId: employee.id },
+        update: {
+          faceDescriptor: rawPhoto,
+          deviceSyncDate: new Date(),
+          isActive: true,
+        },
+        create: {
+          employeeId: employee.id,
+          faceDescriptor: rawPhoto,
+          deviceSyncDate: new Date(),
+          isActive: true,
+        },
+      });
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || req.user?.kioskDeviceName || 'kiosk-tablet',
+        userRole: role || 'KIOSK_TERMINAL',
+        action: 'KIOSK_EMPLOYEE_ENROLLED',
+        resource: 'EMPLOYEE',
+        details: JSON.stringify({
+          mode,
+          employeeId: employee.id,
+          documentNumber: employee.documentNumber,
+          fullName: employee.fullName,
+          biometricCaptured: hasPhoto,
+          kioskDeviceId: req.user?.kioskDeviceId || null,
+        }),
+      },
+    }).catch(() => {});
+
+    const liveData = await buildKioskLiveData(tenantId);
+
+    res.status(mode === 'NEW' ? 201 : 200).json({
+      success: true,
+      message:
+        mode === 'NEW'
+          ? hasPhoto
+            ? `Colaborador ${employee.fullName} registrado y enrolado biométricamente.`
+            : `Colaborador ${employee.fullName} registrado correctamente.`
+          : `Rostro de ${employee.fullName} enrolado en esta terminal.`,
+      data: {
+        employee: {
+          ...employee,
+          photoUrl: hasPhoto ? rawPhoto : undefined,
+          biometricEnrolled: hasPhoto,
+        },
+        liveData,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al enrolar colaborador desde Kiosko:', error);
+    res.status(500).json({ success: false, message: 'Error interno al guardar colaborador o enrolamiento biométrico.' });
   }
 });
 

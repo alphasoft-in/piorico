@@ -1572,6 +1572,23 @@ export class App implements OnInit {
   isKioskCameraActive = signal<boolean>(false);
   kioskCameraSnapshot = signal<string | null>(null);
   kioskCameraStream: MediaStream | null = null;
+  isKioskQuickEnrollModalOpen = signal<boolean>(false);
+  kioskQuickEnrollMode = signal<'NEW' | 'EXISTING'>('NEW');
+  kioskQuickDocType = signal<'DNI' | 'CE' | 'PASAPORTE'>('DNI');
+  kioskQuickDocNumber = signal<string>('');
+  kioskQuickFirstName = signal<string>('');
+  kioskQuickPaternalSurname = signal<string>('');
+  kioskQuickMaternalSurname = signal<string>('');
+  kioskQuickPosition = signal<string>('Atención al Cliente / Cajero');
+  kioskQuickDepartment = signal<string>('Operaciones');
+  kioskQuickShiftId = signal<string>('');
+  kioskQuickRestDay = signal<string>('Domingo');
+  kioskQuickSelectedEmployeeId = signal<string>('');
+  kioskQuickPhotoPreview = signal<string | null>(null);
+  isKioskQuickCameraActive = signal<boolean>(false);
+  kioskQuickCameraError = signal<string | null>(null);
+  isSavingKioskQuickEnroll = signal<boolean>(false);
+  kioskQuickCameraStream: MediaStream | null = null;
   kioskClockInterval: any = null;
   kioskAutoResetTimer: any = null;
   kioskExitPinModalOpen = signal<boolean>(false);
@@ -7460,6 +7477,7 @@ export class App implements OnInit {
         !this.kioskSuspended() &&
         !this.isKioskPunching() &&
         !this.kioskExitPinModalOpen() &&
+        !this.isKioskQuickEnrollModalOpen() &&
         !this.kioskSupervisorUnlocked() &&
         Date.now() - this.kioskLastInteractionMs >= this.kioskIdleTimeoutSec * 1000
       ) {
@@ -7494,6 +7512,8 @@ export class App implements OnInit {
     this.isAttendanceKioskOpen.set(false);
     this.kioskSuspended.set(false);
     this.kioskExitPinModalOpen.set(false);
+    this.isKioskQuickEnrollModalOpen.set(false);
+    this.stopKioskQuickCamera();
     if (typeof window !== 'undefined') {
       try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch {}
     }
@@ -7522,6 +7542,8 @@ export class App implements OnInit {
 
   suspendKioskToStandby(): void {
     if (!this.isAttendanceKioskOpen() || this.kioskSuspended()) return;
+    this.isKioskQuickEnrollModalOpen.set(false);
+    this.stopKioskQuickCamera();
     this.kioskSuspended.set(true);
     this.stopKioskCamera();
   }
@@ -7695,11 +7717,22 @@ export class App implements OnInit {
       try {
         bioMap = JSON.parse(localStorage.getItem('piorico_biometric_photos') || '{}') || {};
       } catch {}
-      const mapped = liveData.employees.map((e: any) => ({
-        ...e,
-        status: 'ACTIVE',
-        photoUrl: bioMap[e.documentNumber]?.photoUrl || bioMap[e.id]?.photoUrl || e.photoUrl || undefined,
-      }));
+      const mapped = liveData.employees.map((e: any) => {
+        let docBioPhoto: string | undefined;
+        try {
+          const perDoc = localStorage.getItem(`piorico_bio_${e.documentNumber}`);
+          if (perDoc) {
+            docBioPhoto = JSON.parse(perDoc)?.photoUrl;
+          }
+        } catch {}
+        const resolvedPhoto = e.photoUrl || docBioPhoto || bioMap[e.documentNumber]?.photoUrl || bioMap[e.id]?.photoUrl || undefined;
+        return {
+          ...e,
+          status: 'ACTIVE',
+          photoUrl: resolvedPhoto,
+          biometricEnrolled: Boolean(e.biometricEnrolled || resolvedPhoto),
+        };
+      });
       if (this.isKioskStandaloneRoute() || this.tenantEmployees().length === 0) {
         this.tenantEmployees.set(mapped);
       }
@@ -8277,6 +8310,219 @@ export class App implements OnInit {
     } catch (_) {
       return null;
     }
+  }
+
+  openKioskQuickEnrollModal(mode: 'NEW' | 'EXISTING' = 'NEW'): void {
+    this.kioskLastInteractionMs = Date.now();
+    this.playKioskSound('click');
+    this.triggerKioskHaptic(10);
+    this.kioskQuickEnrollMode.set(mode);
+    this.kioskQuickDocType.set('DNI');
+    this.kioskQuickDocNumber.set('');
+    this.kioskQuickFirstName.set('');
+    this.kioskQuickPaternalSurname.set('');
+    this.kioskQuickMaternalSurname.set('');
+    this.kioskQuickPosition.set('Atención al Cliente / Cajero');
+    this.kioskQuickDepartment.set('Operaciones');
+    this.kioskQuickShiftId.set(this.officialShifts()[0]?.id || '');
+    this.kioskQuickRestDay.set('Domingo');
+    const firstActive = this.tenantEmployees().find((e) => e.status === 'ACTIVE');
+    this.kioskQuickSelectedEmployeeId.set(firstActive?.id || '');
+    this.kioskQuickPhotoPreview.set(null);
+    this.kioskQuickCameraError.set(null);
+    this.isSavingKioskQuickEnroll.set(false);
+    this.isKioskQuickEnrollModalOpen.set(true);
+
+    this.refreshKioskLiveData();
+    this.stopKioskCamera();
+    setTimeout(() => this.startKioskQuickCamera(), 150);
+  }
+
+  closeKioskQuickEnrollModal(): void {
+    this.kioskLastInteractionMs = Date.now();
+    this.stopKioskQuickCamera();
+    this.isKioskQuickEnrollModalOpen.set(false);
+    if (this.isAttendanceKioskOpen() && !this.kioskSuspended()) {
+      setTimeout(() => this.startKioskCamera(), 150);
+    }
+  }
+
+  switchKioskQuickEnrollMode(mode: 'NEW' | 'EXISTING'): void {
+    this.kioskLastInteractionMs = Date.now();
+    this.kioskQuickEnrollMode.set(mode);
+    if (mode === 'EXISTING' && !this.kioskQuickSelectedEmployeeId()) {
+      const firstActive = this.tenantEmployees().find((e) => e.status === 'ACTIVE');
+      if (firstActive) this.kioskQuickSelectedEmployeeId.set(firstActive.id);
+    }
+    if (!this.kioskQuickPhotoPreview() && !this.isKioskQuickCameraActive()) {
+      setTimeout(() => this.startKioskQuickCamera(), 100);
+    }
+  }
+
+  startKioskQuickCamera(): void {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.isKioskQuickCameraActive.set(false);
+      this.kioskQuickCameraError.set('Este dispositivo no permite acceso directo a la cámara.');
+      return;
+    }
+    this.kioskQuickCameraError.set(null);
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } },
+      audio: false,
+    }).then((stream) => {
+      this.stopKioskQuickCamera();
+      this.kioskQuickCameraStream = stream;
+      this.isKioskQuickCameraActive.set(true);
+      setTimeout(() => {
+        const videoEl = document.getElementById('kioskQuickEnrollVideo') as HTMLVideoElement | null;
+        if (videoEl) {
+          videoEl.srcObject = stream;
+          videoEl.play().catch(() => {});
+        }
+      }, 150);
+    }).catch(() => {
+      this.isKioskQuickCameraActive.set(false);
+      this.kioskQuickCameraError.set('Permiso de cámara denegado o cámara ocupada.');
+    });
+  }
+
+  stopKioskQuickCamera(): void {
+    if (this.kioskQuickCameraStream) {
+      this.kioskQuickCameraStream.getTracks().forEach((t) => t.stop());
+      this.kioskQuickCameraStream = null;
+    }
+    this.isKioskQuickCameraActive.set(false);
+  }
+
+  private captureKioskQuickSnapshotFromVideo(): string | null {
+    try {
+      const videoEl = document.getElementById('kioskQuickEnrollVideo') as HTMLVideoElement | null;
+      if (!videoEl || !this.isKioskQuickCameraActive() || videoEl.videoWidth === 0) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 320;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const minDim = Math.min(videoEl.videoWidth, videoEl.videoHeight);
+      const startX = (videoEl.videoWidth - minDim) / 2;
+      const startY = (videoEl.videoHeight - minDim) / 2;
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      return canvas.toDataURL('image/jpeg', 0.80);
+    } catch {
+      return null;
+    }
+  }
+
+  captureKioskQuickPhoto(): void {
+    this.kioskLastInteractionMs = Date.now();
+    const photo = this.captureKioskQuickSnapshotFromVideo();
+    if (!photo) {
+      this.showToast('Espere un momento a que la cámara enfoque o verifique permisos.', 'warning');
+      return;
+    }
+    this.kioskQuickPhotoPreview.set(photo);
+    this.playKioskSound('click');
+    this.triggerKioskHaptic(15);
+    this.stopKioskQuickCamera();
+  }
+
+  retakeKioskQuickPhoto(): void {
+    this.kioskLastInteractionMs = Date.now();
+    this.kioskQuickPhotoPreview.set(null);
+    setTimeout(() => this.startKioskQuickCamera(), 100);
+  }
+
+  getSelectedKioskQuickEmployee(): Employee | undefined {
+    const id = this.kioskQuickSelectedEmployeeId();
+    return this.tenantEmployees().find((e) => e.id === id);
+  }
+
+  submitKioskQuickEnroll(): void {
+    this.kioskLastInteractionMs = Date.now();
+    const mode = this.kioskQuickEnrollMode();
+    let photo = this.kioskQuickPhotoPreview();
+    if (!photo && this.isKioskQuickCameraActive()) {
+      photo = this.captureKioskQuickSnapshotFromVideo();
+      if (photo) this.kioskQuickPhotoPreview.set(photo);
+    }
+
+    if (mode === 'EXISTING') {
+      const selected = this.getSelectedKioskQuickEmployee();
+      if (!selected) {
+        this.showToast('Seleccione un colaborador activo.', 'warning');
+        return;
+      }
+      if (!photo) {
+        this.showToast('Capture primero la fotografía facial del colaborador.', 'warning');
+        return;
+      }
+    } else {
+      const cleanDoc = this.kioskQuickDocNumber().trim().replace(/\s+/g, '');
+      const firstName = this.kioskQuickFirstName().trim();
+      const paternalSurname = this.kioskQuickPaternalSurname().trim();
+      const maternalSurname = this.kioskQuickMaternalSurname().trim();
+      const position = this.kioskQuickPosition().trim();
+
+      if (cleanDoc.length < 4) {
+        this.showToast('Ingrese un número de documento válido (mínimo 4 dígitos).', 'warning');
+        return;
+      }
+      if (!firstName || !paternalSurname || !maternalSurname || !position) {
+        this.showToast('Complete nombres, ambos apellidos y cargo del colaborador.', 'warning');
+        return;
+      }
+    }
+
+    const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id || '';
+    const selectedEmp = this.getSelectedKioskQuickEmployee();
+    this.isSavingKioskQuickEnroll.set(true);
+
+    this.tenantPanelService.kioskEnrollEmployee(tenantId, {
+      mode,
+      employeeId: mode === 'EXISTING' ? selectedEmp?.id : undefined,
+      documentType: this.kioskQuickDocType(),
+      documentNumber: mode === 'EXISTING' ? (selectedEmp?.documentNumber || '') : this.kioskQuickDocNumber().trim().replace(/\s+/g, ''),
+      firstName: this.kioskQuickFirstName().trim(),
+      paternalSurname: this.kioskQuickPaternalSurname().trim(),
+      maternalSurname: this.kioskQuickMaternalSurname().trim(),
+      position: this.kioskQuickPosition().trim(),
+      department: this.kioskQuickDepartment().trim() || 'Operaciones',
+      shiftId: this.kioskQuickShiftId() || undefined,
+      restDay: this.kioskQuickRestDay() || 'Domingo',
+      photoDataUrl: photo,
+    }).subscribe({
+      next: (res) => {
+        this.isSavingKioskQuickEnroll.set(false);
+        if (res.success && res.data) {
+          const enrolledEmp = res.data.employee;
+          if (photo && enrolledEmp?.documentNumber) {
+            try {
+              localStorage.setItem(`piorico_bio_${enrolledEmp.documentNumber}`, JSON.stringify({
+                photoUrl: photo,
+                enrolledAt: new Date().toISOString(),
+                score: 98,
+              }));
+            } catch {}
+          }
+          if (res.data.liveData) {
+            this.applyKioskLiveData(res.data.liveData);
+          }
+          this.playKioskSound('success');
+          this.triggerKioskHaptic(25);
+          this.showToast(res.message || 'Colaborador enrolado correctamente.', 'success');
+          this.closeKioskQuickEnrollModal();
+        }
+      },
+      error: (err) => {
+        this.isSavingKioskQuickEnroll.set(false);
+        this.playKioskSound('error');
+        this.showToast(err.error?.message || 'No se pudo registrar o enrolar al colaborador.', 'error');
+      },
+    });
   }
 
   playKioskSound(type: 'click' | 'success' | 'error'): void {

@@ -13139,8 +13139,8 @@
         </div>
       </div>
 
-      <!-- Reloj Digital Central + Botón Reposo al costado -->
-      <div class="flex items-center justify-center gap-3 order-3 w-full sm:w-auto sm:order-none pt-1.5 sm:pt-0 border-t border-slate-800/60 sm:border-t-0">
+      <!-- Reloj Digital Central + Botón Reposo + Botón Enrolar al costado -->
+      <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 order-3 w-full sm:w-auto sm:order-none pt-1.5 sm:pt-0 border-t border-slate-800/60 sm:border-t-0">
         <div class="flex flex-col items-center">
           <div class="text-2xl sm:text-3xl lg:text-4xl font-mono font-bold text-white tracking-widest drop-shadow-sm leading-none">
             {{ kioskClockTime() }}
@@ -13150,14 +13150,25 @@
           </div>
         </div>
 
-        <button type="button" (click)="suspendKioskToStandby()" title="Suspender pantalla sin cerrar la sesión del Kiosko"
-          class="px-2.5 sm:px-3 py-1.5 sm:py-2 min-h-[36px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-amber-300 rounded-xl border border-slate-700/80 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shrink-0">
-          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-          </svg>
-          <span>Reposo</span>
-        </button>
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button type="button" (click)="suspendKioskToStandby()" title="Suspender pantalla sin cerrar la sesión del Kiosko"
+            class="px-2.5 sm:px-3 py-1.5 sm:py-2 min-h-[36px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-amber-300 rounded-xl border border-slate-700/80 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shrink-0">
+            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+            <span>Reposo</span>
+          </button>
+
+          <button type="button" (click)="openKioskQuickEnrollModal('NEW')" title="Registrar nuevo colaborador y capturar enrolamiento facial"
+            class="px-2.5 sm:px-3 py-1.5 sm:py-2 min-h-[36px] bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-emerald-200 rounded-xl border border-emerald-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium shrink-0">
+            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+            </svg>
+            <span>Nuevo / Enrolar</span>
+          </button>
+        </div>
       </div>
 
       <!-- Acciones opcionales (Instalar PWA / Offline / Salir solo en modo PC) -->
@@ -13540,6 +13551,235 @@
             Confirmar PIN
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Modal Rápido de Registro de Colaborador + Enrolamiento Facial en Tablet Kiosko -->
+  @if (isKioskQuickEnrollModalOpen()) {
+  <div class="fixed inset-0 z-60 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-fade">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 shadow-2xl text-slate-100">
+      <!-- Header -->
+      <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-800 mb-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-semibold text-white truncate">Registro y Enrolamiento Facial</h3>
+            <p class="text-[11px] sm:text-xs text-slate-400 truncate">Alta rápida de personal y captura biométrica directa en tablet</p>
+          </div>
+        </div>
+        <button type="button" (click)="closeKioskQuickEnrollModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Selector de Modo: Nuevo Colaborador vs Existente -->
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-950/90 border border-slate-800 mb-4">
+        <button type="button" (click)="switchKioskQuickEnrollMode('NEW')"
+          [class]="kioskQuickEnrollMode() === 'NEW'
+            ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500 text-slate-950 shadow-sm transition cursor-pointer'
+            : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 transition cursor-pointer'">
+          Nuevo Colaborador
+        </button>
+        <button type="button" (click)="switchKioskQuickEnrollMode('EXISTING')"
+          [class]="kioskQuickEnrollMode() === 'EXISTING'
+            ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-amber-500 text-slate-950 shadow-sm transition cursor-pointer'
+            : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 transition cursor-pointer'">
+          Enrolar Existente
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start">
+        <!-- Columna Cámara Biométrica -->
+        <div class="md:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 flex flex-col items-center text-center gap-3">
+          @if (kioskQuickPhotoPreview(); as capturedImg) {
+          <div class="relative">
+            <img [src]="capturedImg" alt="Captura facial"
+              class="w-36 h-36 sm:w-40 sm:h-40 rounded-full object-cover border-4 border-emerald-400/70 shadow-lg" />
+            <span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-bold uppercase tracking-wider shadow">
+              Capturado
+            </span>
+          </div>
+          <button type="button" (click)="retakeKioskQuickPhoto()"
+            class="w-full py-2.5 px-3 min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Volver a Tomar</span>
+          </button>
+          } @else {
+          <div class="relative w-36 h-36 sm:w-40 sm:h-40 rounded-full overflow-hidden bg-slate-900 border-2 border-dashed border-amber-500/50 flex items-center justify-center">
+            @if (isKioskQuickCameraActive()) {
+            <video id="kioskQuickEnrollVideo" autoplay playsinline muted
+              class="w-full h-full object-cover -scale-x-100"></video>
+            } @else {
+            <svg class="w-12 h-12 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            }
+          </div>
+
+          @if (kioskQuickCameraError()) {
+          <p class="text-[11px] text-rose-400 leading-snug">{{ kioskQuickCameraError() }}</p>
+          <button type="button" (click)="startKioskQuickCamera()"
+            class="w-full py-2.5 px-3 min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-medium border border-slate-700 transition cursor-pointer">
+            Reintentar Cámara
+          </button>
+          } @else {
+          <p class="text-[11px] text-slate-400 leading-snug">Ubique el rostro al centro del círculo con buena iluminación</p>
+          <button type="button" (click)="captureKioskQuickPhoto()" [disabled]="!isKioskQuickCameraActive()"
+            class="w-full py-2.5 px-3 min-h-[42px] rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Capturar Rostro</span>
+          </button>
+          }
+          }
+        </div>
+
+        <!-- Columna Formulario -->
+        <div class="md:col-span-7 space-y-3">
+          @if (kioskQuickEnrollMode() === 'NEW') {
+          <div class="grid grid-cols-12 gap-2.5">
+            <div class="col-span-4">
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Tipo *</label>
+              <div class="relative">
+                <select [ngModel]="kioskQuickDocType()" (ngModelChange)="kioskQuickDocType.set($event)"
+                  class="w-full appearance-none pl-3 pr-8 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+                  <option value="DNI">DNI</option>
+                  <option value="CE">CE</option>
+                  <option value="PASAPORTE">PAS</option>
+                </select>
+                <svg class="w-4 h-4 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+            <div class="col-span-8">
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">N° Documento (DNI / CE) *</label>
+              <input type="text" maxlength="20" inputmode="numeric" [ngModel]="kioskQuickDocNumber()"
+                (ngModelChange)="kioskQuickDocNumber.set($event)" placeholder="Ej. 71234567"
+                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white font-mono outline-none focus:border-emerald-400 transition">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-slate-300 mb-1">Nombres *</label>
+            <input type="text" [ngModel]="kioskQuickFirstName()" (ngModelChange)="kioskQuickFirstName.set($event)"
+              placeholder="Ej. María Fernanda"
+              class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Apellido Paterno *</label>
+              <input type="text" [ngModel]="kioskQuickPaternalSurname()" (ngModelChange)="kioskQuickPaternalSurname.set($event)"
+                placeholder="Ej. Quispe"
+                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Apellido Materno *</label>
+              <input type="text" [ngModel]="kioskQuickMaternalSurname()" (ngModelChange)="kioskQuickMaternalSurname.set($event)"
+                placeholder="Ej. Flores"
+                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Cargo / Puesto *</label>
+              <input type="text" [ngModel]="kioskQuickPosition()" (ngModelChange)="kioskQuickPosition.set($event)"
+                placeholder="Ej. Cocinero / Caja / Horno"
+                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Turno Inicial</label>
+              <div class="relative">
+                <select [ngModel]="kioskQuickShiftId()" (ngModelChange)="kioskQuickShiftId.set($event)"
+                  class="w-full appearance-none pl-3 pr-9 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+                  @for (s of officialShifts(); track s.id) {
+                  <option [value]="s.id">{{ s.name }} ({{ s.hours }})</option>
+                  }
+                </select>
+                <svg class="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+          </div>
+          } @else {
+          <div>
+            <label class="block text-[11px] font-medium text-slate-300 mb-1">Seleccionar Colaborador Activo *</label>
+            <div class="relative">
+              <select [ngModel]="kioskQuickSelectedEmployeeId()" (ngModelChange)="kioskQuickSelectedEmployeeId.set($event)"
+                class="w-full appearance-none pl-3 pr-9 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-amber-400 transition">
+                @for (emp of tenantEmployees(); track emp.id) {
+                <option [value]="emp.id">
+                  {{ emp.fullName }} — {{ emp.documentNumber }} {{ emp.photoUrl ? '(Con rostro)' : '(Pendiente)' }}
+                </option>
+                }
+              </select>
+              <svg class="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
+
+          @if (getSelectedKioskQuickEmployee(); as selEmp) {
+          <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center gap-3">
+            @if (selEmp.photoUrl) {
+            <img [src]="selEmp.photoUrl" alt="Foto actual" class="w-12 h-12 rounded-full object-cover border border-emerald-500/40 shrink-0" />
+            } @else {
+            <div class="w-12 h-12 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center font-bold text-sm shrink-0">
+              {{ selEmp.fullName.charAt(0) }}
+            </div>
+            }
+            <div class="min-w-0 flex-1">
+              <div class="text-xs sm:text-sm font-semibold text-white truncate">{{ selEmp.fullName }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">{{ selEmp.position }} • DNI {{ selEmp.documentNumber }}</div>
+              <div class="text-[10px] mt-1 font-medium"
+                [class]="selEmp.photoUrl ? 'text-emerald-400' : 'text-amber-400'">
+                {{ selEmp.photoUrl ? 'Enrolamiento previo registrado (puede actualizarlo)' : 'Sin captura biométrica guardada' }}
+              </div>
+            </div>
+          </div>
+          }
+          }
+        </div>
+      </div>
+
+      <!-- Botones Footer -->
+      <div class="flex items-center justify-end gap-2.5 pt-4 mt-4 border-t border-slate-800">
+        <button type="button" (click)="closeKioskQuickEnrollModal()" [disabled]="isSavingKioskQuickEnroll()"
+          class="px-4 py-2.5 min-h-[42px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" (click)="submitKioskQuickEnroll()" [disabled]="isSavingKioskQuickEnroll()"
+          class="px-5 py-2.5 min-h-[42px] bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-bold rounded-xl text-xs sm:text-sm transition shadow-md cursor-pointer flex items-center gap-2">
+          @if (isSavingKioskQuickEnroll()) {
+          <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+          </svg>
+          <span>Guardando...</span>
+          } @else {
+          <span>{{ kioskQuickEnrollMode() === 'NEW' ? 'Guardar y Enrolar' : 'Guardar Enrolamiento' }}</span>
+          }
+        </button>
       </div>
     </div>
   </div>
