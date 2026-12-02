@@ -13627,6 +13627,10 @@
             <div class="flex gap-2">
               <input type="text" readonly [value]="kioskProvisionUrl()"
                 class="flex-1 text-xs font-mono bg-slate-50 border border-blue-200 rounded-xl px-3 py-2 text-slate-700 select-all outline-none">
+              <a [href]="kioskProvisionUrl()"
+                class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer shrink-0 transition inline-flex items-center">
+                Abrir Kiosko
+              </a>
               <button type="button" (click)="copyKioskProvisionUrl()"
                 class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium cursor-pointer shrink-0 transition">
                 Copiar

@@ -5155,6 +5155,22 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
       modified = true;
     }
 
+    // Si un administrador autenticado hace clic en "Conectar" directamente desde la misma tablet/móvil, adoptar su ID y huella V2 estable sin duplicar equipo
+    if (req.body?.adoptCurrentDevice === true) {
+      const headerDeviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
+      const headerFp = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
+      const headerPlatform = String(req.headers['x-kiosk-device-platform'] || '').trim().slice(0, 80);
+      if (headerDeviceId.length >= 12 && headerFp.length >= 12) {
+        if (target.deviceId !== headerDeviceId || target.fingerprintHash !== headerFp) {
+          target.deviceId = headerDeviceId;
+          target.fingerprintHash = headerFp;
+          if (headerPlatform) target.platformLabel = headerPlatform;
+          target.lastSeenAt = new Date().toISOString();
+          modified = true;
+        }
+      }
+    }
+
     const saved = modified
       ? await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices })
       : settings;

@@ -7900,23 +7900,43 @@ export class App implements OnInit {
   reconnectKioskDevice(dev: KioskAuthorizedDevice): void {
     const tenant = this.currentTenant();
     if (!tenant) return;
+
+    const localId = this.tenantPanelService.getLocalKioskDeviceIdentity();
+    const sameIdOrFp =
+      dev.deviceId === localId.deviceId ||
+      dev.fingerprintHash === localId.fingerprintHash ||
+      dev.fingerprintHash === localId.legacyFingerprintHash;
+    const devOs = (dev.platformLabel || '').split(' - ')[0].trim().toLowerCase();
+    const localOs = (localId.platformLabel || '').split(' - ')[0].trim().toLowerCase();
+    const sameTabletPlatform = !this.isDesktopOrLaptop() && !!devOs && devOs === localOs;
+    const shouldAutoOpenHere = sameIdOrFp || sameTabletPlatform;
+
     this.isGeneratingKioskLink.set(true);
-    this.tenantPanelService.reconnectKioskDevice(tenant.id, dev.deviceId).subscribe({
+    this.tenantPanelService.reconnectKioskDevice(tenant.id, dev.deviceId, shouldAutoOpenHere).subscribe({
       next: (res) => {
         this.isGeneratingKioskLink.set(false);
         if (res.success && res.data) {
+          this.kioskAuthorizedDevices.set(res.data.devices || []);
           const origin = typeof window !== 'undefined' ? window.location.origin : '';
           const fullUrl = `${origin}${res.data.activationPath}`;
+
+          if (shouldAutoOpenHere && typeof window !== 'undefined') {
+            this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', res.data.kioskToken);
+            this.isKioskProvisionModalOpen.set(false);
+            this.showToast(`Conectando ${dev.name} al Kiosko Biométrico...`, 'success');
+            window.location.assign(res.data.activationPath);
+            return;
+          }
+
           this.kioskProvisionLabel.set(`Reconexión directa: ${dev.id} · ${dev.name}`);
           this.kioskProvisionUrl.set(fullUrl);
           this.updateKioskProvisionQr(fullUrl);
-          this.kioskAuthorizedDevices.set(res.data.devices || []);
           this.showToast(`QR y enlace listos para reconectar ${dev.name} (${dev.id}).`, 'success');
         }
       },
       error: (err) => {
         this.isGeneratingKioskLink.set(false);
-        this.showToast(err.error?.message || 'No se pudo generar enlace de reconexión.', 'error');
+        this.showToast(err.error?.message || 'No se pudo conectar el dispositivo.', 'error');
       }
     });
   }

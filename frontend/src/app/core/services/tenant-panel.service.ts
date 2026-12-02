@@ -716,7 +716,8 @@ export class TenantPanelService {
 
   reconnectKioskDevice(
     tenantId: string,
-    deviceId: string
+    deviceId: string,
+    adoptCurrentDevice = false
   ): Observable<{
     success: boolean;
     message: string;
@@ -729,9 +730,17 @@ export class TenantPanelService {
       devices: KioskAuthorizedDevice[];
     };
   }> {
-    return this.http.post<any>(`${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}/reconnect-link`, {}, {
-      headers: this.getHeaders(tenantId),
-    });
+    let headers = this.getHeaders(tenantId);
+    const identity = this.getLocalKioskDeviceIdentity();
+    if (identity.deviceId) headers = headers.set('X-Kiosk-Device-Id', identity.deviceId);
+    if (identity.fingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint', identity.fingerprintHash);
+    if (identity.legacyFingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint-Legacy', identity.legacyFingerprintHash);
+    if (identity.platformLabel) headers = headers.set('X-Kiosk-Device-Platform', identity.platformLabel);
+    return this.http.post<any>(
+      `${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}/reconnect-link`,
+      { adoptCurrentDevice },
+      { headers }
+    );
   }
 
   updateKioskDevice(
