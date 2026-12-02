@@ -8496,8 +8496,6 @@ export class App implements OnInit {
       maternalSurname: this.kioskQuickMaternalSurname().trim(),
       position: this.kioskQuickPosition().trim(),
       department: this.kioskQuickDepartment().trim() || 'Operaciones',
-      shiftId: this.kioskQuickShiftId() || undefined,
-      restDay: this.kioskQuickRestDay() || 'Domingo',
       photoDataUrl: photo,
     }).subscribe({
       next: (res) => {
@@ -12418,14 +12416,6 @@ export class App implements OnInit {
         next: (res) => {
           this.isSavingEmployee.set(false);
           if (res.success) {
-            if (this.newEmployee.shiftId && this.newEmployee.restDay) {
-              this.tenantPanelService.assignShift(tenant.id, {
-                employeeId: editId,
-                shiftId: this.newEmployee.shiftId,
-                restDay: this.newEmployee.restDay,
-                rotationCycle: this.newEmployee.rotationCycle || 'SEMANAL'
-              }).subscribe({ next: () => this.loadShifts(tenant.id) });
-            }
             this.alertService.success(
               'Colaborador Actualizado',
               `${res.data.fullName} ha sido guardado exitosamente.`
@@ -12448,15 +12438,6 @@ export class App implements OnInit {
         next: (res) => {
           this.isSavingEmployee.set(false);
           if (res.success) {
-            const newId = res.data?.id;
-            if (newId && this.newEmployee.shiftId && this.newEmployee.restDay) {
-              this.tenantPanelService.assignShift(tenant.id, {
-                employeeId: newId,
-                shiftId: this.newEmployee.shiftId,
-                restDay: this.newEmployee.restDay,
-                rotationCycle: this.newEmployee.rotationCycle || 'SEMANAL'
-              }).subscribe({ next: () => this.loadShifts(tenant.id) });
-            }
             this.alertService.success(
               'Colaborador Registrado',
               `${res.data.fullName} ha sido registrado exitosamente en el sistema.`

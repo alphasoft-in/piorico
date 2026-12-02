@@ -11532,92 +11532,7 @@
             </div>
           </div>
 
-          <!-- 4. Asignación de Turno, Descanso Semanal (DSO) y Ciclo de Rotación (3 Columnas) -->
-          <div class="p-3 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-slate-700 font-medium text-xs flex items-center gap-1.5">
-                <svg class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                Jornada Laboral y Asignación de Turno
-              </span>
-              <span class="text-[10px] text-slate-400 font-normal">D. Leg. 713 / D.S. 007-2002-TR</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1 border-t border-slate-200/60">
-              <!-- Columna 1: Turno Asignado -->
-              <div class="sm:col-span-6">
-                <label class="block text-slate-600 font-medium text-[11px] mb-1">Turno de Trabajo *</label>
-                <div class="relative">
-                  <select [(ngModel)]="newEmployee.shiftId" name="shiftId"
-                    class="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:ring-1 focus:ring-blue-500 outline-none transition cursor-pointer">
-                    @for (s of officialShifts(); track s.id) {
-                    <option [value]="s.id">{{ s.name }} ({{ s.hours }}) — {{ s.type }}</option>
-                    }
-                    @if (officialShifts().length === 0) {
-                    <option value="TURNO_MANANA">Turno Mañana: 07:00 - 15:00 (Diurno)</option>
-                    <option value="TURNO_TARDE">Turno Tarde: 15:00 - 23:00 (Mixto)</option>
-                    <option value="TURNO_NOCHE">Turno Noche: 23:00 - 07:00 (Nocturno)</option>
-                    }
-                  </select>
-                  <span class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </span>
-                </div>
-              </div>
-
-              <!-- Columna 2: Día de Descanso (DSO) -->
-              <div class="sm:col-span-3">
-                <label class="block text-slate-600 font-medium text-[11px] mb-1">Día de Descanso (DSO) *</label>
-                <div class="relative">
-                  <select [(ngModel)]="newEmployee.restDay" name="restDay"
-                    class="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:ring-1 focus:ring-blue-500 outline-none transition cursor-pointer">
-                    @for (day of availableRestDays(); track day) {
-                    <option [value]="day">{{ day }} (Día Libre)</option>
-                    }
-                    @if (availableRestDays().length === 0) {
-                    <option value="Domingo">Domingo (Día Libre)</option>
-                    <option value="Lunes">Lunes (Día Libre)</option>
-                    <option value="Martes">Martes (Día Libre)</option>
-                    <option value="Miércoles">Miércoles (Día Libre)</option>
-                    <option value="Jueves">Jueves (Día Libre)</option>
-                    <option value="Viernes">Viernes (Día Libre)</option>
-                    <option value="Sábado">Sábado (Día Libre)</option>
-                    }
-                  </select>
-                  <span class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </span>
-                </div>
-              </div>
-
-              <!-- Columna 3: Ciclo de Rotación -->
-              <div class="sm:col-span-3">
-                <label class="block text-slate-600 font-medium text-[11px] mb-1">Ciclo de Rotación *</label>
-                <div class="relative">
-                  <select [(ngModel)]="newEmployee.rotationCycle" name="rotationCycle"
-                    class="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:ring-1 focus:ring-blue-500 outline-none transition cursor-pointer">
-                    <option value="SEMANAL">Rotación Semanal</option>
-                    <option value="FIJO">Turno Fijo Continuo</option>
-                    <option value="QUINCENAL">Rotación Quincenal</option>
-                    <option value="MENSUAL">Rotación Mensual</option>
-                  </select>
-                  <span class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 5. Sueldo Básico & Asignación Familiar & Sistema Previsional -->
+          <!-- 4. Sueldo Básico & Asignación Familiar & Sistema Previsional -->
           <div class="p-3 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-2.5">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
               <div>
@@ -13699,27 +13614,12 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label class="block text-[11px] font-medium text-slate-300 mb-1">Cargo / Puesto *</label>
-              <input type="text" [ngModel]="kioskQuickPosition()" (ngModelChange)="kioskQuickPosition.set($event)"
-                placeholder="Ej. Cocinero / Caja / Horno"
-                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
-            </div>
-            <div>
-              <label class="block text-[11px] font-medium text-slate-300 mb-1">Turno Inicial</label>
-              <div class="relative">
-                <select [ngModel]="kioskQuickShiftId()" (ngModelChange)="kioskQuickShiftId.set($event)"
-                  class="w-full appearance-none pl-3 pr-9 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
-                  @for (s of officialShifts(); track s.id) {
-                  <option [value]="s.id">{{ s.name }} ({{ s.hours }})</option>
-                  }
-                </select>
-                <svg class="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
-              </div>
-            </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-300 mb-1">Cargo / Puesto *</label>
+            <input type="text" [ngModel]="kioskQuickPosition()" (ngModelChange)="kioskQuickPosition.set($event)"
+              placeholder="Ej. Cocinero / Caja / Horno"
+              class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
+            <p class="text-[10px] text-slate-400 mt-1">Los horarios variables se programan desde el módulo de Asistencia.</p>
           </div>
           } @else {
           <div>
