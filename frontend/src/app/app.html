@@ -5152,33 +5152,54 @@
             <!-- Selectores de Tipo y Asociación -->
             <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
               <!-- Filtro Tipo -->
-              <select [ngModel]="valesTypeFilter()" (ngModelChange)="valesTypeFilter.set($event); valesPage.set(1)"
-                class="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-none focus:bg-white">
-                <option value="ALL">Todos los Tipos</option>
-                <option value="CONSUMO_POLLERIA">Consumo Pollería</option>
-                <option value="MERCADERIA">Mercadería / Tienda</option>
-                <option value="CAJA_CHICA">Caja Chica / Operativo</option>
-                <option value="REFRIGERIO">Refrigerio / Alimentos</option>
-                <option value="OTRO">Otro Tipo</option>
-              </select>
+              <div class="relative">
+                <select [ngModel]="valesTypeFilter()" (ngModelChange)="valesTypeFilter.set($event); valesPage.set(1)"
+                  class="appearance-none pl-2.5 pr-7 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-none focus:bg-white cursor-pointer">
+                  <option value="ALL">Todos los Tipos</option>
+                  <option value="CONSUMO_POLLERIA">Consumo Pollería</option>
+                  <option value="MERCADERIA">Mercadería / Tienda</option>
+                  <option value="CAJA_CHICA">Caja Chica / Operativo</option>
+                  <option value="REFRIGERIO">Refrigerio / Alimentos</option>
+                  <option value="OTRO">Otro Tipo</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
 
               <!-- Filtro Vinculación -->
-              <select [ngModel]="valesFilterEmployeeLinked()"
-                (ngModelChange)="valesFilterEmployeeLinked.set($event); valesPage.set(1)"
-                class="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-none focus:bg-white">
-                <option value="ALL">Todos los Destinos</option>
-                <option value="WITH_EMPLOYEE">A Colaborador</option>
-                <option value="WITHOUT_EMPLOYEE">Terceros / General</option>
-              </select>
+              <div class="relative">
+                <select [ngModel]="valesFilterEmployeeLinked()"
+                  (ngModelChange)="valesFilterEmployeeLinked.set($event); valesPage.set(1)"
+                  class="appearance-none pl-2.5 pr-7 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-none focus:bg-white cursor-pointer">
+                  <option value="ALL">Todos los Destinos</option>
+                  <option value="WITH_EMPLOYEE">A Colaborador</option>
+                  <option value="WITHOUT_EMPLOYEE">Terceros / General</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
 
               <!-- Filtro Estado -->
-              <select [ngModel]="valesStatusFilter()" (ngModelChange)="valesStatusFilter.set($event); valesPage.set(1)"
-                class="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-none focus:bg-white">
-                <option value="ALL">Todos los Estados</option>
-                <option value="PENDING">Pendientes</option>
-                <option value="DEDUCTED">Descontados</option>
-                <option value="CANCELLED">Anulados</option>
-              </select>
+              <div class="relative">
+                <select [ngModel]="valesStatusFilter()" (ngModelChange)="valesStatusFilter.set($event); valesPage.set(1)"
+                  class="appearance-none pl-2.5 pr-7 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-none focus:bg-white cursor-pointer">
+                  <option value="ALL">Todos los Estados</option>
+                  <option value="PENDING">Pendientes</option>
+                  <option value="DEDUCTED">Descontados</option>
+                  <option value="CANCELLED">Anulados</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -13842,7 +13863,7 @@
           <label class="block text-xs font-semibold text-indigo-900">Vincular con Colaborador de Nómina *</label>
           <div class="relative">
             <select [ngModel]="selectedEmployeeForUser()" (ngModelChange)="onSelectEmployeeForUser($event)"
-              class="w-full pl-3 pr-10 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500/20 outline-none transition cursor-pointer">
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500/20 outline-none transition cursor-pointer">
               <option value="" disabled>Seleccione un colaborador...</option>
               @for (emp of tenantEmployees(); track emp.id) {
               <option [value]="emp.documentNumber">
@@ -13850,6 +13871,11 @@
               </option>
               }
             </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-indigo-400">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
           </div>
           <p class="text-[11px] text-indigo-600">Al seleccionar, se autocompletarán su nombre y correo si están
             registrados.</p>
@@ -13876,13 +13902,18 @@
           <label class="block text-xs font-semibold text-slate-700 mb-1">Rol / Permisos *</label>
           <div class="relative">
             <select [(ngModel)]="userModalRole" [disabled]="userModalType() === 'COLLABORATOR'"
-              class="w-full pl-3 pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none transition disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer">
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none transition disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer">
               <option value="HR_ADMIN">Administrador de RRHH (Control total)</option>
               <option value="HR_MANAGER">Gestor de Nómina (Cálculo y reportes)</option>
               <option value="HR_ASSISTANT">Asistente de Personal (Asistencia y turnos)</option>
               <option value="ACCOUNTANT">Contador Externo (PLAME y AFPnet)</option>
               <option value="EMPLOYEE">Colaborador (Solo visualización)</option>
             </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
           </div>
         </div>
 
@@ -14318,26 +14349,40 @@
         <!-- Tipo de Movimiento -->
         <div>
           <label class="block text-[11px] font-medium text-slate-600 mb-1">Tipo de Operación</label>
-          <select [(ngModel)]="movementForm.type"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-            <option value="ENTRADA">📥 Entrada por Compra (Proveedor)</option>
-            <option value="SALIDA_PARRILLAS">🔥 Despacho a Parrillas (Pollos / Carbón)</option>
-            <option value="SALIDA_COCINA">🍳 Despacho a Cocina (Papas / Aceite / Salsas)</option>
-            <option value="SALIDA_BAR">🥤 Despacho a Bar & Bebidas (Gaseosas / Cervezas)</option>
-            <option value="MERMA">⚠️ Merma / Baja Operativa Justificada</option>
-            <option value="AJUSTE">⚙️ Ajuste Físico de Inventario</option>
-          </select>
+          <div class="relative">
+            <select [(ngModel)]="movementForm.type"
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+              <option value="ENTRADA">📥 Entrada por Compra (Proveedor)</option>
+              <option value="SALIDA_PARRILLAS">🔥 Despacho a Parrillas (Pollos / Carbón)</option>
+              <option value="SALIDA_COCINA">🍳 Despacho a Cocina (Papas / Aceite / Salsas)</option>
+              <option value="SALIDA_BAR">🥤 Despacho a Bar & Bebidas (Gaseosas / Cervezas)</option>
+              <option value="MERMA">⚠️ Merma / Baja Operativa Justificada</option>
+              <option value="AJUSTE">⚙️ Ajuste Físico de Inventario</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
         </div>
 
         <!-- Insumo Seleccionado -->
         <div>
           <label class="block text-[11px] font-medium text-slate-600 mb-1">Insumo / Producto de Almacén</label>
-          <select [(ngModel)]="movementForm.itemId" (ngModelChange)="onMovementItemSelect($event)"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-            @for (i of warehouseItems(); track i.id) {
-            <option [value]="i.id">[{{ i.code }}] {{ i.name }} (Stock: {{ i.currentStock }} {{ i.unit }})</option>
-            }
-          </select>
+          <div class="relative">
+            <select [(ngModel)]="movementForm.itemId" (ngModelChange)="onMovementItemSelect($event)"
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+              @for (i of warehouseItems(); track i.id) {
+              <option [value]="i.id">[{{ i.code }}] {{ i.name }} (Stock: {{ i.currentStock }} {{ i.unit }})</option>
+              }
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
         </div>
 
         <!-- Cantidad y Costo -->
@@ -14373,16 +14418,23 @@
         <!-- Responsable -->
         <div>
           <label class="block text-[11px] font-medium text-slate-600 mb-1">Responsable del Registro</label>
-          <select [(ngModel)]="movementForm.responsible"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-            <option value="CARLOS MENDOZA GARCIA">CARLOS MENDOZA GARCIA (Maestro Parrillero)</option>
-            <option value="ELENA AUDANTE VDA DE TIPIANI">ELENA AUDANTE VDA DE TIPIANI (Asistente de Operaciones)
-            </option>
-            <option value="JUAN PABLO HUAMAN CASTILLO">JUAN PABLO HUAMAN CASTILLO (Cocinero de Broaster & Guarniciones)
-            </option>
-            <option value="ROSA MARIA FLORES QUISPE">ROSA MARIA FLORES QUISPE (Cajera y Atención Salón)</option>
-            <option value="ADMINISTRADOR PIO RICO">ADMINISTRADOR GENERAL</option>
-          </select>
+          <div class="relative">
+            <select [(ngModel)]="movementForm.responsible"
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+              <option value="CARLOS MENDOZA GARCIA">CARLOS MENDOZA GARCIA (Maestro Parrillero)</option>
+              <option value="ELENA AUDANTE VDA DE TIPIANI">ELENA AUDANTE VDA DE TIPIANI (Asistente de Operaciones)
+              </option>
+              <option value="JUAN PABLO HUAMAN CASTILLO">JUAN PABLO HUAMAN CASTILLO (Cocinero de Broaster & Guarniciones)
+              </option>
+              <option value="ROSA MARIA FLORES QUISPE">ROSA MARIA FLORES QUISPE (Cajera y Atención Salón)</option>
+              <option value="ADMINISTRADOR PIO RICO">ADMINISTRADOR GENERAL</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
         </div>
 
         <!-- Observaciones -->
@@ -14447,15 +14499,22 @@
           </div>
           <div class="col-span-2">
             <label class="block text-[11px] font-medium text-slate-600 mb-1">Categoría</label>
-            <select [(ngModel)]="itemForm.category"
-              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-              <option value="carnes">🍗 Carnes y Pollo</option>
-              <option value="verduras">🥔 Papas y Verduras</option>
-              <option value="abarrotes">🧂 Abarrotes y Carbón</option>
-              <option value="bebidas">🥤 Bebidas y Licores</option>
-              <option value="descartables">📦 Descartables y Empaques</option>
-              <option value="limpieza">🧼 Limpieza y Desinfección</option>
-            </select>
+            <div class="relative">
+              <select [(ngModel)]="itemForm.category"
+                class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+                <option value="carnes">🍗 Carnes y Pollo</option>
+                <option value="verduras">🥔 Papas y Verduras</option>
+                <option value="abarrotes">🧂 Abarrotes y Carbón</option>
+                <option value="bebidas">🥤 Bebidas y Licores</option>
+                <option value="descartables">📦 Descartables y Empaques</option>
+                <option value="limpieza">🧼 Limpieza y Desinfección</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
           </div>
         </div>
 
