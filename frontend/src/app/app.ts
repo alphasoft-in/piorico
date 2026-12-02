@@ -8365,12 +8365,17 @@ export class App implements OnInit {
       this.kioskQuickCameraError.set('Este dispositivo no permite acceso directo a la cámara.');
       return;
     }
+    this.stopKioskQuickCamera();
     this.kioskQuickCameraError.set(null);
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } },
       audio: false,
     }).then((stream) => {
       this.stopKioskQuickCamera();
+      if (!this.isKioskQuickEnrollModalOpen()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       this.kioskQuickCameraStream = stream;
       this.isKioskQuickCameraActive.set(true);
       setTimeout(() => {

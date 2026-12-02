@@ -13517,7 +13517,7 @@
 
   <!-- Modal de PIN para Salir de Modo Kiosko -->
   @if (kioskExitPinModalOpen()) {
-  <div class="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade">
+  <div style="z-index: 70;" class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl text-slate-100">
       <div class="flex items-center gap-3 pb-3 border-b border-slate-800 mb-4">
         <div
@@ -13558,7 +13558,7 @@
 
   <!-- Modal Rápido de Registro de Colaborador + Enrolamiento Facial en Tablet Kiosko -->
   @if (isKioskQuickEnrollModalOpen()) {
-  <div class="fixed inset-0 z-60 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-fade">
+  <div style="z-index: 70;" class="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-fade">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 shadow-2xl text-slate-100">
       <!-- Header -->
       <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-800 mb-4">
