@@ -13062,6 +13062,66 @@ export class App implements OnInit {
         const e = d.employee;
 
         // Fechas del trabajador
+        const hireDateStr = e?.hireDate ? new Date(e.hireDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
+        const birthDateStr = e?.birthDate ? new Date(e.birthDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
+        const genderVal = e?.gender || 'M';
+
+        // Horas Extras calculadas
+        const totalOtHours = +((d.overtimeHours25 || 0) + (d.overtimeHours35 || 0)).toFixed(2);
+        const overtimePay = Math.max(0, +((d.overtimeAmount25 || 0) + (d.overtimeAmount35 || 0)).toFixed(2));
+        const bonusesVal = Number(d.bonuses) || 0;
+        const regimeLabel = e?.regime === 'DL_728' ? 'D.L. 728' : (e?.regime === 'DL_1057' ? 'CAS' : (e?.regime || 'D.L. 728'));
+
+        // Horas ordinarias
+        let normalHoursVal = (d.daysWorked || 30) * 8;
+        if (d.normalHours && typeof d.normalHours === 'string' && d.normalHours.includes(':')) {
+          normalHoursVal = parseInt(d.normalHours.split(':')[0], 10) || normalHoursVal;
+        }
+
+        // Días de asistencia
+        const daysWorkedVal = d.daysWorked || 30;
+        const daysUnworkedVal = d.daysUnworked || 0;
+        const daysSubsidVal = (d as any).daysSubsidized || 0;
+
+        // Adelantos y vales (desacoplados y saneados de subtotales)
+        const advVal = Number((d as any).advancesDeduction) || 0;
+        const rawOther = Number((d as any).otherDeductions) || 0;
+        const rawVales = Number((d as any).valesDeduction) || 0;
+        const rawTard = Number(d.tardinessDeduction) || 0;
+        const rawAbs = Number(d.absenceDeduction) || 0;
+
+        let pureOther = rawOther;
+        if (rawOther >= (advVal + rawVales + rawTard + rawAbs) && (advVal + rawVales + rawTard + rawAbs) > 0) {
+          pureOther = Math.max(0, Math.round((rawOther - (advVal + rawVales + rawTard + rawAbs)) * 100) / 100);
+        } else if (rawOther === rawVales || rawOther === advVal) {
+          pureOther = 0;
+        }
+        const valesVal = Math.round((rawVales + pureOther) * 100) / 100;
+
+        // Suma exacta de deducciones para congruencia fila por fila (D.S. 001-98-TR)
+        const absenceVal = d.absenceDeduction || 0;
+        const tardinessVal = d.tardinessDeduction || 0;
+        const afpFundVal = d.afpFundDeduction || 0;
+        const afpSecVal = d.afpInsuranceDeduction || 0;
+        const afpComVal = d.afpCommissionDeduction || 0;
+        const onpVal = d.onpDeduction || 0;
+        const renta5taVal = d.incomeTax5thCategory || 0;
+
+        const rowTotalDeductions = Math.round((
+          absenceVal +
+          tardinessVal +
+          afpFundVal +
+          afpSecVal +
+          afpComVal +
+          onpVal +
+          renta5taVal +
+          advVal +
+          valesVal
+        ) * 100) / 100;
+
+        const rowNetSalary = Math.round((d.grossSalary - rowTotalDeductions) * 100) / 100;
+
+        // Acumular sumas para la fila de totales
         colSums['O'] += totalOtHours;
         colSums['P'] += d.basicSalary || 0;
         colSums['Q'] += d.familyAllowance || 0;
