@@ -13554,6 +13554,62 @@ export class App implements OnInit {
     }
   }
 
+  refreshDashboardIfActive(): void {
+    const t = this.currentTenant();
+    if (!t) return;
+    if (!this.tenantDashboardData()) {
+      this.loadTenantDashboard(t.id);
+      return;
+    }
+    this.tenantPanelService.getDashboard(t.id).subscribe({
+      next: (res) => {
+        if (res.success) this.tenantDashboardData.set(res.data);
+      },
+    });
+  }
+
+  refreshEmployeesIfActive(): void {
+    const t = this.currentTenant();
+    if (!t) return;
+    if (this.tenantEmployees().length === 0) {
+      this.loadTenantEmployees(t.id);
+      return;
+    }
+    this.tenantPanelService.getEmployees(t.id).subscribe({
+      next: (res) => {
+        if (res.success && Array.isArray(res.data)) {
+          this.tenantEmployees.set(res.data);
+        }
+      },
+    });
+  }
+
+  refreshPayrollIfActive(): void {
+    const t = this.currentTenant();
+    if (!t) return;
+    this.loadBenefitsSummary(t.id);
+    if (this.payrollDetails().length === 0) {
+      this.loadTenantPayroll(t.id);
+    } else {
+      this.tenantPanelService.getPayrollPeriods(t.id).subscribe({
+        next: (res) => {
+          if (res.success) {
+            this.tenantPayrollPeriods.set(res.data);
+            const match = res.data.find(p => p.periodCode === this.selectedPeriodCode());
+            if (match) {
+              this.selectedPayrollPeriod.set(match);
+              this.tenantPanelService.getPayrollDetails(t.id, match.id).subscribe({
+                next: (dRes) => {
+                  if (dRes.success) this.payrollDetails.set(dRes.data);
+                },
+              });
+            }
+          }
+        },
+      });
+    }
+  }
+
   getSelectedVacationKardex(): VacationKardexRow | undefined {
     const id = this.vacEmployeeId();
     return this.vacationKardex().find(r => r.employeeId === id);
@@ -13582,6 +13638,8 @@ export class App implements OnInit {
           this.vacationRecords.set(res.data.vacationRecords || []);
           this.showToast(res.message || 'Vacaciones registradas.', 'success');
           this.closeVacationModal();
+          this.loadTenantAttendance(tenant.id);
+          this.refreshDashboardIfActive();
         }
       },
       error: (err) => {
@@ -13609,6 +13667,8 @@ export class App implements OnInit {
           this.vacationKardex.set(res.data.vacationKardex || []);
           this.vacationRecords.set(res.data.vacationRecords || []);
           this.showToast(res.message, 'info');
+          this.loadTenantAttendance(tenant.id);
+          this.refreshDashboardIfActive();
         }
       },
       error: (err) => {

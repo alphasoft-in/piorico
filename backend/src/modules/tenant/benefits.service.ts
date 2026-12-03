@@ -301,7 +301,7 @@ export class BenefitsService {
     const rmv = Number(settings.rmv) || 1230.0;
     const asigFamUnit = Number(settings.asigFam) || this.round2(rmv * 0.10);
 
-    const [employees, absences] = await Promise.all([
+    const [employees, absences, allStoredRuns] = await Promise.all([
       prisma.employee.findMany({
         where: { tenantId, status: 'ACTIVE' },
         orderBy: { fullName: 'asc' },
@@ -314,7 +314,12 @@ export class BenefitsService {
         },
         select: { employeeId: true },
       }),
+      this.getStoredBenefitRuns(tenantId),
     ]);
+
+    // Cruce automático con la última campaña de Gratificación pagada/calculada (Art. 18 D. Leg. 650)
+    const prevGratiCode = isMay ? `GRAT-${year - 1}-DIC` : `GRAT-${year}-JUL`;
+    const prevGratiRun = allStoredRuns.find((r) => r.periodCode === prevGratiCode);
 
     const absentMap = new Map<string, number>();
     for (const a of absences) {
@@ -328,7 +333,12 @@ export class BenefitsService {
       const basicSalary = Number(emp.basicSalary) || rmv;
       const familyAllowance = emp.hasFamilyAllowance ? asigFamUnit : 0;
       const principalMonthly = this.round2(basicSalary + familyAllowance);
-      const sixthOfGratification = ctsGratiFactor > 0 ? this.round2((principalMonthly * ctsGratiFactor) / 6) : 0;
+      const prevGratiRow = prevGratiRun?.rows.find((r) => r.employeeId === emp.id);
+      const sixthOfGratification = ctsGratiFactor > 0
+        ? (prevGratiRow && prevGratiRow.grossAmount > 0
+            ? this.round2(prevGratiRow.grossAmount / 6)
+            : this.round2((principalMonthly * ctsGratiFactor) / 6))
+        : 0;
       const computableForGeneral = this.round2(principalMonthly + sixthOfGratification);
 
       if (hire.getTime() > semEndDateOnly.getTime()) {
@@ -781,6 +791,39 @@ export class BenefitsService {
     const next = [record, ...existing];
     await this.saveVacationRecords(tenantId, next);
 
+    // Cruce real Vacaciones -> Asistencia: marcar los días de goce físico como 'VACATION' si no tienen marcación reloj
+    if (grantType === 'GOCE_FISICO') {
+      const curr = new Date(sDate.getTime());
+      while (curr.getTime() <= eDate.getTime()) {
+        const utcDay = new Date(Date.UTC(curr.getUTCFullYear(), curr.getUTCMonth(), curr.getUTCDate()));
+        const existingAtt = await prisma.attendanceRecord.findUnique({
+          where: { employeeId_date: { employeeId: emp.id, date: utcDay } },
+        }).catch(() => null);
+        if (!existingAtt) {
+          await prisma.attendanceRecord.create({
+            data: {
+              tenantId,
+              employeeId: emp.id,
+              date: utcDay,
+              status: 'VACATION',
+              deviceSource: 'MANUAL',
+              notes: notes?.trim() || `Vacaciones programadas D. Leg. 713 (${createdBy})`,
+            },
+          }).catch(() => {});
+        } else if (!existingAtt.checkIn && !existingAtt.checkOut && existingAtt.status !== 'VACATION') {
+          await prisma.attendanceRecord.update({
+            where: { id: existingAtt.id },
+            data: {
+              status: 'VACATION',
+              deviceSource: 'MANUAL',
+              notes: notes?.trim() || existingAtt.notes || `Vacaciones programadas D. Leg. 713 (${createdBy})`,
+            },
+          }).catch(() => {});
+        }
+        curr.setUTCDate(curr.getUTCDate() + 1);
+      }
+    }
+
     const summary = await this.computeVacationsSummary(tenantId, settings);
     return { record, summary };
   }
@@ -791,8 +834,79 @@ export class BenefitsService {
     settings: TenantOperationalSettings
   ): Promise<{ kardex: VacationKardexRow[]; records: VacationGrantRecord[] }> {
     const existing = await this.getVacationRecords(tenantId);
+    const target = existing.find((r) => r.id === recordId);
     const filtered = existing.filter((r) => r.id !== recordId);
     await this.saveVacationRecords(tenantId, filtered);
+
+    // Revertir los días 'VACATION' generados automáticamente si no tienen marcación biométrica
+    if (target && target.grantType === 'GOCE_FISICO') {
+      const sDate = this.parseUtcDateOnly(target.startDate);
+      const eDate = this.parseUtcDateOnly(target.endDate);
+      await prisma.attendanceRecord.deleteMany({
+        where: {
+          tenantId,
+          employeeId: target.employeeId,
+          status: 'VACATION',
+          checkIn: null,
+          checkOut: null,
+          date: { gte: sDate, lte: eDate },
+        },
+      }).catch(() => {});
+    }
+
     return this.computeVacationsSummary(tenantId, settings);
+  }
+
+  public static async getEmployeeSettlementCrossData(
+    tenantId: string,
+    employeeId: string,
+    terminationDateIso: string
+  ): Promise<{
+    absentDaysInCtsSemester: number;
+    absentDaysInGratiSemester: number;
+    vacationsTakenDays: number;
+  }> {
+    const term = this.parseUtcDateOnly(terminationDateIso);
+    const termYear = term.getUTCFullYear();
+    const termMonth = term.getUTCMonth();
+
+    let ctsStartYear = termYear;
+    let ctsStartMonth = 4;
+    if (termMonth >= 10) {
+      ctsStartMonth = 10;
+    } else if (termMonth <= 3) {
+      ctsStartMonth = 10;
+      ctsStartYear -= 1;
+    }
+    const ctsSemStart = new Date(Date.UTC(ctsStartYear, ctsStartMonth, 1));
+    const gratiSemStart = new Date(Date.UTC(termYear, termMonth >= 6 ? 6 : 0, 1));
+    const termEnd = new Date(Date.UTC(termYear, termMonth, term.getUTCDate(), 23, 59, 59, 999));
+
+    const [ctsAbs, gratiAbs, vacRecords, vacAttendances] = await Promise.all([
+      prisma.attendanceRecord.count({
+        where: { tenantId, employeeId, status: 'ABSENT', date: { gte: ctsSemStart, lte: termEnd } },
+      }),
+      prisma.attendanceRecord.count({
+        where: { tenantId, employeeId, status: 'ABSENT', date: { gte: gratiSemStart, lte: termEnd } },
+      }),
+      this.getVacationRecords(tenantId),
+      prisma.attendanceRecord.findMany({
+        where: { tenantId, employeeId, status: 'VACATION', date: { lte: termEnd } },
+        select: { date: true },
+      }),
+    ]);
+
+    const empRecords = vacRecords.filter((r) => r.employeeId === employeeId);
+    const recordedDays = empRecords.reduce((s, r) => s + Number(r.daysCount || 0), 0);
+    const extraAttVac = vacAttendances.filter((a) => {
+      const iso = a.date.toISOString().slice(0, 10);
+      return !empRecords.some((r) => iso >= r.startDate && iso <= r.endDate);
+    }).length;
+
+    return {
+      absentDaysInCtsSemester: ctsAbs,
+      absentDaysInGratiSemester: gratiAbs,
+      vacationsTakenDays: recordedDays + extraAttVac,
+    };
   }
 }

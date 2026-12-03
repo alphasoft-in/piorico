@@ -285,6 +285,9 @@ export class SettlementService {
     rmv?: number;
     familyAllowanceAmount?: number;
     onpRate?: number;
+    absentDaysInCtsSemester?: number;
+    absentDaysInGratiSemester?: number;
+    vacationsTakenDays?: number;
   }): EmployeeSettlement {
     const { tenant, employee, terminationDate, terminationReason, notes } = params;
 
@@ -363,6 +366,12 @@ export class SettlementService {
         ctsMonths += Math.floor(ctsDays / 30);
         ctsDays = ctsDays % 30;
       }
+      const ctsAbs = Math.max(0, Number(params.absentDaysInCtsSemester) || 0);
+      if (ctsAbs > 0) {
+        const effCtsDays = Math.max(0, ctsMonths * 30 + ctsDays - ctsAbs);
+        ctsMonths = Math.floor(effCtsDays / 30);
+        ctsDays = effCtsDays % 30;
+      }
     }
 
     const ctsMonthlyRate = Math.round((computableForCts / 12) * 100) / 100;
@@ -392,7 +401,9 @@ export class SettlementService {
     }
 
     const gratiMonthlyRate = Math.round((principalMonthly / 6) * 100) / 100;
-    const rawGratiGross = Math.round((gratiMonthlyRate * gratiMonths) * 100) / 100;
+    const gratiAbs = Math.max(0, Number(params.absentDaysInGratiSemester) || 0);
+    const gratiAbsDeduction = gratiMonths > 0 ? Math.round((principalMonthly / 180) * gratiAbs * 100) / 100 : 0;
+    const rawGratiGross = Math.max(0, Math.round(((gratiMonthlyRate * gratiMonths) - gratiAbsDeduction) * 100) / 100);
     const gratiNetAmount = Math.round(rawGratiGross * regimeMultiplierCtsGrati * 100) / 100;
 
     // Bonificación Extraordinaria Ley 30334 (9% EsSalud o 6.75% EPS)
@@ -401,7 +412,7 @@ export class SettlementService {
     const extraordinaryBonusAmount = Math.round(gratiNetAmount * extraordinaryBonusRate * 100) / 100;
     const totalGratificationWithBonus = Math.round((gratiNetAmount + extraordinaryBonusAmount) * 100) / 100;
 
-    // 5. Vacaciones Truncas (D. Leg. 713)
+    // 5. Vacaciones Truncas / Vencidas Pendientes (D. Leg. 713, cruzado con días ya gozados/vendidos)
     let vacStartYear = termYear;
     if (termMonth < hire.getUTCMonth() || (termMonth === hire.getUTCMonth() && termDay < hire.getUTCDate())) {
       vacStartYear -= 1;
@@ -428,7 +439,20 @@ export class SettlementService {
 
     const vacMonthlyRate = Math.round((principalMonthly / 12) * 100) / 100;
     const vacDailyRate = Math.round((principalMonthly / 360) * 10000) / 10000;
-    const rawVacGross = Math.round(((vacMonthlyRate * vacMonths) + (vacDailyRate * vacDays)) * regimeMultiplierVac * 100) / 100;
+    const truncatedVacGross = Math.round(((vacMonthlyRate * vacMonths) + (vacDailyRate * vacDays)) * regimeMultiplierVac * 100) / 100;
+    const vacEntitlementPerYear = (isMicro || isSmall) ? 15 : 30;
+    const takenVacDays = Math.max(0, Number(params.vacationsTakenDays) || 0);
+    const priorYearsEarnedDays = Math.max(0, years) * vacEntitlementPerYear;
+    let rawVacGross = truncatedVacGross;
+    if (params.vacationsTakenDays !== undefined) {
+      const priorUnpaidDays = Math.max(0, priorYearsEarnedDays - takenVacDays);
+      const excessTakenDays = Math.max(0, takenVacDays - priorYearsEarnedDays);
+      const calendarDayPay = Math.round((principalMonthly / 30) * 100) / 100;
+      rawVacGross = Math.max(
+        0,
+        Math.round((truncatedVacGross + (priorUnpaidDays * calendarDayPay) - (excessTakenDays * calendarDayPay)) * 100) / 100
+      );
+    }
 
     // Tasas previsionales exactas según sistema de pensiones y tipo de comisión
     const AFP_COMMISSIONS: Record<string, number> = {
@@ -611,6 +635,9 @@ export class SettlementService {
       rmv: customParams?.rmv,
       familyAllowanceAmount: customParams?.familyAllowanceAmount,
       onpRate: customParams?.onpRate,
+      absentDaysInCtsSemester: customParams?.absentDaysInCtsSemester,
+      absentDaysInGratiSemester: customParams?.absentDaysInGratiSemester,
+      vacationsTakenDays: customParams?.vacationsTakenDays,
     });
   }
 

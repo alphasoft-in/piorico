@@ -379,16 +379,24 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
 
     const criticalWarehouseCount = warehouseItems.filter((w) => w.currentStock <= w.minimumStock).length;
 
-    // Calcular costo estimado usando parámetros legales vigentes en Configuración
-    const employees = await prisma.employee.findMany({
-      where: { tenantId, status: 'ACTIVE' },
-      select: { basicSalary: true, hasFamilyAllowance: true },
-    });
+    // Calcular costo estimado usando parámetros legales vigentes en Configuración + Beneficios Sociales (CTS, Grati, Vacaciones)
+    const [employees, benefitRuns, vacSummary] = await Promise.all([
+      prisma.employee.findMany({
+        where: { tenantId, status: 'ACTIVE' },
+        select: { basicSalary: true, hasFamilyAllowance: true },
+      }),
+      BenefitsService.getStoredBenefitRuns(tenantId).catch(() => []),
+      BenefitsService.computeVacationsSummary(tenantId, settings).catch(() => ({ kardex: [], records: [] })),
+    ]);
 
     const totalBasicSalary = employees.reduce((sum, e) => sum + e.basicSalary, 0);
     const totalFamilyAllowance = employees.reduce((sum, e) => sum + (e.hasFamilyAllowance ? settings.asigFam : 0), 0);
     const estimatedGrossPayroll = Math.round((totalBasicSalary + totalFamilyAllowance) * 100) / 100;
     const estimatedEssaludEmployer = Math.round(estimatedGrossPayroll * (settings.essaludPct / 100) * 100) / 100;
+    const latestCtsRun = benefitRuns.find((r) => r.type === 'CTS') || null;
+    const latestGratiRun = benefitRuns.find((r) => r.type === 'GRATIFICATION') || null;
+    const vacationAvailableDays = Math.round(vacSummary.kardex.reduce((s, r) => s + r.availableDays, 0) * 100) / 100;
+    const vacationTripleRiskCount = vacSummary.kardex.filter((r) => r.tripleRisk).length;
 
     res.json({
       success: true,
@@ -420,6 +428,18 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
           pendingValesCount: pendingValesAgg._count.id || 0,
           pendingValesAmount: Math.round((pendingValesAgg._sum.amount || 0) * 100) / 100,
           criticalWarehouseCount,
+          vacationAvailableDays,
+          vacationTripleRiskCount,
+          latestCtsRun: latestCtsRun ? {
+            periodCode: latestCtsRun.periodCode,
+            totalNetToPay: latestCtsRun.totals.totalNetToPay,
+            eligibleEmployees: latestCtsRun.totals.eligibleEmployees,
+          } : null,
+          latestGratificationRun: latestGratiRun ? {
+            periodCode: latestGratiRun.periodCode,
+            totalNetToPay: latestGratiRun.totals.totalNetToPay,
+            eligibleEmployees: latestGratiRun.totals.eligibleEmployees,
+          } : null,
           latestPeriod: latestPeriod ? {
             code: latestPeriod.periodCode,
             status: latestPeriod.status,
@@ -850,9 +870,10 @@ router.post('/employees/:id/terminate', requireModuleAccess('directory', 'TOTAL'
       }
     }
 
-    // Calcular y guardar liquidación oficial de beneficios sociales (Finiquito)
+    // Calcular y guardar liquidación oficial de beneficios sociales (Finiquito) cruzada con asistencia y vacaciones
     let settlement: any = null;
     try {
+      const crossData = await BenefitsService.getEmployeeSettlementCrossData(tenantId, id, tDateIso);
       settlement = SettlementService.calculateSettlement({
         tenant: {
           id: tenantId,
@@ -869,6 +890,9 @@ router.post('/employees/:id/terminate', requireModuleAccess('directory', 'TOTAL'
         rmv: settings.rmv,
         familyAllowanceAmount: settings.asigFam,
         onpRate: settings.onpPct / 100,
+        absentDaysInCtsSemester: crossData.absentDaysInCtsSemester,
+        absentDaysInGratiSemester: crossData.absentDaysInGratiSemester,
+        vacationsTakenDays: crossData.vacationsTakenDays,
       });
       await SettlementService.saveSettlement(settlement);
 
@@ -956,6 +980,7 @@ router.get('/employees/:id/settlement', requireModuleAccess('payroll', 'READ'), 
       }
     }
 
+    const crossData = await BenefitsService.getEmployeeSettlementCrossData(tenantId, id, tDate);
     const settlement = await SettlementService.getOrCalculate(
       tenantId,
       id,
@@ -977,6 +1002,9 @@ router.get('/employees/:id/settlement', requireModuleAccess('payroll', 'READ'), 
         rmv: settings.rmv,
         familyAllowanceAmount: settings.asigFam,
         onpRate: settings.onpPct / 100,
+        absentDaysInCtsSemester: crossData.absentDaysInCtsSemester,
+        absentDaysInGratiSemester: crossData.absentDaysInGratiSemester,
+        vacationsTakenDays: crossData.vacationsTakenDays,
         recalculate: recalculate === 'true',
       }
     );
@@ -1010,10 +1038,14 @@ router.post('/employees/:id/settlement', requireModuleAccess('payroll', 'TOTAL')
       otherDeductionsReason,
     } = req.body;
 
-    const [emp, tenant, settings] = await Promise.all([
+    const [emp, tenant, settings, pendingAdv, pendingVal] = await Promise.all([
       prisma.employee.findFirst({ where: { id, tenantId } }),
       prisma.tenant.findUnique({ where: { id: tenantId } }),
       getEffectiveTenantSettings(tenantId),
+      prisma.salaryAdvance.findMany({ where: { tenantId, employeeId: id, status: 'PENDING' } }),
+      prisma.vale.findMany({
+        where: { tenantId, employeeId: id, status: 'PENDING', hasEmployee: true, isDeductibleFromLiquidation: true },
+      }),
     ]);
 
     if (!emp) {
@@ -1029,6 +1061,17 @@ router.post('/employees/:id/settlement', requireModuleAccess('payroll', 'TOTAL')
       ? String(terminationReason)
       : (emp.terminationReason || '01 - Renuncia Voluntaria');
 
+    const deductionItems: { concept: string; amount: number }[] = [];
+    if (!otherDeductionsAmount && (pendingAdv.length > 0 || pendingVal.length > 0)) {
+      for (const a of pendingAdv) {
+        deductionItems.push({ concept: `Adelanto ${a.code}: ${a.reason}`, amount: a.amount });
+      }
+      for (const v of pendingVal) {
+        deductionItems.push({ concept: `Vale ${v.code}: ${v.reason}`, amount: v.amount });
+      }
+    }
+
+    const crossData = await BenefitsService.getEmployeeSettlementCrossData(tenantId, id, tDate);
     const settlement = SettlementService.calculateSettlement({
       tenant: {
         id: tenantId,
@@ -1043,12 +1086,31 @@ router.post('/employees/:id/settlement', requireModuleAccess('payroll', 'TOTAL')
       pendingDaysWorked: pendingDaysWorked !== undefined ? Number(pendingDaysWorked) : undefined,
       otherDeductionsAmount: otherDeductionsAmount ? Number(otherDeductionsAmount) : undefined,
       otherDeductionsReason: otherDeductionsReason ? String(otherDeductionsReason) : undefined,
+      deductionItems,
       rmv: settings.rmv,
       familyAllowanceAmount: settings.asigFam,
       onpRate: settings.onpPct / 100,
+      absentDaysInCtsSemester: crossData.absentDaysInCtsSemester,
+      absentDaysInGratiSemester: crossData.absentDaysInGratiSemester,
+      vacationsTakenDays: crossData.vacationsTakenDays,
     });
 
     await SettlementService.saveSettlement(settlement);
+
+    if (emp.status === 'TERMINATED' && !otherDeductionsAmount && (pendingAdv.length > 0 || pendingVal.length > 0)) {
+      if (pendingAdv.length > 0) {
+        await prisma.salaryAdvance.updateMany({
+          where: { id: { in: pendingAdv.map((a) => a.id) }, tenantId },
+          data: { status: 'DEDUCTED', notes: `Descontado en Liquidación de Cese (${tDate})` },
+        });
+      }
+      if (pendingVal.length > 0) {
+        await prisma.vale.updateMany({
+          where: { id: { in: pendingVal.map((v) => v.id) }, tenantId },
+          data: { status: 'DEDUCTED', notes: `Descontado en Liquidación de Cese (${tDate})` },
+        });
+      }
+    }
 
     res.json({
       success: true,
@@ -1277,6 +1339,16 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
       },
     });
 
+    // Restablecer adelantos y vales previamente amortizados en ESTE periodo antes de recalcular (evita pérdida en recálculos)
+    await (prisma as any).salaryAdvance.updateMany({
+      where: { tenantId, deductedInPeriodId: period.id, status: 'DEDUCTED' },
+      data: { status: 'PENDING', deductedInPeriodId: null, payrollDetailId: null },
+    }).catch(() => {});
+    await (prisma as any).vale.updateMany({
+      where: { tenantId, deductedInPeriodId: period.id, status: 'DEDUCTED' },
+      data: { status: 'PENDING', deductedInPeriodId: null, payrollDetailId: null },
+    }).catch(() => {});
+
     // Limpiar cálculos previos de este periodo
     await prisma.payrollDetail.deleteMany({
       where: { payrollPeriodId: period.id },
@@ -1289,12 +1361,18 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
     const periodEnd = isQ1
       ? new Date(Date.UTC(year, month - 1, 15, 23, 59, 59, 999))
       : new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
-    const allAttendance = await prisma.attendanceRecord.findMany({
-      where: {
-        tenantId,
-        date: { gte: periodStart, lte: periodEnd }
-      }
-    });
+    const periodStartIso = periodStart.toISOString().slice(0, 10);
+    const periodEndIso = periodEnd.toISOString().slice(0, 10);
+
+    const [allAttendance, allVacRecords] = await Promise.all([
+      prisma.attendanceRecord.findMany({
+        where: {
+          tenantId,
+          date: { gte: periodStart, lte: periodEnd },
+        },
+      }),
+      BenefitsService.getVacationRecords(tenantId).catch(() => []),
+    ]);
 
     // Consultar adelantos de sueldo pendientes del periodo (Cruce relacional 1:N)
     const pendingAdvances = await (prisma as any).salaryAdvance.findMany({
@@ -1316,14 +1394,14 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
       }
     }).catch(() => []);
 
-    // Helper: Cálculo de Horas Nocturnas efectivas (ventana legal 22:00 a 06:00 - Art. 8 D.L. 728)
+    // Helper: Cálculo de Horas Nocturnas efectivas en hora Lima UTC-5 (ventana legal 22:00 a 06:00 - Art. 8 D.L. 728)
     const computeNightHours = (checkIn: Date | null, checkOut: Date | null): number => {
       if (!checkIn || !checkOut) return 0;
       let nightMs = 0;
       let curr = new Date(checkIn.getTime());
       while (curr < checkOut) {
-        const h = curr.getUTCHours();
-        if (h >= 22 || h < 6) {
+        const limaHour = (curr.getUTCHours() - 5 + 24) % 24;
+        if (limaHour >= 22 || limaHour < 6) {
           nightMs += 5 * 60 * 1000;
         }
         curr = new Date(curr.getTime() + 5 * 60 * 1000);
@@ -1338,19 +1416,48 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
 
     for (const emp of employees) {
       const empAtt = allAttendance.filter(a => a.employeeId === emp.id);
+      const empVacRanges = allVacRecords.filter(
+        (v) => v.employeeId === emp.id && v.grantType === 'GOCE_FISICO' && v.endDate >= periodStartIso && v.startDate <= periodEndIso
+      );
 
-      // 1. Días laborados, faltas y asistencia real directamente del registro de marcaciones
-      const absencesCount = empAtt.filter(a => a.status === 'ABSENT').length;
+      // Días de vacaciones en el periodo (cruce Vacaciones -> Planilla sin doble conteo)
+      const vacDateSet = new Set<string>();
+      for (const a of empAtt) {
+        if (a.status === 'VACATION') vacDateSet.add(a.date.toISOString().slice(0, 10));
+      }
+      for (const vr of empVacRanges) {
+        const sIso = vr.startDate > periodStartIso ? vr.startDate : periodStartIso;
+        const eIso = vr.endDate < periodEndIso ? vr.endDate : periodEndIso;
+        let cur = new Date(`${sIso}T00:00:00.000Z`);
+        const end = new Date(`${eIso}T00:00:00.000Z`);
+        while (cur.getTime() <= end.getTime()) {
+          vacDateSet.add(cur.toISOString().slice(0, 10));
+          cur.setUTCDate(cur.getUTCDate() + 1);
+        }
+      }
+      const vacationDaysInPeriod = vacDateSet.size;
+
+      // 1. Días laborados, faltas (excluyendo días cubiertos por vacaciones) y asistencia real directamente del registro de marcaciones
+      const absencesCount = empAtt.filter(a => a.status === 'ABSENT' && !vacDateSet.has(a.date.toISOString().slice(0, 10))).length;
       const attendedDaysCount = empAtt.filter(a => a.status === 'PRESENT' || a.status === 'LATE').length;
       const lateMinutes = empAtt.reduce((acc, a) => acc + (a.lateMinutes || 0), 0);
       const earlyLeaveMinutes = empAtt.reduce((acc, a) => acc + (a.earlyLeaveMinutes || 0), 0);
       const totalEffectiveHours = parseFloat(empAtt.reduce((acc, a) => acc + (a.effectiveHours || 0), 0).toFixed(2));
 
-      // Horas nocturnas reales laboradas entre las 22:00 y las 06:00
+      // Horas nocturnas reales laboradas entre las 22:00 y las 06:00 Lima
       const nightHours = parseFloat(empAtt.reduce((acc, a) => acc + computeNightHours(a.checkIn, a.checkOut), 0).toFixed(2));
 
-      // Jornada legal de ley: 120 horas ordinarias por quincena (incluye 16h dominicales DSO) / 240 horas mensuales
-      const baseDays = isQuincenal ? 15 : 30;
+      // Jornada legal de ley (con prorrateo por fecha de ingreso si ingresó dentro del periodo)
+      let baseDays = isQuincenal ? 15 : 30;
+      const empHire = emp.hireDate ? new Date(emp.hireDate) : periodStart;
+      const empHireDateOnly = new Date(Date.UTC(empHire.getUTCFullYear(), empHire.getUTCMonth(), empHire.getUTCDate()));
+      if (empHireDateOnly.getTime() > periodEnd.getTime()) {
+        baseDays = 0;
+      } else if (empHireDateOnly.getTime() > periodStart.getTime()) {
+        const elapsedDays = Math.floor((periodEnd.getTime() - empHireDateOnly.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+        baseDays = Math.min(baseDays, Math.max(1, elapsedDays));
+      }
+
       const dsoDays = isQuincenal ? 2 : 4;
       const dsoHours = dsoDays * 8.0;
       const daysWorked = Math.max(0, baseDays - absencesCount);
@@ -1390,12 +1497,12 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
       const overtimeAmount35 = Math.round(overtimeHours35 * valorHora * 1.35 * 100) / 100;
       const totalOvertimePay = Math.round((nightPay + overtimeAmount25 + overtimeAmount35) * 100) / 100;
 
-      // Remuneración Básica y Asignación Familiar
-      const basic = isQuincenal
-        ? Math.round((emp.basicSalary / 2) * 100) / 100
-        : emp.basicSalary;
+      // Remuneración Básica y Asignación Familiar (prorrateada si ingresó durante el periodo)
+      const periodBaseDays = isQuincenal ? 15 : 30;
+      const hireRatio = baseDays < periodBaseDays ? (baseDays / periodBaseDays) : 1;
+      const basic = Math.round(((isQuincenal ? emp.basicSalary / 2 : emp.basicSalary) * hireRatio) * 100) / 100;
       const fam = emp.hasFamilyAllowance
-        ? (isQuincenal ? Math.round((ASIGNACION_FAMILIAR_VALOR / 2) * 100) / 100 : ASIGNACION_FAMILIAR_VALOR)
+        ? Math.round((((isQuincenal ? ASIGNACION_FAMILIAR_VALOR / 2 : ASIGNACION_FAMILIAR_VALOR) * hireRatio)) * 100) / 100
         : 0;
 
       // Total Ingresos Brutos (PLAME 0601: Básico + Asignación Familiar + Horas Extras / Sobretiempo)
@@ -1469,7 +1576,7 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
           employeeId: emp.id,
           daysWorked: daysWorked,
           daysUnworked: absencesCount,
-          daysSubsidized: 0,
+          daysSubsidized: vacationDaysInPeriod,
           basicSalary: basic,
           familyAllowance: fam,
           overtimeHours25: overtimeHours25,
