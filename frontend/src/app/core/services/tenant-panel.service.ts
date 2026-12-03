@@ -1083,6 +1083,25 @@ export class TenantPanelService {
     });
   }
 
+  saveEmployeeBiometric(
+    tenantId: string,
+    id: string,
+    photoDataUrl: string
+  ): Observable<{ success: boolean; message: string; data: { employeeId: string; photoUrl: string; biometricEnrolled: boolean; biometricEnrolledAt: string } }> {
+    return this.http.put<any>(`${this.apiUrl}/employees/${id}/biometric`, { photoDataUrl }, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  deleteEmployeeBiometric(
+    tenantId: string,
+    id: string
+  ): Observable<{ success: boolean; message: string; data: { employeeId: string; biometricEnrolled: boolean } }> {
+    return this.http.delete<any>(`${this.apiUrl}/employees/${id}/biometric`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
   terminateEmployee(tenantId: string, id: string, data: { terminationDate: string; terminationReason: string; notes?: string; pendingDaysWorked?: number; applyPendingDeductions?: boolean }): Observable<{ success: boolean; message: string; data: Employee; settlement?: EmployeeSettlement }> {
     return this.http.post<{ success: boolean; message: string; data: Employee; settlement?: EmployeeSettlement }>(`${this.apiUrl}/employees/${id}/terminate`, data, {
       headers: this.getHeaders(tenantId),

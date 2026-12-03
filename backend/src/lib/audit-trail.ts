@@ -21,6 +21,8 @@ const SENSITIVE_KEYS = new Set([
   'kioskexitpin',
   'kioskdevicesecret',
   'facedescriptor',
+  'photodataurl',
+  'photourl',
   'token',
   'kiosktoken',
 ]);
@@ -45,6 +47,8 @@ const AUDIT_ROUTE_RULES: AuditRouteRule[] = [
   // Colaboradores
   { method: 'POST', pattern: /^\/employees$/, action: 'EMPLOYEE_CREATE', resource: 'EMPLOYEES', description: 'Registro de colaborador' },
   { method: 'PUT', pattern: /^\/employees\/[^/]+$/, action: 'EMPLOYEE_UPDATE', resource: 'EMPLOYEES', description: 'Modificación de ficha de colaborador' },
+  { method: 'PUT', pattern: /^\/employees\/[^/]+\/biometric$/, action: 'EMPLOYEE_BIOMETRIC_ENROLLED', resource: 'EMPLOYEES', description: 'Enrolamiento biométrico facial de colaborador' },
+  { method: 'DELETE', pattern: /^\/employees\/[^/]+\/biometric$/, action: 'EMPLOYEE_BIOMETRIC_REMOVED', resource: 'EMPLOYEES', description: 'Eliminación de perfil biométrico facial' },
   { method: 'POST', pattern: /^\/employees\/[^/]+\/terminate$/, action: 'EMPLOYEE_TERMINATE', resource: 'EMPLOYEES', description: 'Cese / Baja laboral de colaborador' },
   { method: 'POST', pattern: /^\/employees\/[^/]+\/settlement$/, action: 'SETTLEMENT_SAVE', resource: 'PAYROLL', description: 'Emisión / Consolidación de liquidación' },
   { method: 'POST', pattern: /^\/employees\/[^/]+\/reactivate$/, action: 'EMPLOYEE_REACTIVATE', resource: 'EMPLOYEES', description: 'Reincorporación de colaborador cesado' },

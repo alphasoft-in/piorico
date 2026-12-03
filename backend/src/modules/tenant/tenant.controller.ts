@@ -462,6 +462,18 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
 
 // ==========================================
 // 2. GESTIÓN DE COLABORADORES (T-REGISTRO)
+function mapEmployeeWithBiometric(emp: any) {
+  if (!emp) return emp;
+  const { biometric, ...rest } = emp;
+  const hasBio = Boolean(biometric?.isActive && biometric?.faceDescriptor);
+  return {
+    ...rest,
+    photoUrl: hasBio ? biometric.faceDescriptor : undefined,
+    biometricEnrolled: hasBio,
+    biometricEnrolledAt: hasBio && biometric?.deviceSyncDate ? biometric.deviceSyncDate.toISOString() : undefined,
+  };
+}
+
 // ==========================================
 router.get('/employees', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -478,8 +490,15 @@ router.get('/employees', async (req: AuthRequest, res: Response): Promise<void> 
         res.json({ success: true, data: [] });
         return;
       }
-      const own = await prisma.employee.findMany({ where: { tenantId, id: req.user!.employeeId } });
-      res.json({ success: true, data: own });
+      const own = await prisma.employee.findMany({
+        where: { tenantId, id: req.user!.employeeId },
+        include: {
+          biometric: {
+            select: { faceDescriptor: true, isActive: true, deviceSyncDate: true },
+          },
+        },
+      });
+      res.json({ success: true, data: own.map(mapEmployeeWithBiometric) });
       return;
     }
     if (level === 'NONE') {
@@ -507,12 +526,21 @@ router.get('/employees', async (req: AuthRequest, res: Response): Promise<void> 
 
     const employees = await prisma.employee.findMany({
       where,
+      include: {
+        biometric: {
+          select: {
+            faceDescriptor: true,
+            isActive: true,
+            deviceSyncDate: true,
+          },
+        },
+      },
       orderBy: { fullName: 'asc' },
     });
 
     res.json({
       success: true,
-      data: employees,
+      data: employees.map(mapEmployeeWithBiometric),
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al listar colaboradores.' });
@@ -869,16 +897,120 @@ router.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'), async (r
         ctsAccountNumber: d.ctsAccountNumber !== undefined ? d.ctsAccountNumber : (existing as any).ctsAccountNumber,
         ctsCci: d.ctsCci !== undefined ? d.ctsCci : (existing as any).ctsCci,
       },
+      include: {
+        biometric: {
+          select: {
+            faceDescriptor: true,
+            isActive: true,
+            deviceSyncDate: true,
+          },
+        },
+      },
     });
 
     res.json({
       success: true,
       message: `Colaborador ${updated.fullName} actualizado correctamente.`,
-      data: updated,
+      data: mapEmployeeWithBiometric(updated),
     });
   } catch (error: any) {
     console.error('Error al actualizar colaborador:', error);
     res.status(500).json({ success: false, message: error.message || 'Error al actualizar colaborador.' });
+  }
+});
+
+// PUT /api/v1/tenant/employees/:id/biometric (Guardar o actualizar foto facial en PostgreSQL)
+router.put('/employees/:id/biometric', requireModuleAccess('directory', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const rawPhoto = typeof req.body?.photoDataUrl === 'string' ? req.body.photoDataUrl.trim() : '';
+    if (!rawPhoto || (!rawPhoto.startsWith('data:image/') && !rawPhoto.startsWith('http'))) {
+      res.status(400).json({ success: false, message: 'Debe proporcionar una fotografía facial válida (data:image).' });
+      return;
+    }
+    if (rawPhoto.length > 3_500_000) {
+      res.status(400).json({ success: false, message: 'La fotografía excede el tamaño máximo permitido (3.5 MB).' });
+      return;
+    }
+
+    const employee = await prisma.employee.findFirst({
+      where: { id, tenantId },
+      select: { id: true, fullName: true, documentNumber: true },
+    });
+    if (!employee) {
+      res.status(404).json({ success: false, message: 'Colaborador no encontrado.' });
+      return;
+    }
+
+    const now = new Date();
+    await prisma.employeeBiometric.upsert({
+      where: { employeeId: employee.id },
+      update: {
+        faceDescriptor: rawPhoto,
+        deviceSyncDate: now,
+        isActive: true,
+      },
+      create: {
+        employeeId: employee.id,
+        faceDescriptor: rawPhoto,
+        deviceSyncDate: now,
+        isActive: true,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: `Perfil biométrico facial de ${employee.fullName} guardado en PostgreSQL.`,
+      data: {
+        employeeId: employee.id,
+        photoUrl: rawPhoto,
+        biometricEnrolled: true,
+        biometricEnrolledAt: now.toISOString(),
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al guardar biometría de colaborador:', error);
+    res.status(500).json({ success: false, message: 'No se pudo guardar la fotografía biométrica en el servidor.' });
+  }
+});
+
+// DELETE /api/v1/tenant/employees/:id/biometric (Eliminar perfil biométrico en PostgreSQL)
+router.delete('/employees/:id/biometric', requireModuleAccess('directory', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const employee = await prisma.employee.findFirst({
+      where: { id, tenantId },
+      select: { id: true, fullName: true },
+    });
+    if (!employee) {
+      res.status(404).json({ success: false, message: 'Colaborador no encontrado.' });
+      return;
+    }
+
+    await prisma.employeeBiometric.deleteMany({
+      where: { employeeId: employee.id },
+    });
+
+    res.json({
+      success: true,
+      message: `Perfil biométrico de ${employee.fullName} eliminado del servidor.`,
+      data: { employeeId: employee.id, biometricEnrolled: false },
+    });
+  } catch (error: any) {
+    console.error('Error al eliminar biometría de colaborador:', error);
+    res.status(500).json({ success: false, message: 'No se pudo eliminar el perfil biométrico.' });
   }
 });
 

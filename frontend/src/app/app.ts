@@ -6843,18 +6843,28 @@ export class App implements OnInit {
               }
             } catch (_) { }
           } else {
+            const pendingMigrations: { empId: string; photoUrl: string }[] = [];
             const enriched = res.data.map(emp => {
+              if (emp.photoUrl) {
+                return {
+                  ...emp,
+                  biometricEnrolled: true,
+                };
+              }
               try {
                 if (typeof window !== 'undefined') {
                   const bio = localStorage.getItem(`piorico_bio_${emp.documentNumber}`);
                   if (bio) {
                     const bioData = JSON.parse(bio);
-                    return {
-                      ...emp,
-                      photoUrl: bioData.photoUrl || emp.photoUrl,
-                      biometricEnrolled: true,
-                      biometricEnrolledAt: bioData.enrolledAt || emp.biometricEnrolledAt
-                    };
+                    if (bioData?.photoUrl) {
+                      pendingMigrations.push({ empId: emp.id, photoUrl: bioData.photoUrl });
+                      return {
+                        ...emp,
+                        photoUrl: bioData.photoUrl,
+                        biometricEnrolled: true,
+                        biometricEnrolledAt: bioData.enrolledAt || emp.biometricEnrolledAt,
+                      };
+                    }
                   }
                 }
               } catch (_) { }
@@ -6862,8 +6872,15 @@ export class App implements OnInit {
             });
             this.tenantEmployees.set(enriched);
             try {
-              localStorage.setItem('piorico_employees_list', JSON.stringify(enriched));
+              const cacheWithoutHeavyPhotos = enriched.map(({ photoUrl: _p, ...rest }) => rest);
+              localStorage.setItem('piorico_employees_list', JSON.stringify(cacheWithoutHeavyPhotos));
             } catch (_) { }
+
+            for (const item of pendingMigrations) {
+              this.tenantPanelService.saveEmployeeBiometric(tenantId, item.empId, item.photoUrl).subscribe({
+                error: () => {},
+              });
+            }
           }
         }
       },
@@ -9468,11 +9485,37 @@ export class App implements OnInit {
       const reader = new FileReader();
       reader.onload = (e) => {
         const result = e.target?.result as string;
-        if (result) {
+        if (!result) return;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            const targetDim = 360;
+            canvas.width = targetDim;
+            canvas.height = targetDim;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              const minDim = Math.min(img.width, img.height);
+              const startX = (img.width - minDim) / 2;
+              const startY = (img.height - minDim) / 2;
+              ctx.drawImage(img, startX, startY, minDim, minDim, 0, 0, targetDim, targetDim);
+              const compressed = canvas.toDataURL('image/jpeg', 0.85);
+              this.enrollPhotoPreview.set(compressed);
+              this.enrollQualityScore.set(97);
+              this.playKioskSound('click');
+              return;
+            }
+          } catch {}
           this.enrollPhotoPreview.set(result);
           this.enrollQualityScore.set(97);
           this.playKioskSound('click');
-        }
+        };
+        img.onerror = () => {
+          this.enrollPhotoPreview.set(result);
+          this.enrollQualityScore.set(97);
+          this.playKioskSound('click');
+        };
+        img.src = result;
       };
       reader.readAsDataURL(file);
     }
@@ -9481,70 +9524,93 @@ export class App implements OnInit {
   saveBiometricEnrollment(): void {
     const emp = this.enrollingEmployee();
     const photo = this.enrollPhotoPreview();
-    if (!emp || !photo) return;
+    const tenant = this.currentTenant();
+    if (!emp || !photo || !tenant) return;
     this.isSavingEnrollment.set(true);
 
-    const now = new Date().toISOString();
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`piorico_bio_${emp.documentNumber}`, JSON.stringify({
-          photoUrl: photo,
-          enrolledAt: now,
-          score: this.enrollQualityScore()
-        }));
-      }
-    } catch (_) { }
+    this.tenantPanelService.saveEmployeeBiometric(tenant.id, emp.id, photo).subscribe({
+      next: (res) => {
+        const now = res.data?.biometricEnrolledAt || new Date().toISOString();
+        const savedPhoto = res.data?.photoUrl || photo;
 
-    this.tenantEmployees.update(list => list.map(e => {
-      if (e.id === emp.id || e.documentNumber === emp.documentNumber) {
-        return {
-          ...e,
-          photoUrl: photo,
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(`piorico_bio_${emp.documentNumber}`, JSON.stringify({
+              photoUrl: savedPhoto,
+              enrolledAt: now,
+              score: this.enrollQualityScore()
+            }));
+          }
+        } catch (_) { }
+
+        this.tenantEmployees.update(list => list.map(e => {
+          if (e.id === emp.id || e.documentNumber === emp.documentNumber) {
+            return {
+              ...e,
+              photoUrl: savedPhoto,
+              biometricEnrolled: true,
+              biometricEnrolledAt: now
+            };
+          }
+          return e;
+        }));
+
+        this.enrollingEmployee.set({
+          ...emp,
+          photoUrl: savedPhoto,
           biometricEnrolled: true,
           biometricEnrolledAt: now
-        };
+        });
+
+        this.isSavingEnrollment.set(false);
+        this.alertService.success(
+          'Biometría Facial Guardada',
+          `La fotografía facial de ${emp.fullName} quedó guardada permanentemente en PostgreSQL.`
+        );
+        this.closeBiometricEnrollModal();
+      },
+      error: (err) => {
+        this.isSavingEnrollment.set(false);
+        this.alertService.error(
+          'Error al Guardar Fotografía',
+          err.error?.message || 'No se pudo guardar el perfil biométrico en la base de datos.'
+        );
       }
-      return e;
-    }));
-
-    this.enrollingEmployee.set({
-      ...emp,
-      photoUrl: photo,
-      biometricEnrolled: true,
-      biometricEnrolledAt: now
     });
-
-    this.isSavingEnrollment.set(false);
-    this.alertService.success(
-      'Biometría Facial Registrada',
-      `Se ha enrolado el perfil biométrico facial de ${emp.fullName} con éxito.`
-    );
-    this.closeBiometricEnrollModal();
   }
 
   removeBiometricEnrollment(emp: Employee): void {
-    if (!emp) return;
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem(`piorico_bio_${emp.documentNumber}`);
-        localStorage.removeItem(`piorico_bio_gallery_${emp.documentNumber}`);
-      }
-    } catch (_) { }
+    const tenant = this.currentTenant();
+    if (!emp || !tenant) return;
 
-    this.tenantEmployees.update(list => list.map(e => {
-      if (e.id === emp.id || e.documentNumber === emp.documentNumber) {
-        return {
-          ...e,
-          photoUrl: undefined,
-          biometricEnrolled: false,
-          biometricEnrolledAt: undefined
-        };
-      }
-      return e;
-    }));
+    this.tenantPanelService.deleteEmployeeBiometric(tenant.id, emp.id).subscribe({
+      next: () => {
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem(`piorico_bio_${emp.documentNumber}`);
+            localStorage.removeItem(`piorico_bio_gallery_${emp.documentNumber}`);
+          }
+        } catch (_) { }
 
-    this.alertService.info('Biometría Facial Eliminada', `Se eliminó el perfil biométrico de ${emp.fullName}.`);
-    this.closeBiometricEnrollModal();
+        this.tenantEmployees.update(list => list.map(e => {
+          if (e.id === emp.id || e.documentNumber === emp.documentNumber) {
+            return {
+              ...e,
+              photoUrl: undefined,
+              biometricEnrolled: false,
+              biometricEnrolledAt: undefined
+            };
+          }
+          return e;
+        }));
+
+        this.alertService.info('Biometría Facial Eliminada', `Se eliminó permanentemente el perfil biométrico de ${emp.fullName}.`);
+        this.closeBiometricEnrollModal();
+      },
+      error: (err) => {
+        this.alertService.error('Error al Eliminar', err.error?.message || 'No se pudo eliminar el perfil biométrico del servidor.');
+      }
+    });
   }
 
   getEmployeeBiometricGallery(emp: any): string[] {
