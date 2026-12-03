@@ -5093,6 +5093,18 @@ export class App implements OnInit {
     this.initRecaptcha();
   }
   isUserDropdownOpen = signal(false);
+  attendanceActionMenu = signal<'KIOSK' | 'SUNAFIL' | null>(null);
+
+  toggleAttendanceActionMenu(menu: 'KIOSK' | 'SUNAFIL', event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    this.attendanceActionMenu.set(this.attendanceActionMenu() === menu ? null : menu);
+  }
+
+  closeAttendanceActionMenu(): void {
+    this.attendanceActionMenu.set(null);
+  }
 
   toggleUserDropdown(event?: Event): void {
     if (event) {
@@ -6120,6 +6132,13 @@ export class App implements OnInit {
 
   // Estado al abrir inquilino directamente desde URL en pestaña independiente
   isOpeningTenantFromUrl = signal<boolean>(false);
+
+  @HostListener('document:click')
+  onDocumentClickCloseAttendanceMenus(): void {
+    if (this.attendanceActionMenu() !== null) {
+      this.attendanceActionMenu.set(null);
+    }
+  }
 
   // Desenfocar inputs numéricos al hacer scroll con la rueda del ratón para prevenir cambios accidentales de valor
   @HostListener('wheel', ['$event'])

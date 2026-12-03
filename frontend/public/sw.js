@@ -1,5 +1,5 @@
 // Service Worker PWA para Pío Rico RRHH — Soporte Kiosko Tablet / Móvil Offline
-const CACHE_NAME = 'piorico-rrhh-v5';
+const CACHE_NAME = 'piorico-rrhh-v6';
 const PRECACHE_URLS = [
   '/index.html',
   '/kiosko',
