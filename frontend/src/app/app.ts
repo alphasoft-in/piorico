@@ -7027,8 +7027,15 @@ export class App implements OnInit {
       this.loadWeeklySchedule(undefined, undefined);
       return;
     }
+    if (deltaDays > 0) {
+      const anchor = this.weeklyScheduleWeekEnd() || this.weeklyScheduleWeekStart();
+      const base = new Date(`${anchor}T00:00:00.000Z`);
+      base.setUTCDate(base.getUTCDate() + 1);
+      this.loadWeeklySchedule(undefined, base.toISOString().slice(0, 10));
+      return;
+    }
     const base = new Date(`${this.weeklyScheduleWeekStart()}T00:00:00.000Z`);
-    base.setUTCDate(base.getUTCDate() + deltaDays);
+    base.setUTCDate(base.getUTCDate() - 1);
     this.loadWeeklySchedule(undefined, base.toISOString().slice(0, 10));
   }
 

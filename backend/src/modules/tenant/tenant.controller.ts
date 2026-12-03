@@ -3273,19 +3273,18 @@ router.post('/attendance/shifts/assign', requireModuleAccess('attendance', 'TOTA
   }
 });
 
-// Helper: obtener lunes de la semana en YYYY-MM-DD (UTC date-only)
-function getMondayDateStr(dateInput?: string): string {
+// Helper: obtener inicio del bloque semanal alineado al primer día de cada mes (01, 08, 15, 22, 29)
+function getMonthBlockStartStr(dateInput?: string): string {
   const baseStr = dateInput && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())
     ? dateInput.trim()
     : getLimaDateInfo(new Date()).dateStr;
-  const d = new Date(`${baseStr}T00:00:00.000Z`);
-  const dow = d.getUTCDay(); // 0=Dom..6=Sáb
-  const diffToMon = dow === 0 ? -6 : 1 - dow;
-  d.setUTCDate(d.getUTCDate() + diffToMon);
-  return d.toISOString().slice(0, 10);
+  const [yearStr, monthStr, dayStr] = baseStr.split('-');
+  const dayNum = Math.max(1, parseInt(dayStr, 10) || 1);
+  const blockStartDay = Math.floor((dayNum - 1) / 7) * 7 + 1;
+  return `${yearStr}-${monthStr}-${String(blockStartDay).padStart(2, '0')}`;
 }
 
-function buildWeekDays(weekStartStr: string): Array<{
+function buildWeekDays(blockStartStr: string): Array<{
   date: string;
   dayOfWeek: number;
   label: string;
@@ -3294,10 +3293,15 @@ function buildWeekDays(weekStartStr: string): Array<{
 }> {
   const dayLabels = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const fullLabels = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-  const start = new Date(`${weekStartStr}T00:00:00.000Z`);
+  const [yStr, mStr, dStr] = blockStartStr.split('-');
+  const year = parseInt(yStr, 10);
+  const monthIdx = parseInt(mStr, 10) - 1;
+  const startDay = parseInt(dStr, 10);
+  const lastDayOfMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+  const endDay = Math.min(lastDayOfMonth, startDay + 6);
   const days = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(start.getTime() + i * 86400000);
+  for (let day = startDay; day <= endDay; day++) {
+    const d = new Date(Date.UTC(year, monthIdx, day));
     const date = d.toISOString().slice(0, 10);
     const dow = d.getUTCDay();
     const [, mm, dd] = date.split('-');
@@ -3321,9 +3325,9 @@ router.get('/attendance/weekly-schedule', requireModuleAccess('attendance', 'OWN
       return;
     }
 
-    const weekStart = getMondayDateStr(req.query.weekStart as string | undefined);
+    const weekStart = getMonthBlockStartStr(req.query.weekStart as string | undefined);
     const days = buildWeekDays(weekStart);
-    const weekEnd = days[6].date;
+    const weekEnd = days[days.length - 1]?.date || weekStart;
     const weekUtcDates = days.map((d) => new Date(`${d.date}T00:00:00.000Z`));
 
     const [employees, shifts, settings, allAssignments] = await Promise.all([
@@ -3456,7 +3460,7 @@ router.post('/attendance/weekly-schedule/save', requireModuleAccess('attendance'
       return;
     }
 
-    const weekStart = getMondayDateStr(rawWeekStart);
+    const weekStart = getMonthBlockStartStr(rawWeekStart);
     const weekDays = buildWeekDays(weekStart);
     const shifts = await ensureAndGetShifts(tenantId);
     const fallbackShiftId = shifts[0]?.id;
@@ -3518,11 +3522,13 @@ router.post('/attendance/weekly-schedule/save', requireModuleAccess('attendance'
         await tx.employeeShift.createMany({ data: specificRowsToCreate });
       }
       if (mode === 'WEEK_AND_TEMPLATE' && templateRowsToCreate.length > 0) {
+        const savedDows = Array.from(new Set(templateRowsToCreate.map((r) => r.dayOfWeek)));
         await tx.employeeShift.deleteMany({
           where: {
             tenantId,
             employeeId: { in: employeeIds },
             specificDate: null,
+            dayOfWeek: { in: savedDows },
           },
         });
         await tx.employeeShift.createMany({ data: templateRowsToCreate });
@@ -3563,14 +3569,9 @@ router.post('/attendance/weekly-schedule/clone-previous', requireModuleAccess('a
       return;
     }
 
-    const targetWeekStart = getMondayDateStr(req.body?.targetWeekStart);
-    const targetStartDate = new Date(`${targetWeekStart}T00:00:00.000Z`);
-    const prevStartDate = new Date(targetStartDate.getTime() - 7 * 86400000);
-    const prevWeekStart = prevStartDate.toISOString().slice(0, 10);
-
+    const targetWeekStart = getMonthBlockStartStr(req.body?.targetWeekStart);
     const targetDays = buildWeekDays(targetWeekStart);
-    const prevDays = buildWeekDays(prevWeekStart);
-    const prevUtcDates = prevDays.map((d) => new Date(`${d.date}T00:00:00.000Z`));
+    const prevUtcDates = targetDays.map((d) => new Date(new Date(`${d.date}T00:00:00.000Z`).getTime() - 7 * 86400000));
     const targetUtcDates = targetDays.map((d) => new Date(`${d.date}T00:00:00.000Z`));
 
     const requestedIds = Array.isArray(req.body?.employeeIds) ? req.body.employeeIds.map(String) : null;
@@ -3608,9 +3609,9 @@ router.post('/attendance/weekly-schedule/clone-previous', requireModuleAccess('a
       const empRows = sourceRows.filter((r) => r.employeeId === empId);
       const templates = empRows.filter((r) => !r.specificDate);
 
-      for (let i = 0; i < 7; i++) {
-        const prevDateStr = prevDays[i].date;
+      for (let i = 0; i < targetDays.length; i++) {
         const targetDay = targetDays[i];
+        const prevDateStr = prevUtcDates[i].toISOString().slice(0, 10);
         const prevExact = empRows.find(
           (r) => r.specificDate && r.specificDate.toISOString().slice(0, 10) === prevDateStr
         );
@@ -3646,7 +3647,7 @@ router.post('/attendance/weekly-schedule/clone-previous', requireModuleAccess('a
 
     res.json({
       success: true,
-      message: `Semana anterior (${prevWeekStart}) clonada a la semana del ${targetWeekStart} para ${empIds.length} colaborador(es).`,
+      message: `Semana anterior (${prevUtcDates[0]?.toISOString().slice(0, 10) || targetWeekStart}) clonada al bloque del ${targetWeekStart} para ${empIds.length} colaborador(es).`,
       data: { targetWeekStart, clonedEmployees: empIds.length },
     });
   } catch (error: any) {
