@@ -37,6 +37,7 @@ import {
   getDailyControlWithWarehouse,
   VALID_REST_DAYS,
 } from '../../lib/operations-db.js';
+import { createAuditMiddleware, queryAuditLogs } from '../../lib/audit-trail.js';
 
 const router = Router();
 
@@ -208,6 +209,9 @@ router.use((req: AuthRequest, res: Response, next: NextFunction): void => {
   }
   next();
 });
+
+// Auditoría automática universal para todas las modificaciones (POST / PUT / PATCH / DELETE)
+router.use(createAuditMiddleware((req) => getTenantId(req)));
 
 // Variable global con el ID por defecto de Pío Rico
 let defaultPioRicoTenantId: string = 'piorico-rrhh-id';
@@ -6086,6 +6090,41 @@ router.delete('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_AD
   } catch (error: any) {
     console.error('Error al eliminar usuario:', error);
     res.status(500).json({ success: false, message: 'Error interno al eliminar usuario.' });
+  }
+});
+
+// GET /api/v1/tenant/audit-logs - Historial global de auditoría de modificaciones por usuario (todos los módulos)
+router.get('/audit-logs', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const role = String(req.user?.role || '').toUpperCase();
+    const settingsPerm = await getUserModulePermission(role, 'settings');
+    const isPrivileged = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST'].includes(role) || settingsPerm !== 'NONE';
+    if (!isPrivileged) {
+      res.status(403).json({ success: false, message: 'No tienes permisos para auditar logs del sistema.' });
+      return;
+    }
+
+    const data = await queryAuditLogs({
+      tenantId,
+      resource: typeof req.query.resource === 'string' ? req.query.resource : undefined,
+      userEmail: typeof req.query.userEmail === 'string' ? req.query.userEmail : undefined,
+      action: typeof req.query.action === 'string' ? req.query.action : undefined,
+      from: typeof req.query.from === 'string' ? req.query.from : undefined,
+      to: typeof req.query.to === 'string' ? req.query.to : undefined,
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : 300,
+    });
+
+    res.json({ success: true, data });
+  } catch (error: any) {
+    console.error('Error al consultar logs globales de auditoría:', error);
+    res.status(500).json({ success: false, message: 'Error al consultar los logs de auditoría.' });
   }
 });
 

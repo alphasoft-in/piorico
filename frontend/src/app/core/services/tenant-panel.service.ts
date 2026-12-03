@@ -1319,6 +1319,30 @@ export class TenantPanelService {
     });
   }
 
+  getAuditLogs(
+    tenantId: string,
+    filters?: {
+      resource?: string;
+      userEmail?: string;
+      from?: string;
+      to?: string;
+      q?: string;
+      limit?: number;
+    }
+  ): Observable<{ success: boolean; data: { logs: any[]; totalCount: number; distinctUsers: string[]; distinctResources: string[] } }> {
+    const params = new URLSearchParams();
+    if (filters?.resource && filters.resource !== 'ALL') params.set('resource', filters.resource);
+    if (filters?.userEmail && filters.userEmail !== 'ALL') params.set('userEmail', filters.userEmail);
+    if (filters?.from) params.set('from', filters.from);
+    if (filters?.to) params.set('to', filters.to);
+    if (filters?.q) params.set('q', filters.q);
+    if (filters?.limit) params.set('limit', String(filters.limit));
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.http.get<any>(`${this.apiUrl}/audit-logs${qs}`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
   autoDetectAbsences(tenantId: string, date: string): Observable<{ success: boolean; message: string; data: { date: string; createdCount: number } }> {
     return this.http.post<any>(`${this.apiUrl}/attendance/auto-detect-absences`, { date }, {
       headers: this.getHeaders(tenantId),

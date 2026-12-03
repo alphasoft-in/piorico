@@ -409,7 +409,7 @@
           <span class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-emerald-50 text-emerald-700">Online</span>
         </button>
 
-        <button (click)="activeTab.set('audit'); isMobileSidebarOpen.set(false)"
+        <button (click)="activeTab.set('audit'); loadSuperadminAuditLogs(); isMobileSidebarOpen.set(false)"
           [class]="activeTab() === 'audit' 
               ? 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium transition text-blue-700 bg-blue-50 border border-blue-200/60' 
               : 'flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-normal transition text-slate-600 hover:bg-slate-50 hover:text-slate-900'">
@@ -1001,44 +1001,46 @@
         @if (activeTab() === 'audit') {
         <div class="space-y-6 max-w-7xl mx-auto">
 
-          <div>
-            <h2 class="text-xl font-medium text-slate-800 tracking-tight">Registro de Auditoría Legal (SUNAFIL)</h2>
-            <p class="text-slate-500 text-xs mt-0.5">Trazabilidad inmutable y custodia digital de eventos del sistema
-            </p>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-medium text-slate-800 tracking-tight">Registro Global de Auditoría (SaaS / SUNAFIL)</h2>
+              <p class="text-slate-500 text-xs mt-0.5">Eventos reales almacenados en la tabla inmutable AuditLog (PostgreSQL)</p>
+            </div>
+            <button type="button" (click)="loadSuperadminAuditLogs()"
+              class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer">
+              Actualizar Logs
+            </button>
           </div>
 
-          <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-card space-y-3 text-xs">
-
-            <div class="p-3.5 bg-slate-50 rounded-lg border border-slate-200/70 flex items-center justify-between">
-              <div>
-                <span
-                  class="text-emerald-700 font-medium bg-emerald-100/70 px-2 py-0.5 rounded text-[11px]">[SYSTEM_INTEGRITY_OK]</span>
-                <span class="text-slate-700 ml-2 font-normal">Conexión y custodia de datos en la nube verificada con
-                  éxito</span>
+          <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-card space-y-2.5 text-xs">
+            @if (isLoadingSuperadminAudit()) {
+            <div class="py-8 text-center text-slate-500">Cargando eventos desde PostgreSQL...</div>
+            } @else if (superadminAuditLogs().length === 0) {
+            <div class="py-8 text-center text-slate-500">No hay eventos registrados aún en AuditLog.</div>
+            } @else {
+            @for (log of superadminAuditLogs(); track log.id) {
+            <div class="p-3.5 bg-slate-50 rounded-lg border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-blue-700 font-medium bg-blue-100/70 px-2 py-0.5 rounded text-[11px]">{{ log.action }}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[10px]">{{ log.resource }}</span>
+                  <span class="text-slate-700 font-medium">{{ log.userEmail }}</span>
+                  <span class="text-slate-400">({{ log.userRole }})</span>
+                  @if (log.tenantName) {
+                  <span class="text-slate-500">· {{ log.tenantName }}</span>
+                  }
+                </div>
+                <div class="text-slate-600 font-normal">{{ formatAuditSummary(log) }}</div>
               </div>
-              <span class="text-slate-400 text-[11px]">En sesión activa</span>
-            </div>
-
-            <div class="p-3.5 bg-slate-50 rounded-lg border border-slate-200/70 flex items-center justify-between">
-              <div>
-                <span
-                  class="text-blue-700 font-medium bg-blue-100/70 px-2 py-0.5 rounded text-[11px]">[LEGAL_PARAMS_SEED]</span>
-                <span class="text-slate-700 ml-2 font-normal">8 Parámetros oficiales Perú sembrados (RMV S/ 1,230.00,
-                  UIT S/ 5,500.00)</span>
+              <div class="text-right text-slate-400 text-[11px] shrink-0">
+                <div>{{ log.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</div>
+                @if (log.ipAddress) {
+                <div class="font-mono text-[10px]">IP: {{ log.ipAddress }}</div>
+                }
               </div>
-              <span class="text-slate-400 text-[11px]">21/11/2026</span>
             </div>
-
-            <div class="p-3.5 bg-slate-50 rounded-lg border border-slate-200/70 flex items-center justify-between">
-              <div>
-                <span
-                  class="text-purple-700 font-medium bg-purple-100/70 px-2 py-0.5 rounded text-[11px]">[TENANT_CREATE]</span>
-                <span class="text-slate-700 ml-2 font-normal">INVERSIONES TECNOLÓGICAS DEL PERÚ S.A.C. (RUC
-                  20601234567)</span>
-              </div>
-              <span class="text-slate-400 text-[11px]">21/11/2026</span>
-            </div>
-
+            }
+            }
           </div>
 
         </div>
@@ -1361,6 +1363,20 @@
             [class]="tenantTab() === 'users' ? 'bg-blue-200/70 text-blue-800' : 'bg-slate-100 text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-700'">
             {{ systemUsers().length }}
           </span>
+        </button>
+
+        <!-- Botón 7b: Logs y Auditoría Global de Usuarios -->
+        <button (click)="tenantTab.set('audit'); loadTenantAuditLogs(); isMobileSidebarOpen.set(false)"
+          [class]="tenantTab() === 'audit'
+              ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group'
+              : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
+          <svg class="w-5 h-5 shrink-0 transition"
+            [class]="tenantTab() === 'audit' ? 'text-blue-600' : 'text-slate-500 group-hover:text-slate-800'"
+            fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="truncate flex-1 text-left">Logs y Auditoría</span>
         </button>
 
         @if (canAccessModule('settings', 'READ')) {
@@ -7320,6 +7336,142 @@
 
         </div>
 
+        }
+
+        <!-- ==================== TAB: LOGS Y AUDITORÍA DE MODIFICACIONES ==================== -->
+        @if (tenantTab() === 'audit') {
+        <div class="max-w-7xl mx-auto space-y-5 animate-fade">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+            <div>
+              <h1 class="text-base font-medium text-slate-800 tracking-tight flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 flex items-center justify-center">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </span>
+                <span>Logs y Auditoría de Usuarios</span>
+              </h1>
+              <p class="text-slate-400 text-xs mt-1 font-normal">Registro inmutable en PostgreSQL de altas, ediciones, cálculos de planilla, correcciones y bajas por usuario</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" (click)="loadTenantAuditLogs()"
+                class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-normal rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer">
+                Actualizar
+              </button>
+              <button type="button" (click)="exportAuditLogsExcel()"
+                class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-normal rounded-xl shadow-xs transition cursor-pointer">
+                Exportar Excel
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra de Filtros -->
+          <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Módulo</label>
+              <div class="relative">
+                <select [ngModel]="auditFilterResource()" (ngModelChange)="auditFilterResource.set($event); loadTenantAuditLogs()"
+                  class="w-full appearance-none pl-3 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                  <option value="ALL">Todos los Módulos</option>
+                  @for (resName of tenantAuditResources(); track resName) {
+                  <option [value]="resName">{{ resName }}</option>
+                  }
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </span>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Usuario</label>
+              <div class="relative">
+                <select [ngModel]="auditFilterUser()" (ngModelChange)="auditFilterUser.set($event); loadTenantAuditLogs()"
+                  class="w-full appearance-none pl-3 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                  <option value="ALL">Todos los Usuarios</option>
+                  @for (uEmail of tenantAuditUsers(); track uEmail) {
+                  <option [value]="uEmail">{{ uEmail }}</option>
+                  }
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </span>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Desde</label>
+              <input type="date" [ngModel]="auditFilterFrom()" (ngModelChange)="auditFilterFrom.set($event)"
+                class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Hasta</label>
+              <input type="date" [ngModel]="auditFilterTo()" (ngModelChange)="auditFilterTo.set($event)"
+                class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Buscar</label>
+              <input type="text" placeholder="Acción, DNI, motivo..." [ngModel]="auditFilterQuery()" (ngModelChange)="auditFilterQuery.set($event)"
+                (keyup.enter)="loadTenantAuditLogs()"
+                class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" (click)="loadTenantAuditLogs()"
+                class="flex-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded-lg transition cursor-pointer">
+                Filtrar
+              </button>
+              <button type="button" (click)="resetTenantAuditFilters()"
+                class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs rounded-lg transition cursor-pointer">
+                Limpiar
+              </button>
+            </div>
+          </div>
+
+          <!-- Tabla de Eventos AuditLog -->
+          <div class="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <span>Mostrando {{ tenantAuditLogs().length }} de {{ tenantAuditTotalCount() }} eventos registrados</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500 font-medium">
+                    <th class="py-2.5 px-4 whitespace-nowrap">Fecha / Hora</th>
+                    <th class="py-2.5 px-4">Usuario y Rol</th>
+                    <th class="py-2.5 px-4 text-center">Módulo</th>
+                    <th class="py-2.5 px-4">Acción</th>
+                    <th class="py-2.5 px-4">Detalle / Cambios</th>
+                    <th class="py-2.5 px-4 text-center">IP</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  @if (isLoadingTenantAudit()) {
+                  <tr><td colspan="6" class="py-10 text-center text-slate-500">Cargando historial de auditoría...</td></tr>
+                  } @else if (tenantAuditLogs().length === 0) {
+                  <tr><td colspan="6" class="py-10 text-center text-slate-500">No se encontraron registros para los filtros seleccionados.</td></tr>
+                  } @else {
+                  @for (log of tenantAuditLogs(); track log.id) {
+                  <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-2.5 px-4 whitespace-nowrap font-mono text-[11px] text-slate-600">{{ log.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</td>
+                    <td class="py-2.5 px-4">
+                      <div class="text-slate-800 font-normal">{{ log.userEmail }}</div>
+                      <div class="text-[10px] text-slate-400">{{ log.userRole }}</div>
+                    </td>
+                    <td class="py-2.5 px-4 text-center">
+                      <span class="px-2 py-0.5 rounded-md text-[10px] bg-slate-100 text-slate-700 border border-slate-200">{{ log.resource }}</span>
+                    </td>
+                    <td class="py-2.5 px-4 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-md text-[10px] bg-blue-50 text-blue-700 border border-blue-200/80 font-mono">{{ log.action }}</span>
+                    </td>
+                    <td class="py-2.5 px-4 text-slate-600 max-w-md break-words">{{ formatAuditSummary(log) }}</td>
+                    <td class="py-2.5 px-4 text-center font-mono text-[10px] text-slate-500 whitespace-nowrap">{{ log.ipAddress || '-' }}</td>
+                  </tr>
+                  }
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
         }
 
         <!-- ==================== TAB 7: CONFIGURACIÓN INTEGRAL DEL SISTEMA ==================== -->

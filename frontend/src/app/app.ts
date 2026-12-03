@@ -734,12 +734,12 @@ export class App implements OnInit {
     ubigeo: '150101',
     createdAt: new Date().toISOString(),
   });
-  tenantTab = signal<'dashboard' | 'employees' | 'payroll' | 'attendance' | 'advances' | 'vales' | 'warehouse' | 'control' | 'settings' | 'users'>(
+  tenantTab = signal<'dashboard' | 'employees' | 'payroll' | 'attendance' | 'advances' | 'vales' | 'warehouse' | 'control' | 'settings' | 'users' | 'audit'>(
     (() => {
       if (typeof window !== 'undefined') {
         try {
           const urlTab = new URLSearchParams(window.location.search).get('tab');
-          const valid = ['dashboard', 'employees', 'payroll', 'attendance', 'advances', 'vales', 'warehouse', 'control', 'settings', 'users'];
+          const valid = ['dashboard', 'employees', 'payroll', 'attendance', 'advances', 'vales', 'warehouse', 'control', 'settings', 'users', 'audit'];
           if (urlTab && valid.includes(urlTab)) return urlTab as any;
           const stored = localStorage.getItem('piorico_active_tenant_tab');
           if (stored && valid.includes(stored)) return stored as any;
@@ -1177,6 +1177,21 @@ export class App implements OnInit {
   isAttendanceAuditModalOpen = signal<boolean>(false);
   isLoadingAttendanceAudit = signal<boolean>(false);
   attendanceAuditLogs = signal<any[]>([]);
+
+  // Auditoría Global de Usuarios (Todos los Módulos)
+  tenantAuditLogs = signal<any[]>([]);
+  tenantAuditTotalCount = signal<number>(0);
+  tenantAuditUsers = signal<string[]>([]);
+  tenantAuditResources = signal<string[]>([]);
+  isLoadingTenantAudit = signal<boolean>(false);
+  auditFilterResource = signal<string>('ALL');
+  auditFilterUser = signal<string>('ALL');
+  auditFilterFrom = signal<string>('');
+  auditFilterTo = signal<string>('');
+  auditFilterQuery = signal<string>('');
+
+  superadminAuditLogs = signal<any[]>([]);
+  isLoadingSuperadminAudit = signal<boolean>(false);
   isAttendanceCorrectModalOpen = signal<boolean>(false);
   correctingAttendanceRecord = signal<any | null>(null);
   corrCheckIn = signal<string>('');
@@ -5015,6 +5030,9 @@ export class App implements OnInit {
       if (tab === 'vales') {
         setTimeout(() => this.loadValesData(), 100);
       }
+      if (tab === 'audit') {
+        setTimeout(() => this.loadTenantAuditLogs(), 100);
+      }
     });
 
     // Persistencia reactiva de las subpestañas
@@ -7595,6 +7613,120 @@ export class App implements OnInit {
         this.isLoadingAttendanceAudit.set(false);
       },
     });
+  }
+
+  loadTenantAuditLogs(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.isLoadingTenantAudit.set(true);
+    this.tenantPanelService.getAuditLogs(tenant.id, {
+      resource: this.auditFilterResource(),
+      userEmail: this.auditFilterUser(),
+      from: this.auditFilterFrom() || undefined,
+      to: this.auditFilterTo() || undefined,
+      q: this.auditFilterQuery().trim() || undefined,
+      limit: 300,
+    }).subscribe({
+      next: (res) => {
+        this.isLoadingTenantAudit.set(false);
+        if (res.success && res.data) {
+          this.tenantAuditLogs.set(res.data.logs || []);
+          this.tenantAuditTotalCount.set(res.data.totalCount || 0);
+          this.tenantAuditUsers.set(res.data.distinctUsers || []);
+          this.tenantAuditResources.set(res.data.distinctResources || []);
+        }
+      },
+      error: () => {
+        this.isLoadingTenantAudit.set(false);
+      },
+    });
+  }
+
+  resetTenantAuditFilters(): void {
+    this.auditFilterResource.set('ALL');
+    this.auditFilterUser.set('ALL');
+    this.auditFilterFrom.set('');
+    this.auditFilterTo.set('');
+    this.auditFilterQuery.set('');
+    this.loadTenantAuditLogs();
+  }
+
+  loadSuperadminAuditLogs(): void {
+    this.isLoadingSuperadminAudit.set(true);
+    this.tenantsService.getAuditLogs({ limit: 200 }).subscribe({
+      next: (res) => {
+        this.isLoadingSuperadminAudit.set(false);
+        if (res.success && res.data) {
+          this.superadminAuditLogs.set(res.data.logs || []);
+        }
+      },
+      error: () => {
+        this.isLoadingSuperadminAudit.set(false);
+      },
+    });
+  }
+
+  formatAuditSummary(log: any): string {
+    const d = log?.details;
+    if (!d) return '-';
+    if (typeof d === 'string') return d;
+    const parts: string[] = [];
+    if (d.description) parts.push(d.description);
+    if (d.employeeName || d.fullName) parts.push(`Colab.: ${d.employeeName || d.fullName}`);
+    if (d.periodCode) parts.push(`Periodo: ${d.periodCode}`);
+    if (d.email) parts.push(`Usuario: ${d.email}`);
+    if (d.reason) parts.push(`Motivo: ${d.reason}`);
+    if (d.before && d.after) {
+      parts.push(`Antes: ${JSON.stringify(d.before)} → Después: ${JSON.stringify(d.after)}`);
+    } else if (d.before) {
+      parts.push(`Previo: ${JSON.stringify(d.before)}`);
+    }
+    if (d.payload && typeof d.payload === 'object' && Object.keys(d.payload).length > 0 && !d.before) {
+      const keys = Object.keys(d.payload).slice(0, 6).map((k) => `${k}: ${d.payload[k]}`);
+      parts.push(keys.join(', '));
+    }
+    return parts.join(' • ') || JSON.stringify(d).slice(0, 220);
+  }
+
+  async exportAuditLogsExcel(): Promise<void> {
+    const list = this.tenantAuditLogs();
+    if (!list.length) {
+      this.showToast('No hay registros de auditoría para exportar.', 'warning');
+      return;
+    }
+    try {
+      const tenant = this.currentTenant();
+      const wb = new Workbook();
+      addStyledExcelSheet(wb, {
+        sheetName: 'Logs Auditoría',
+        companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
+        reportTitle: 'REGISTRO DE AUDITORÍA DE MODIFICACIONES Y TRAZABILIDAD DE USUARIOS',
+        subtitle: `Total en vista: ${list.length} eventos (total filtrado en BD: ${this.tenantAuditTotalCount()}) | Emitido: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })}`,
+        accentColorArgb: 'FF1E3A8A',
+        columns: [
+          { header: 'FECHA Y HORA', format: 'center', minWidth: 20 },
+          { header: 'USUARIO', format: 'text', minWidth: 26 },
+          { header: 'ROL', format: 'center', minWidth: 18 },
+          { header: 'MÓDULO', format: 'center', minWidth: 14 },
+          { header: 'ACCIÓN', format: 'text', minWidth: 26 },
+          { header: 'IP ORIGEN', format: 'center', minWidth: 16 },
+          { header: 'DETALLE DE MODIFICACIÓN', format: 'text', minWidth: 46, maxWidth: 65, wrapText: true },
+        ],
+        rows: list.map((l) => [
+          l.createdAt ? new Date(l.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '',
+          l.userEmail || '',
+          l.userRole || '',
+          l.resource || '',
+          l.action || '',
+          l.ipAddress || '',
+          this.formatAuditSummary(l),
+        ]),
+      });
+      await downloadExcelWorkbook(wb, `Auditoria_Logs_${tenant?.ruc || 'Empresa'}_${getLocalTodayDateStr()}.xlsx`);
+      this.showToast(`Excel de auditoría exportado (${list.length} eventos).`, 'success');
+    } catch {
+      this.showToast('No se pudo exportar los logs de auditoría.', 'error');
+    }
   }
 
   runAutoDetectAbsences(): void {

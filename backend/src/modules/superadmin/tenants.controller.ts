@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { AuthRequest, authenticate, requireSuperAdmin } from '../../middleware/auth.js';
+import { queryAuditLogs } from '../../lib/audit-trail.js';
 
 const router = Router();
 
@@ -436,6 +437,26 @@ router.patch('/tenants/:id/plan', async (req: AuthRequest, res: Response): Promi
   } catch (error: any) {
     console.error('Error al migrar plan:', error);
     res.status(500).json({ success: false, message: error.message || 'Error al ejecutar migración de plan.' });
+  }
+});
+
+// GET /api/v1/superadmin/audit-logs - Visor global de eventos AuditLog de toda la plataforma
+router.get('/audit-logs', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data = await queryAuditLogs({
+      tenantId: typeof req.query.tenantId === 'string' && req.query.tenantId !== 'ALL' ? req.query.tenantId : undefined,
+      resource: typeof req.query.resource === 'string' ? req.query.resource : undefined,
+      userEmail: typeof req.query.userEmail === 'string' ? req.query.userEmail : undefined,
+      action: typeof req.query.action === 'string' ? req.query.action : undefined,
+      from: typeof req.query.from === 'string' ? req.query.from : undefined,
+      to: typeof req.query.to === 'string' ? req.query.to : undefined,
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : 300,
+    });
+    res.json({ success: true, data });
+  } catch (error: any) {
+    console.error('Error al consultar logs globales SaaS:', error);
+    res.status(500).json({ success: false, message: 'Error al consultar logs de auditoría.' });
   }
 });
 
