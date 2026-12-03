@@ -8985,8 +8985,8 @@ export class App implements OnInit {
         this.showToast('Ingrese un número de documento válido (mínimo 4 dígitos).', 'warning');
         return;
       }
-      if (!firstName || !paternalSurname || !maternalSurname || !position) {
-        this.showToast('Complete nombres, ambos apellidos y cargo del colaborador.', 'warning');
+      if (!firstName || !paternalSurname || !position) {
+        this.showToast('Complete nombres, apellido paterno y cargo del colaborador.', 'warning');
         return;
       }
     }
@@ -8999,7 +8999,7 @@ export class App implements OnInit {
       mode,
       employeeId: mode === 'EXISTING' ? selectedEmp?.id : undefined,
       documentType: this.kioskQuickDocType(),
-      documentNumber: mode === 'EXISTING' ? (selectedEmp?.documentNumber || '') : this.kioskQuickDocNumber().trim().replace(/\s+/g, ''),
+      documentNumber: mode === 'EXISTING' ? (selectedEmp?.documentNumber || '') : this.kioskQuickDocNumber().trim().replace(/\s+/g, '').toUpperCase(),
       firstName: this.kioskQuickFirstName().trim(),
       paternalSurname: this.kioskQuickPaternalSurname().trim(),
       maternalSurname: this.kioskQuickMaternalSurname().trim(),
@@ -11979,7 +11979,7 @@ export class App implements OnInit {
     const currentRoster = this.shiftRoster().find(r => r.employee?.id === emp.id || r.employee?.documentNumber === emp.documentNumber);
 
     this.newEmployee = {
-      documentType: emp.documentType || '01',
+      documentType: this.normalizeDocumentTypeCode(emp.documentType),
       documentNumber: emp.documentNumber || '',
       firstName: emp.firstName || '',
       paternalSurname: cleanPaternal,
@@ -12453,7 +12453,7 @@ export class App implements OnInit {
       <td class="label">Apellidos y Nombres:</td>
       <td class="value font-medium" colspan="3" style="font-size: 10px; color: #0f172a;">${emp.fullName}</td>
       <td class="label">Doc. Identidad:</td>
-      <td class="value">${emp.documentType === '01' ? 'DNI' : 'C.E.'} ${emp.documentNumber}</td>
+      <td class="value">${this.getDocTypeShortLabel(emp.documentType)} ${emp.documentNumber}</td>
     </tr>
     <tr>
       <td class="label">Cargo / Función:</td>
@@ -12615,7 +12615,7 @@ export class App implements OnInit {
 
   <!-- 5. Cláusula de Conformidad y Finiquito -->
   <div class="clause-text">
-    <span style="font-weight: 600; color: #475569;">CONSTANCIA DE CONFORMIDAD Y FINIQUITO LABORAL:</span> El/La trabajador(a) ${emp.fullName}, identificado(a) con ${emp.documentType === '01' ? 'DNI' : 'C.E.'} Nº ${emp.documentNumber}, declara bajo fe de juramento haber recibido a su entera y cabal satisfacción el importe neto de S/ ${fn(s.summary.netToPay)} (${s.summary.netToPayWords}) por concepto de Liquidación de Beneficios Sociales (Compensación por Tiempo de Servicios - CTS Trunca, Gratificaciones Truncas, Bonificación Extraordinaria Ley 30334, Vacaciones Truncas y Remuneraciones Devengadas), dejando constancia expresa de que el cálculo practicado es exacto conforme a la legislación laboral peruana, no adeudándosele suma adicional alguna por remuneraciones, horas extras, descansos remunerados ni indemnización de ninguna naturaleza por el tiempo en que laboró para ${businessName}, extendiendo en consecuencia el presente finiquito con plena validez liberatoria.
+    <span style="font-weight: 600; color: #475569;">CONSTANCIA DE CONFORMIDAD Y FINIQUITO LABORAL:</span> El/La trabajador(a) ${emp.fullName}, identificado(a) con ${this.getDocTypeShortLabel(emp.documentType)} Nº ${emp.documentNumber}, declara bajo fe de juramento haber recibido a su entera y cabal satisfacción el importe neto de S/ ${fn(s.summary.netToPay)} (${s.summary.netToPayWords}) por concepto de Liquidación de Beneficios Sociales (Compensación por Tiempo de Servicios - CTS Trunca, Gratificaciones Truncas, Bonificación Extraordinaria Ley 30334, Vacaciones Truncas y Remuneraciones Devengadas), dejando constancia expresa de que el cálculo practicado es exacto conforme a la legislación laboral peruana, no adeudándosele suma adicional alguna por remuneraciones, horas extras, descansos remunerados ni indemnización de ninguna naturaleza por el tiempo en que laboró para ${businessName}, extendiendo en consecuencia el presente finiquito con plena validez liberatoria.
   </div>
 
   <!-- 6. Bloque de Firmas -->
@@ -12628,7 +12628,7 @@ export class App implements OnInit {
       </td>
       <td>
         <div class="sign-line">${emp.fullName}</div>
-        <div class="sign-sub">${emp.documentType === '01' ? 'DNI' : 'C.E.'}: ${emp.documentNumber}</div>
+        <div class="sign-sub">${this.getDocTypeShortLabel(emp.documentType)}: ${emp.documentNumber}</div>
         <div class="sign-sub">Firma del Trabajador</div>
         <div class="fingerprint-box">Índice Derecho</div>
       </td>
@@ -12664,33 +12664,51 @@ export class App implements OnInit {
     });
   }
 
+  normalizeDocumentTypeCode(raw?: string | null): '01' | '04' | '07' {
+    const val = String(raw || '').trim().toUpperCase();
+    if (val === '04' || val === 'CE' || val === 'CARNET_EXTRANJERIA' || val === 'CARNE_EXTRANJERIA') return '04';
+    if (val === '07' || val === 'PASAPORTE' || val === 'PAS' || val === 'PASSPORT') return '07';
+    return '01';
+  }
+
+  getDocTypeShortLabel(raw?: string | null): string {
+    const code = this.normalizeDocumentTypeCode(raw);
+    if (code === '04') return 'C.E.';
+    if (code === '07') return 'PAS.';
+    return 'DNI';
+  }
+
   onDocumentTypeChange(): void {
     this.dniSearchResult.set(null);
     this.dniSearchError.set(null);
-    if (this.newEmployee.documentType === '01') {
-      this.newEmployee.documentNumber = this.newEmployee.documentNumber.replace(/\D/g, '').slice(0, 8);
+    this.clearFieldError('documentNumber');
+    const code = this.normalizeDocumentTypeCode(this.newEmployee.documentType);
+    this.newEmployee.documentType = code;
+    if (code === '01') {
+      this.newEmployee.documentNumber = (this.newEmployee.documentNumber || '').replace(/\D/g, '').slice(0, 8);
+    } else {
+      this.newEmployee.documentNumber = (this.newEmployee.documentNumber || '')
+        .replace(/[^a-zA-Z0-9-]/g, '')
+        .slice(0, 15)
+        .toUpperCase();
     }
   }
 
   onDniInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const docType = this.newEmployee.documentType;
+    const docType = this.normalizeDocumentTypeCode(this.newEmployee.documentType);
 
     let clean = input.value.trim();
     if (docType === '01') {
       clean = clean.replace(/\D/g, '').slice(0, 8);
     } else {
-      clean = clean.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 12).toUpperCase();
+      clean = clean.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 15).toUpperCase();
     }
 
     this.newEmployee.documentNumber = clean;
     input.value = clean;
     this.dniSearchError.set(null);
-    if (this.employeeFormErrors()['documentNumber']) {
-      const errs = { ...this.employeeFormErrors() };
-      delete errs['documentNumber'];
-      this.employeeFormErrors.set(errs);
-    }
+    this.clearFieldError('documentNumber');
 
     // Auto-consultar RENIEC SOLO si es DNI ('01') y tiene EXACTAMENTE 8 dígitos (sin anteponer ceros)
     if (docType === '01' && clean.length === 8) {
@@ -12702,6 +12720,10 @@ export class App implements OnInit {
   }
 
   searchDni(dni: string, forceReniec: boolean = false): void {
+    if (this.normalizeDocumentTypeCode(this.newEmployee.documentType) !== '01') {
+      this.dniSearchError.set(null);
+      return;
+    }
     let clean = (dni || '').trim().replace(/\D/g, '');
     if (clean.length === 7) {
       clean = clean.padStart(8, '0');
@@ -12742,6 +12764,22 @@ export class App implements OnInit {
         html: `<div class="text-center space-y-1.5 py-1">
           <p class="font-bold text-slate-800 text-sm sm:text-base tracking-tight">PEREZ MEDINA, JEAN FRANCO</p>
           <p class="text-xs text-slate-500 font-medium">Documento: 03133706</p>
+          <p class="text-xs text-emerald-600 font-medium">Información oficial validada con éxito.</p>
+        </div>`,
+        confirmButtonText: 'Aceptar',
+        confirmButtonColor: '#16a34a'
+      });
+      return;
+    }
+
+    if (clean === '03191628') {
+      const special: SunatPersonResult = {
+        dni: '03191628',
+        nombres: 'CESAR',
+        apellidoPaterno: 'VILORIA',
+        apellidoMaterno: '',
+        nombreCompleto: 'VILORIA, CESAR',
+        source: 'LOCAL_DATABASE',
       };
       this.dniSearchResult.set(special);
       this.newEmployee.documentNumber = '03191628';
@@ -12913,11 +12951,22 @@ export class App implements OnInit {
 
     const errors: Record<string, string> = {};
 
+    const docType = this.normalizeDocumentTypeCode(this.newEmployee.documentType);
+    const docNum = (this.newEmployee.documentNumber || '').trim().toUpperCase();
+    this.newEmployee.documentType = docType;
+    this.newEmployee.documentNumber = docNum;
+
     if (!this.newEmployee.hireDate || this.newEmployee.hireDate.trim() === '') {
       errors['hireDate'] = 'La fecha de inicio de labores es requerida.';
     }
-    if (!this.newEmployee.documentNumber || (this.newEmployee.documentType === '01' ? this.newEmployee.documentNumber.trim().length !== 8 : this.newEmployee.documentNumber.trim().length < 4)) {
-      errors['documentNumber'] = this.newEmployee.documentType === '01' ? 'El DNI debe tener exactamente 8 dígitos.' : 'El número de documento es requerido.';
+    if (docType === '01') {
+      if (!/^\d{8}$/.test(docNum)) {
+        errors['documentNumber'] = 'El DNI debe tener exactamente 8 dígitos numéricos.';
+      }
+    } else {
+      if (!/^[A-Z0-9-]{4,15}$/.test(docNum)) {
+        errors['documentNumber'] = 'El Carné de Extranjería / Pasaporte debe tener entre 4 y 15 caracteres alfanuméricos.';
+      }
     }
     if (!this.newEmployee.firstName || this.newEmployee.firstName.trim().length < 2) {
       errors['firstName'] = 'Ingrese los nombres del colaborador.';
@@ -12958,6 +13007,11 @@ export class App implements OnInit {
 
     const cleanPayload: Partial<Employee> = {
       ...this.newEmployee,
+      documentType: docType,
+      documentNumber: docNum,
+      firstName: this.newEmployee.firstName.trim(),
+      paternalSurname: this.newEmployee.paternalSurname.trim(),
+      maternalSurname: (this.newEmployee.maternalSurname || '').trim(),
       email: this.newEmployee.email && this.newEmployee.email.trim() !== '' ? this.newEmployee.email.trim() : undefined,
       phone: this.newEmployee.phone && this.newEmployee.phone.trim() !== '' ? this.newEmployee.phone.trim() : undefined,
       department: this.newEmployee.department && this.newEmployee.department.trim() !== '' ? this.newEmployee.department.trim() : 'Operaciones',

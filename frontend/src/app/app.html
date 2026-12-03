@@ -3534,21 +3534,61 @@
         </div>
         } @else {
         <div class="space-y-6 max-w-7xl mx-auto animate-fade">
-          <!-- Encabezado con Botones de Acción de Workera -->
-          <div
-            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-            <div>
-              <h2 class="text-base font-medium text-slate-800 tracking-tight">Control de Asistencia y Marcaciones
-                Biométricas</h2>
-              <p class="text-slate-400 text-xs mt-0.5 font-normal">Sincronización directa con huellero biométrico,
-                tablet digital y cálculo de jornada legal PDT PLAME</p>
+          <!-- Encabezado Corporativo de Control de Asistencia -->
+          <div class="flex flex-col gap-3.5 border-b border-slate-200/80 pb-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="min-w-0">
+                <h2 class="text-base sm:text-lg font-semibold text-slate-800 tracking-tight">
+                  Control de Asistencia y Marcaciones Biométricas
+                </h2>
+                <p class="text-slate-500 text-xs mt-0.5 font-normal">
+                  Sincronización directa con huellero biométrico, tablet digital y cálculo de jornada legal PDT PLAME
+                </p>
+              </div>
+
+              <!-- Acciones Principales -->
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                @if (hasModuleWrite('attendance') && isDesktopOrLaptop()) {
+                <!-- Abrir Kiosko (Solo permitido desde Laptop / PC para supervisores; móviles y tablets deben usar enlace único) -->
+                <button type="button" (click)="openAttendanceKiosk()"
+                  class="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  <span>Kiosko (Modo PC/Laptop)</span>
+                </button>
+                }
+
+                <!-- Exportar Registro Permanente de Control de Asistencia SUNAFIL (Excel) -->
+                <button type="button" (click)="exportAttendanceSunafilExcel()"
+                  class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  title="Descargar Registro Permanente de Control de Asistencia con RUC y razón social (D.S. N° 004-2006-TR)">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>Exportar SUNAFIL</span>
+                </button>
+
+                <!-- Registrar Marcación Manual (Contingencia RRHH) -->
+                <button type="button" (click)="openPunchModal()"
+                  class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  title="Registro manual administrativo para contingencias, olvidos o regularizaciones de RRHH">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                  <span>Marcación Manual (RRHH)</span>
+                </button>
+              </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <!-- Barra de Herramientas Operativas (sin desbordamiento) -->
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
               <!-- Importar Archivo de Huellero / Workera (Excel/CSV) -->
               <button type="button" (click)="openWorkeraImport()"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
-                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
@@ -3557,15 +3597,15 @@
 
               <!-- Sincronizar en Vivo vía API de Workera -->
               <button type="button" (click)="handleSyncWorkera()" [disabled]="isSyncingWorkera()"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-60 text-blue-600 font-normal text-xs rounded-xl border border-blue-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-60 text-blue-600 font-normal text-xs rounded-xl border border-blue-200 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
                 @if (isSyncingWorkera()) {
-                <svg class="w-3.5 h-3.5 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
+                <svg class="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                   <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                 </svg>
                 <span>Sincronizando...</span>
                 } @else {
-                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
@@ -3573,24 +3613,12 @@
                 }
               </button>
 
-              @if (hasModuleWrite('attendance') && isDesktopOrLaptop()) {
-              <!-- Abrir Kiosko (Solo permitido desde Laptop / PC para supervisores; móviles y tablets deben usar enlace único) -->
-              <button type="button" (click)="openAttendanceKiosk()"
-                class="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-                <span>Kiosko (Modo PC/Laptop)</span>
-              </button>
-              }
-
               @if (hasModuleWrite('attendance')) {
               <!-- Vincular Tablet / Móvil Exclusivo de Kiosko PWA -->
               <button type="button" (click)="openKioskProvisionModal()"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-700 font-normal text-xs rounded-xl border border-amber-200/90 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-700 font-normal text-xs rounded-xl border border-amber-200/90 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 title="Vincular tablet o celular exclusivo para el Kiosko">
-                <svg class="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-3.5 h-3.5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                 </svg>
@@ -3599,9 +3627,9 @@
 
               <!-- Detectar Faltas Injustificadas Automáticamente -->
               <button type="button" (click)="runAutoDetectAbsences()" [disabled]="isDetectingAbsences()"
-                class="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 font-normal text-xs rounded-xl border border-rose-200/90 shadow-2xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                class="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 font-normal text-xs rounded-xl border border-rose-200/90 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
                 title="Detectar inasistencias del día comparando turnos programados vs marcaciones">
-                <svg class="w-3.5 h-3.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-3.5 h-3.5 text-rose-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -3611,34 +3639,13 @@
 
               <!-- Historial Inalterable de Auditoría SUNAFIL -->
               <button type="button" (click)="openAttendanceAuditModal()"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 title="Ver log inmutable de correcciones y marcaciones manuales (D.S. N° 004-2006-TR)">
-                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <span>Auditoría</span>
-              </button>
-
-              <!-- Exportar Registro Permanente de Control de Asistencia SUNAFIL (Excel) -->
-              <button type="button" (click)="exportAttendanceSunafilExcel()"
-                class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-normal text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                title="Descargar Registro Permanente de Control de Asistencia con RUC y razón social (D.S. N° 004-2006-TR)">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                <span>Exportar SUNAFIL</span>
-              </button>
-
-              <!-- Registrar Marcación Manual (Contingencia RRHH) -->
-              <button type="button" (click)="openPunchModal()"
-                class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-normal text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                title="Registro manual administrativo para contingencias, olvidos o regularizaciones de RRHH">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>Marcación Manual (RRHH)</span>
               </button>
             </div>
           </div>
@@ -12314,14 +12321,16 @@
                   </span>
                 </div>
                 <input type="text" [value]="newEmployee.documentNumber" (input)="onDniInput($event)"
-                  (keydown.enter)="$event.preventDefault(); searchDni(newEmployee.documentNumber, true)"
-                  name="documentNumber" [attr.maxlength]="newEmployee.documentType === '01' ? 8 : 12"
-                  [placeholder]="newEmployee.documentType === '01' ? 'Ingrese número de DNI (8 dígitos)...' : 'Ingrese número de documento...'"
-                  class="flex-1 px-3 py-2 text-xs text-slate-800 font-medium outline-none bg-transparent">
+                  (keydown.enter)="$event.preventDefault(); newEmployee.documentType === '01' && searchDni(newEmployee.documentNumber, true)"
+                  name="documentNumber" [attr.maxlength]="newEmployee.documentType === '01' ? 8 : 15"
+                  [attr.inputmode]="newEmployee.documentType === '01' ? 'numeric' : 'text'"
+                  [placeholder]="newEmployee.documentType === '01' ? 'Ingrese DNI (8 dígitos)...' : (newEmployee.documentType === '04' ? 'Ej. 001234567 (Carné de Extranjería)...' : 'Ej. PA1234567 (Pasaporte alfanumérico)...')"
+                  class="flex-1 px-3 py-2 text-xs text-slate-800 font-medium outline-none bg-transparent uppercase">
+                @if (newEmployee.documentType === '01') {
                 <button type="button" (click)="searchDni(newEmployee.documentNumber, true)"
                   [disabled]="isDniSearching()"
                   class="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium text-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
-                  title="Consultar número de documento en RENIEC / Base de Datos">
+                  title="Consultar número de DNI en RENIEC / Base de Datos">
                   @if (isDniSearching()) {
                   <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -12336,6 +12345,11 @@
                   <span>Buscar</span>
                   }
                 </button>
+                } @else {
+                <span class="px-3 py-2 bg-slate-50 border-l border-slate-200 text-slate-500 font-medium text-[11px] shrink-0">
+                  Registro Manual
+                </span>
+                }
               </div>
               @if (employeeFormErrors()['documentNumber']) {
               <span class="text-[10px] text-red-600 font-medium mt-1 block">{{ employeeFormErrors()['documentNumber']
@@ -14604,10 +14618,12 @@
               </div>
             </div>
             <div class="col-span-8">
-              <label class="block text-[11px] font-medium text-slate-300 mb-1">N° Documento (DNI / CE) *</label>
-              <input type="text" maxlength="20" inputmode="numeric" [ngModel]="kioskQuickDocNumber()"
-                (ngModelChange)="kioskQuickDocNumber.set($event)" placeholder="Ej. 71234567"
-                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white font-mono outline-none focus:border-emerald-400 transition">
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">N° Documento (DNI / CE / Pasaporte) *</label>
+              <input type="text" maxlength="20" [attr.inputmode]="kioskQuickDocType() === 'DNI' ? 'numeric' : 'text'"
+                [ngModel]="kioskQuickDocNumber()"
+                (ngModelChange)="kioskQuickDocNumber.set($event)"
+                [placeholder]="kioskQuickDocType() === 'DNI' ? 'Ej. 71234567' : (kioskQuickDocType() === 'CE' ? 'Ej. 001234567' : 'Ej. PA1234567')"
+                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white font-mono uppercase outline-none focus:border-emerald-400 transition">
             </div>
           </div>
 
@@ -14626,9 +14642,9 @@
                 class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
             </div>
             <div>
-              <label class="block text-[11px] font-medium text-slate-300 mb-1">Apellido Materno *</label>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Apellido Materno (opcional)</label>
               <input type="text" [ngModel]="kioskQuickMaternalSurname()" (ngModelChange)="kioskQuickMaternalSurname.set($event)"
-                placeholder="Ej. Flores"
+                placeholder="Ej. Flores (opcional si tiene uno)"
                 class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
             </div>
           </div>

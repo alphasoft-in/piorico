@@ -519,12 +519,26 @@ router.get('/employees', async (req: AuthRequest, res: Response): Promise<void> 
   }
 });
 
+function normalizeEmployeeDocType(raw?: string | null): '01' | '04' | '07' {
+  const val = String(raw || '').trim().toUpperCase();
+  if (val === '04' || val === 'CE' || val === 'CARNET_EXTRANJERIA' || val === 'CARNE_EXTRANJERIA') return '04';
+  if (val === '07' || val === 'PASAPORTE' || val === 'PAS' || val === 'PASSPORT') return '07';
+  return '01';
+}
+
 const createEmployeeSchema = z.object({
-  documentType: z.string().default('01'),
-  documentNumber: z.string().min(4, 'El documento debe tener al menos 4 caracteres'),
-  firstName: z.string().min(2, 'Nombres requeridos (mínimo 2 letras)'),
-  paternalSurname: z.string().min(2, 'Apellido paterno requerido'),
-  maternalSurname: z.string().min(2, 'Apellido materno requerido'),
+  documentType: z.string().default('01').transform((v) => normalizeEmployeeDocType(v)),
+  documentNumber: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine((v) => v.length >= 4 && v.length <= 20, 'El documento debe tener entre 4 y 20 caracteres'),
+  firstName: z.string().trim().min(2, 'Nombres requeridos (mínimo 2 letras)'),
+  paternalSurname: z.string().trim().min(2, 'Apellido paterno requerido'),
+  maternalSurname: z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim() : ''),
+    z.string().refine((v) => v.length === 0 || v.length >= 2, 'El apellido materno debe tener al menos 2 letras si se especifica').default('')
+  ),
   birthDate: z.string().optional().nullable(),
   gender: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
@@ -611,7 +625,13 @@ router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req:
       return;
     }
 
-    const fullName = `${d.paternalSurname} ${d.maternalSurname}, ${d.firstName}`.toUpperCase();
+    const surnameParts = [d.paternalSurname, d.maternalSurname].filter(
+      (s) => s && s.trim() !== '' && s !== '-' && s !== 'General'
+    );
+    const fullName =
+      surnameParts.length > 0
+        ? `${surnameParts.join(' ')}, ${d.firstName}`.toUpperCase()
+        : d.firstName.toUpperCase();
 
     const employee = await prisma.employee.upsert({
       where: {
@@ -700,11 +720,19 @@ router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req:
 });
 
 const updateEmployeeSchema = z.object({
-  documentType: z.string().optional(),
-  documentNumber: z.string().min(4, 'El documento debe tener al menos 4 caracteres').optional(),
-  firstName: z.string().min(2, 'Nombres requeridos (mínimo 2 letras)').optional(),
+  documentType: z.string().transform((v) => normalizeEmployeeDocType(v)).optional(),
+  documentNumber: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine((v) => v.length >= 4 && v.length <= 20, 'El documento debe tener entre 4 y 20 caracteres')
+    .optional(),
+  firstName: z.string().trim().min(2, 'Nombres requeridos (mínimo 2 letras)').optional(),
   paternalSurname: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? '' : v), z.string().optional()),
-  maternalSurname: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? '' : v), z.string().optional()),
+  maternalSurname: z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim() : ''),
+    z.string().refine((v) => v.length === 0 || v.length >= 2, 'El apellido materno debe tener al menos 2 letras si se especifica').optional()
+  ),
   birthDate: z.string().optional().nullable(),
   gender: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
@@ -6873,7 +6901,7 @@ router.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): 
     const tenantId = getTenantId(req);
     const body = req.body || {};
     const mode: 'NEW' | 'EXISTING' = body.mode === 'EXISTING' ? 'EXISTING' : 'NEW';
-    const cleanDoc = String(body.documentNumber || '').trim().replace(/\s+/g, '');
+    const cleanDoc = String(body.documentNumber || '').trim().replace(/\s+/g, '').toUpperCase();
 
     if (!cleanDoc && mode === 'NEW') {
       res.status(400).json({ success: false, message: 'Ingrese el DNI / documento del colaborador.' });
@@ -6928,16 +6956,14 @@ router.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): 
       const maternalSurname = String(body.maternalSurname || '').trim();
       const position = String(body.position || '').trim();
       const department = String(body.department || '').trim() || 'Operaciones';
-      const documentType = ['DNI', 'CE', 'PASAPORTE'].includes(String(body.documentType || '').toUpperCase())
-        ? String(body.documentType).toUpperCase()
-        : 'DNI';
+      const documentType = normalizeEmployeeDocType(body.documentType);
       const parsedSalary = Number(body.basicSalary);
       const basicSalary = Number.isFinite(parsedSalary) && parsedSalary >= 1230 ? parsedSalary : 1230;
 
-      if (!firstName || !paternalSurname || !maternalSurname || !position) {
+      if (!firstName || !paternalSurname || !position) {
         res.status(400).json({
           success: false,
-          message: 'Complete nombres, ambos apellidos y cargo del colaborador.',
+          message: 'Complete nombres, apellido paterno y cargo del colaborador.',
         });
         return;
       }
@@ -6965,7 +6991,11 @@ router.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): 
         }
       }
 
-      const fullName = `${paternalSurname} ${maternalSurname}, ${firstName}`.toUpperCase();
+      const kioskSurnameParts = [paternalSurname, maternalSurname].filter((s) => s && s.trim() !== '' && s !== '-');
+      const fullName =
+        kioskSurnameParts.length > 0
+          ? `${kioskSurnameParts.join(' ')}, ${firstName}`.toUpperCase()
+          : firstName.toUpperCase();
       employee = await prisma.employee.upsert({
         where: { tenantId_documentNumber: { tenantId, documentNumber: cleanDoc } },
         update: {
