@@ -2967,86 +2967,136 @@
           } @else if (payrollSubTab() === 'CTS') {
           <!-- ==================== SUB-TAB: CTS SEMESTRAL (MAYO / NOVIEMBRE) ==================== -->
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-            <div>
-              <div class="flex items-center gap-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-base font-medium text-slate-800 tracking-tight">Compensación por Tiempo de Servicios (CTS)</h2>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                   D. Leg. 650 / D.S. 004-97-TR
                 </span>
+                @if (activeCtsRun()?.status === 'CLOSED') {
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                  Lote Cerrado
+                </span>
+                }
               </div>
               <p class="text-slate-400 text-xs mt-0.5">Depósitos semestrales de Mayo y Noviembre (incluye 1/6 gratificación, descuento de faltas y multiplicador REMYPE)</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative">
-                <select [ngModel]="selectedCtsYear()" (ngModelChange)="selectedCtsYear.set(+$event)"
-                  class="appearance-none pl-3 pr-9 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer">
-                  @for (y of [2025, 2026, 2027]; track y) {
-                  <option [value]="y">{{ y }}</option>
-                  }
-                </select>
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
-                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
-                </span>
+            <!-- Controles Agrupados en Una Sola Línea Compacta -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <!-- Grupo 1: Selector Unificado de Periodo CTS -->
+              <div class="inline-flex items-center bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden divide-x divide-slate-200">
+                <div class="relative">
+                  <select [ngModel]="selectedCtsYear()" (ngModelChange)="selectedCtsYear.set(+$event)"
+                    aria-label="Año CTS"
+                    class="appearance-none pl-3 pr-7 py-1.5 bg-transparent text-xs font-medium text-slate-700 outline-none cursor-pointer">
+                    @for (y of [2025, 2026, 2027]; track y) {
+                    <option [value]="y">{{ y }}</option>
+                    }
+                  </select>
+                  <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-slate-400">
+                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                  </span>
+                </div>
+
+                <div class="relative">
+                  <select [ngModel]="selectedCtsSemester()" (ngModelChange)="selectedCtsSemester.set($event)"
+                    aria-label="Semestre CTS"
+                    class="appearance-none pl-3 pr-7 py-1.5 bg-transparent text-xs text-slate-700 outline-none cursor-pointer">
+                    <option value="MAY">Mayo (Nov - Abr)</option>
+                    <option value="NOV">Noviembre (May - Oct)</option>
+                  </select>
+                  <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-slate-400">
+                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                  </span>
+                </div>
               </div>
 
-              <div class="relative">
-                <select [ngModel]="selectedCtsSemester()" (ngModelChange)="selectedCtsSemester.set($event)"
-                  class="appearance-none pl-3 pr-9 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer">
-                  <option value="MAY">Mayo (Nov - Abr)</option>
-                  <option value="NOV">Noviembre (May - Oct)</option>
-                </select>
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
-                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
-                </span>
-              </div>
-
+              <!-- Grupo 2: Menú Agrupado de Exportaciones y Cierre Oficial -->
               @if (activeCtsRun(); as ctsRun) {
-              <button type="button" (click)="exportBenefitRunExcel(ctsRun)"
-                [title]="ctsMissingBankEmployees().length > 0 ? 'Bloqueado: complete las cuentas CTS faltantes' : 'Exportar CTS a Excel'"
-                [class]="ctsMissingBankEmployees().length > 0
-                  ? 'px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 text-xs rounded-xl border border-red-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer'
-                  : 'px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer'">
-                <svg class="w-3.5 h-3.5" [class]="ctsMissingBankEmployees().length > 0 ? 'text-red-600' : 'text-emerald-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                <span>Excel</span>
-              </button>
-              <button type="button" (click)="exportCtsTelecreditoBcpFile(ctsRun)"
-                [title]="ctsMissingBankEmployees().length > 0 ? 'Bloqueado: complete las cuentas CTS faltantes' : 'Descargar TXT Telecrédito BCP CTS'"
-                [class]="ctsMissingBankEmployees().length > 0
-                  ? 'px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 text-xs rounded-xl border border-red-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer'
-                  : 'px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer'">
-                <svg class="w-3.5 h-3.5" [class]="ctsMissingBankEmployees().length > 0 ? 'text-red-600' : 'text-blue-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                </svg>
-                <span>Telecrédito BCP</span>
-              </button>
-              @if (hasModuleWrite('payroll')) {
-              @if (ctsRun.status === 'CLOSED') {
-              <span class="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-medium rounded-xl border border-emerald-200 inline-flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Lote Cerrado
-              </span>
-              } @else {
-              <button type="button" (click)="closeCtsBenefitBatch(ctsRun)" [disabled]="isClosingCts()"
-                [class]="ctsMissingBankEmployees().length > 0
-                  ? 'px-3.5 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer'
-                  : 'px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer'">
-                <span>{{ isClosingCts() ? 'Cerrando...' : 'Cerrar Lote CTS' }}</span>
-              </button>
-              }
-              }
+              <div class="relative" (click)="$event.stopPropagation()">
+                <button type="button" (click)="toggleCtsActionsMenu($event)"
+                  [class]="ctsMissingBankEmployees().length > 0
+                    ? 'px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 font-medium text-xs rounded-xl border border-red-200 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer'
+                    : 'px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-xl border border-slate-200 shadow-2xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer'">
+                  @if (ctsMissingBankEmployees().length > 0) {
+                  <span class="w-2 h-2 rounded-full bg-red-600 shrink-0"></span>
+                  } @else {
+                  <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
+                  </svg>
+                  }
+                  <span>Exportar &amp; Cierre</span>
+                  <svg class="w-3 h-3 text-slate-400 transition-transform" [class.rotate-180]="isCtsActionsMenuOpen()" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                @if (isCtsActionsMenuOpen()) {
+                <div class="absolute right-0 mt-1.5 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 animate-fade">
+                  <div class="px-3.5 py-1.5 border-b border-slate-100 flex items-center justify-between">
+                    <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Gestión de Lote CTS</span>
+                    @if (ctsMissingBankEmployees().length > 0) {
+                    <span class="text-[10px] font-semibold text-red-600">{{ ctsMissingBankEmployees().length }} cuenta(s) faltante(s)</span>
+                    }
+                  </div>
+
+                  <button type="button" (click)="closeCtsActionsMenu(); exportBenefitRunExcel(ctsRun)"
+                    class="w-full px-3.5 py-2 text-left hover:bg-slate-50 transition flex items-start gap-2.5 cursor-pointer">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5" [class]="ctsMissingBankEmployees().length > 0 ? 'text-red-500' : 'text-emerald-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <div>
+                      <div class="text-xs font-medium text-slate-800">Exportar Excel CTS</div>
+                      <div class="text-[10px] text-slate-400">Planilla detallada con cuentas depositarias</div>
+                    </div>
+                  </button>
+
+                  <button type="button" (click)="closeCtsActionsMenu(); exportCtsTelecreditoBcpFile(ctsRun)"
+                    class="w-full px-3.5 py-2 text-left hover:bg-slate-50 transition flex items-start gap-2.5 cursor-pointer">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5" [class]="ctsMissingBankEmployees().length > 0 ? 'text-red-500' : 'text-blue-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                    </svg>
+                    <div>
+                      <div class="text-xs font-medium text-slate-800">Telecrédito BCP (.txt)</div>
+                      <div class="text-[10px] text-slate-400">Archivo masivo de abono CTS bancario</div>
+                    </div>
+                  </button>
+
+                  @if (hasModuleWrite('payroll')) {
+                  <div class="my-1 border-t border-slate-100"></div>
+                  @if (ctsRun.status === 'CLOSED') {
+                  <div class="px-3.5 py-2 flex items-center gap-2 text-emerald-700 bg-emerald-50/70">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span class="text-xs font-medium">Lote CTS Cerrado Oficialmente</span>
+                  </div>
+                  } @else {
+                  <button type="button" (click)="closeCtsActionsMenu(); closeCtsBenefitBatch(ctsRun)" [disabled]="isClosingCts()"
+                    class="w-full px-3.5 py-2 text-left transition flex items-start gap-2.5 cursor-pointer disabled:opacity-50"
+                    [class]="ctsMissingBankEmployees().length > 0 ? 'hover:bg-red-50' : 'hover:bg-slate-50'">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5" [class]="ctsMissingBankEmployees().length > 0 ? 'text-red-600' : 'text-slate-700'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div>
+                      <div class="text-xs font-medium" [class]="ctsMissingBankEmployees().length > 0 ? 'text-red-700' : 'text-slate-800'">
+                        {{ isClosingCts() ? 'Cerrando Lote...' : 'Cerrar Lote CTS Oficial' }}
+                      </div>
+                      <div class="text-[10px] text-slate-400">Valida cuentas y registra cierre en Auditoría</div>
+                    </div>
+                  </button>
+                  }
+                  }
+                </div>
+                }
+              </div>
               }
 
+              <!-- Grupo 3: Acción Primaria -->
               @if (hasModuleWrite('payroll')) {
               <button type="button" (click)="calculateCtsBenefit()" [disabled]="isCalculatingCts()"
-                class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
-                @if (isCalculatingCts()) {
-                <span>Calculando...</span>
-                } @else {
-                <span>Calcular CTS del Semestre</span>
-                }
+                class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-medium text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                <span>{{ isCalculatingCts() ? 'Calculando...' : 'Calcular CTS del Semestre' }}</span>
               </button>
               }
             </div>

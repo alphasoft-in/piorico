@@ -5094,16 +5094,30 @@ export class App implements OnInit {
   }
   isUserDropdownOpen = signal(false);
   attendanceActionMenu = signal<'KIOSK' | 'SUNAFIL' | null>(null);
+  isCtsActionsMenuOpen = signal<boolean>(false);
 
   toggleAttendanceActionMenu(menu: 'KIOSK' | 'SUNAFIL', event?: Event): void {
     if (event) {
       event.stopPropagation();
     }
+    this.isCtsActionsMenuOpen.set(false);
     this.attendanceActionMenu.set(this.attendanceActionMenu() === menu ? null : menu);
   }
 
   closeAttendanceActionMenu(): void {
     this.attendanceActionMenu.set(null);
+  }
+
+  toggleCtsActionsMenu(event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    this.attendanceActionMenu.set(null);
+    this.isCtsActionsMenuOpen.set(!this.isCtsActionsMenuOpen());
+  }
+
+  closeCtsActionsMenu(): void {
+    this.isCtsActionsMenuOpen.set(false);
   }
 
   toggleUserDropdown(event?: Event): void {
@@ -6137,6 +6151,9 @@ export class App implements OnInit {
   onDocumentClickCloseAttendanceMenus(): void {
     if (this.attendanceActionMenu() !== null) {
       this.attendanceActionMenu.set(null);
+    }
+    if (this.isCtsActionsMenuOpen()) {
+      this.isCtsActionsMenuOpen.set(false);
     }
   }
 
