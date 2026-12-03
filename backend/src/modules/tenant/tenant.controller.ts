@@ -1484,15 +1484,36 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
         ? Math.round((totalTardinessMinutes / 60) * valorHora * 100) / 100
         : 0;
 
-      // Sobretasa nocturna legal del 35% (Art. 8 D.L. 728 / D.S. 007-2002-TR)
+      // Sobretasa nocturna legal mínima del 35% sobre la RMV / hora ordinaria (Art. 8 D.L. 728 / D.S. 007-2002-TR)
+      const rmvHourly = Math.round(((RMV / WORKING_DAYS_MONTH) / DAILY_HOURS) * 10000) / 10000;
+      const nightSurchargeHourly = Math.max(valorHora * 0.35, rmvHourly * 0.35);
       const nightPay = (AUTO_OVERTIME && nightHours > 0)
-        ? Math.round(nightHours * valorHora * 0.35 * 100) / 100
+        ? Math.round(nightHours * nightSurchargeHourly * 100) / 100
         : 0;
 
-      // Horas extras ordinarias (Primeras 2 horas con 25%, restantes con 35%) - Respeta switch de Configuración
-      const effectiveOvertimeHours = AUTO_OVERTIME ? overtimeHours : 0;
-      const overtimeHours25 = Math.min(effectiveOvertimeHours, isQuincenal ? 15 : 30);
-      const overtimeHours35 = Math.max(0, effectiveOvertimeHours - overtimeHours25);
+      // Horas extras ordinarias diarias (Primeras 2 horas/día al 25%, 3ra hora en adelante al 35% - D.L. 728 / D.S. 007-2002-TR)
+      let overtimeHours25 = 0;
+      let overtimeHours35 = 0;
+      if (AUTO_OVERTIME) {
+        let recordedOtSum = 0;
+        for (const a of empAtt) {
+          const dayOt = Number(a.overtimeHours) || 0;
+          if (dayOt > 0) {
+            recordedOtSum += dayOt;
+            overtimeHours25 += Math.min(2, dayOt);
+            overtimeHours35 += Math.max(0, dayOt - 2);
+          }
+        }
+        const residualOt = Math.max(0, overtimeHours - recordedOtSum);
+        if (residualOt > 0) {
+          const maxDailyFirst2h = Math.max(2, attendedDaysCount * 2);
+          const extra25 = Math.min(residualOt, Math.max(0, maxDailyFirst2h - overtimeHours25));
+          overtimeHours25 += extra25;
+          overtimeHours35 += Math.max(0, residualOt - extra25);
+        }
+        overtimeHours25 = parseFloat(overtimeHours25.toFixed(2));
+        overtimeHours35 = parseFloat(overtimeHours35.toFixed(2));
+      }
       const overtimeAmount25 = Math.round(overtimeHours25 * valorHora * 1.25 * 100) / 100;
       const overtimeAmount35 = Math.round(overtimeHours35 * valorHora * 1.35 * 100) / 100;
       const totalOvertimePay = Math.round((nightPay + overtimeAmount25 + overtimeAmount35) * 100) / 100;
@@ -2448,12 +2469,23 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
       where: { id: tenantId },
       select: {
         id: true,
+        ruc: true,
         businessName: true,
+        tradeName: true,
         workeraToken: true,
         workeraCompanyId: true,
         workeraLastSync: true,
       }
     });
+
+    const fromParam = typeof req.query.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from.trim()) ? req.query.from.trim() : '';
+    const toParam = typeof req.query.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to.trim()) ? req.query.to.trim() : '';
+    if (fromParam || toParam) {
+      attendanceWhere.date = {
+        ...(fromParam ? { gte: new Date(`${fromParam}T00:00:00.000Z`) } : {}),
+        ...(toParam ? { lte: new Date(`${toParam}T23:59:59.999Z`) } : {}),
+      };
+    }
 
     const attendances = await prisma.attendanceRecord.findMany({
       where: attendanceWhere,
@@ -2462,6 +2494,7 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
           select: {
             id: true,
             fullName: true,
+            documentType: true,
             documentNumber: true,
             position: true,
             department: true,
@@ -2470,7 +2503,7 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
         }
       },
       orderBy: { date: 'desc' },
-      take: 2000,
+      take: fromParam || toParam ? 10000 : 2000,
     });
 
     // Calcular métricas analíticas
@@ -2513,6 +2546,13 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
     res.json({
       success: true,
       data: {
+        tenant: {
+          id: tenant?.id || tenantId,
+          ruc: tenant?.ruc || '',
+          businessName: tenant?.businessName || '',
+          tradeName: tenant?.tradeName || null,
+        },
+        retentionPolicyYears: 5,
         records: attendances,
         metrics: {
           totalRecords,
@@ -2875,7 +2915,7 @@ router.get('/attendance/weekly-schedule', requireModuleAccess('attendance', 'OWN
       }),
     ]);
 
-    const breakMinutesDefault = Number(settings.lunchMinutes ?? 30);
+    const breakMinutesDefault = Math.max(45, Number(settings.lunchMinutes ?? 45));
     const employeesSchedule = employees.map((emp) => {
       const empRows = allAssignments.filter((a) => a.employeeId === emp.id);
       const templateRows = empRows.filter((a) => !a.specificDate);
@@ -4330,7 +4370,7 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
       prisma.employeeShift.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } }),
     ]);
 
-    const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
+    const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
     const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
     const entryGraceMin = Number(settings.graceMinutes ?? 15);
 
@@ -4725,6 +4765,47 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
 });
 
 // POST /api/v1/tenant/attendance/punch
+// Helper compartido: validar contraseña de supervisor / administrador por bcrypt (SUNAFIL D.S. 004-2006-TR)
+async function verifySupervisorPassword(
+  tenantId: string,
+  reqUser: AuthRequest['user'],
+  rawPassword: string
+): Promise<{ ok: boolean; authorizerName: string }> {
+  const inputPassword = rawPassword.trim();
+  if (!inputPassword) return { ok: false, authorizerName: '' };
+
+  if (reqUser?.id) {
+    const sessionUser = await prisma.user.findUnique({ where: { id: reqUser.id } });
+    if (sessionUser && sessionUser.isActive && await bcrypt.compare(inputPassword, sessionUser.passwordHash)) {
+      return { ok: true, authorizerName: sessionUser.fullName };
+    }
+  }
+
+  const tenantManagers = await prisma.user.findMany({
+    where: {
+      tenantId,
+      isActive: true,
+      role: { in: ['TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'] },
+    },
+  });
+  for (const mgr of tenantManagers) {
+    if (await bcrypt.compare(inputPassword, mgr.passwordHash)) {
+      return { ok: true, authorizerName: mgr.fullName };
+    }
+  }
+
+  const superAdmins = await prisma.user.findMany({
+    where: { role: 'SUPER_ADMIN', isActive: true },
+  });
+  for (const sa of superAdmins) {
+    if (await bcrypt.compare(inputPassword, sa.passwordHash)) {
+      return { ok: true, authorizerName: `${sa.fullName} (SuperAdmin)` };
+    }
+  }
+
+  return { ok: false, authorizerName: '' };
+}
+
 // Lógica Secuencial de Marcaciones (1=Ingreso, 2=Salida Refrigerio, 3=Vuelta Refrigerio, 4=Salida Jornada)
 router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: NextFunction) => {
   if (req.user?.role === 'KIOSK_TERMINAL') {
@@ -4751,6 +4832,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
 
     // Validación de seguridad para Marcación Manual (RRHH)
     let auditNote: string | undefined = undefined;
+    let manualAuthorizerName = '';
     if (device === 'MANUAL_RRHH') {
       if (!justification || String(justification).trim().length < 4) {
         res.status(400).json({
@@ -4768,52 +4850,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         return;
       }
 
-      const inputPassword = String(managerPassword).trim();
-      let isAuthorized = false;
-      let authorizerName = req.user?.fullName || 'Encargado de RRHH';
-
-      // 1. Probar con el usuario autenticado en la sesión
-      if (req.user?.id) {
-        const sessionUser = await prisma.user.findUnique({ where: { id: req.user.id } });
-        if (sessionUser && sessionUser.isActive && await bcrypt.compare(inputPassword, sessionUser.passwordHash)) {
-          isAuthorized = true;
-          authorizerName = sessionUser.fullName;
-        }
-      }
-
-      // 2. Probar con cualquier supervisor o administrador activo del tenant
-      if (!isAuthorized) {
-        const tenantManagers = await prisma.user.findMany({
-          where: {
-            tenantId,
-            isActive: true,
-            role: { in: ['TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'] }
-          }
-        });
-        for (const mgr of tenantManagers) {
-          if (await bcrypt.compare(inputPassword, mgr.passwordHash)) {
-            isAuthorized = true;
-            authorizerName = mgr.fullName;
-            break;
-          }
-        }
-      }
-
-      // 3. Probar con Super Administradores activos del sistema
-      if (!isAuthorized) {
-        const superAdmins = await prisma.user.findMany({
-          where: { role: 'SUPER_ADMIN', isActive: true }
-        });
-        for (const sa of superAdmins) {
-          if (await bcrypt.compare(inputPassword, sa.passwordHash)) {
-            isAuthorized = true;
-            authorizerName = `${sa.fullName} (SuperAdmin)`;
-            break;
-          }
-        }
-      }
-
-      if (!isAuthorized) {
+      const authCheck = await verifySupervisorPassword(tenantId, req.user, String(managerPassword));
+      if (!authCheck.ok) {
         res.status(403).json({
           success: false,
           message: 'Contraseña de encargado incorrecta. Ingrese la clave de su usuario administrador o supervisor.'
@@ -4821,7 +4859,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         return;
       }
 
-      auditNote = `[MANUAL RRHH] Autorizado por: ${authorizerName}. Motivo: ${String(justification).trim()}`;
+      manualAuthorizerName = authCheck.authorizerName;
+      auditNote = `[MANUAL RRHH] Autorizado por: ${manualAuthorizerName}. Motivo: ${String(justification).trim()}`;
     }
 
     let employee = null;
@@ -4887,6 +4926,17 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         }
       }
     }
+
+    const beforePunchSnapshot = record
+      ? {
+          checkIn: record.checkIn,
+          lunchOut: record.lunchOut,
+          lunchReturn: record.lunchReturn,
+          checkOut: record.checkOut,
+          status: record.status,
+          lateMinutes: record.lateMinutes,
+        }
+      : null;
 
     let punchStep = 1;
     let punchLabel = '1ra Marcación: Ingreso';
@@ -4980,7 +5030,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         detailMessage = `Salida de Bloque 1 registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Reingreso de Bloque 2 programado a las ${shift.startTime2}.${earlyBlock1 > 0 ? ` (Salida anticipada Bloque 1: -${earlyBlock1} min)` : ''}`;
       } else {
         punchLabel = '2da Marcación: Salida a Refrigerio';
-        const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
+        const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
         const expectedReturn = new Date(now.getTime() + lunchAllowedMin * 60 * 1000);
 
         record = await prisma.attendanceRecord.update({
@@ -5039,7 +5089,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         detailMessage = `Reingreso de Bloque 2 registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Inicio programado: ${shift.startTime2}]. ${block2Late > 0 ? `(Tardanza Bloque 2: +${block2Late} min)` : '(✓ Puntual)'}`;
       } else {
         punchLabel = '3ra Marcación: Vuelta de Refrigerio';
-        const lunchAllowedMin = Number(settings.lunchMinutes) || 30;
+        const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
         const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
         const lunchExcessMinutes = lunchDurationMinutes > (lunchAllowedMin + lunchGraceMin)
           ? Math.max(0, lunchDurationMinutes - lunchAllowedMin)
@@ -5106,7 +5156,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         effectiveWorkMinutes = Math.max(0, totalMinutes - unpaidGapMinutes - (shift.breakMinutes || 0));
         normalDurationMinutes = Math.max(60, Math.round(((shift.durationHours || 8) * 60) - (shift.breakMinutes || 0)));
       } else {
-        const defaultBreak = (shift.durationHours || 8) >= 6 ? (activeRecord.lunchDurationMinutes || shift.breakMinutes || 30) : (activeRecord.lunchDurationMinutes || 0);
+        const defaultBreak = (shift.durationHours || 8) >= 6 ? (activeRecord.lunchDurationMinutes || shift.breakMinutes || 45) : (activeRecord.lunchDurationMinutes || 0);
         effectiveWorkMinutes = Math.max(0, totalMinutes - defaultBreak);
         normalDurationMinutes = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
       }
@@ -5153,6 +5203,40 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       return;
     }
 
+    // Log de auditoría inalterable en PostgreSQL si la marcación fue manual RRHH (D.S. N° 004-2006-TR)
+    if (device === 'MANUAL_RRHH' && record) {
+      await prisma.auditLog.create({
+        data: {
+          tenantId,
+          userId: req.user?.id,
+          userEmail: req.user?.email || manualAuthorizerName || 'rrhh',
+          userRole: req.user?.role || 'HR_MANAGER',
+          action: 'ATTENDANCE_MANUAL_PUNCH',
+          resource: 'ATTENDANCE',
+          details: JSON.stringify({
+            recordId: record.id,
+            employeeId: employee.id,
+            fullName: employee.fullName,
+            documentNumber: employee.documentNumber,
+            date: record.date.toISOString().slice(0, 10),
+            punchStep,
+            punchLabel,
+            authorizerName: manualAuthorizerName,
+            reason: String(justification || '').trim(),
+            before: beforePunchSnapshot,
+            after: {
+              checkIn: record.checkIn,
+              lunchOut: record.lunchOut,
+              lunchReturn: record.lunchReturn,
+              checkOut: record.checkOut,
+              status: record.status,
+              lateMinutes: record.lateMinutes,
+            },
+          }),
+        },
+      }).catch(() => {});
+    }
+
     res.json({
       success: true,
       message: `${punchLabel} para ${employee.fullName}: ${detailMessage}`,
@@ -5172,6 +5256,314 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
   } catch (error: any) {
     console.error('Error al registrar marcación:', error);
     res.status(500).json({ success: false, message: 'Error interno al registrar marcación.' });
+  }
+});
+
+// PATCH /api/v1/tenant/attendance/:recordId/correct - Corrección controlada con contraseña + Log de Auditoría SUNAFIL (D.S. 004-2006-TR)
+router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { recordId } = req.params;
+    const { checkInTime, lunchOutTime, lunchReturnTime, checkOutTime, status, reason, managerPassword } = req.body || {};
+
+    if (!reason || String(reason).trim().length < 5) {
+      res.status(400).json({ success: false, message: 'Ingrese el motivo de la corrección (mínimo 5 caracteres).' });
+      return;
+    }
+    if (!managerPassword || !String(managerPassword).trim()) {
+      res.status(400).json({ success: false, message: 'Ingrese contraseña de supervisor para autorizar la corrección.' });
+      return;
+    }
+
+    const authCheck = await verifySupervisorPassword(tenantId, req.user, String(managerPassword));
+    if (!authCheck.ok) {
+      res.status(403).json({ success: false, message: 'Contraseña de supervisor incorrecta.' });
+      return;
+    }
+
+    const existing = await prisma.attendanceRecord.findFirst({
+      where: { id: recordId, tenantId },
+      include: { employee: { select: { id: true, fullName: true, documentNumber: true } } },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: 'Registro de asistencia no encontrado.' });
+      return;
+    }
+
+    const beforeSnapshot = {
+      checkIn: existing.checkIn,
+      lunchOut: existing.lunchOut,
+      lunchReturn: existing.lunchReturn,
+      checkOut: existing.checkOut,
+      status: existing.status,
+      lateMinutes: existing.lateMinutes,
+      earlyLeaveMinutes: existing.earlyLeaveMinutes,
+      effectiveHours: existing.effectiveHours,
+      overtimeHours: existing.overtimeHours,
+    };
+
+    const baseUtc = new Date(existing.date);
+    const y = baseUtc.getUTCFullYear();
+    const m = baseUtc.getUTCMonth();
+    const d = baseUtc.getUTCDate();
+
+    const parseLimaTimeOnRecordDate = (hhmm: unknown, refStart?: Date | null): Date | null => {
+      if (hhmm === null || hhmm === '') return null;
+      if (typeof hhmm !== 'string') return undefined as any;
+      const match = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+      if (!match) return undefined as any;
+      const hh = Math.min(23, Math.max(0, parseInt(match[1], 10)));
+      const mm = Math.min(59, Math.max(0, parseInt(match[2], 10)));
+      let dt = new Date(Date.UTC(y, m, d, hh + 5, mm, 0, 0));
+      if (refStart && dt.getTime() < refStart.getTime()) {
+        dt = new Date(dt.getTime() + 24 * 60 * 60 * 1000);
+      }
+      return dt;
+    };
+
+    const nextCheckIn = checkInTime !== undefined ? parseLimaTimeOnRecordDate(checkInTime) : existing.checkIn;
+    const nextLunchOut = lunchOutTime !== undefined ? parseLimaTimeOnRecordDate(lunchOutTime, nextCheckIn) : existing.lunchOut;
+    const nextLunchReturn = lunchReturnTime !== undefined ? parseLimaTimeOnRecordDate(lunchReturnTime, nextLunchOut || nextCheckIn) : existing.lunchReturn;
+    const nextCheckOut = checkOutTime !== undefined ? parseLimaTimeOnRecordDate(checkOutTime, nextCheckIn) : existing.checkOut;
+
+    if ([nextCheckIn, nextLunchOut, nextLunchReturn, nextCheckOut].some((v) => v === undefined)) {
+      res.status(400).json({ success: false, message: 'Formato de hora inválido. Use HH:MM (24 horas).' });
+      return;
+    }
+
+    const [settings, shifts] = await Promise.all([
+      getEffectiveTenantSettings(tenantId),
+      ensureAndGetShifts(tenantId),
+    ]);
+    const shift =
+      shifts.find((s) => s.id === existing.shiftId) ||
+      (await getEmployeeScheduleForDate(tenantId, existing.employeeId, existing.date, shifts)).shift ||
+      shifts[0];
+
+    const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
+    const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
+
+    let lunchDurationMinutes = existing.lunchDurationMinutes || 0;
+    let lunchExcessMinutes = existing.lunchExcessMinutes || 0;
+    if (nextLunchOut && nextLunchReturn) {
+      lunchDurationMinutes = Math.max(0, Math.round((nextLunchReturn.getTime() - nextLunchOut.getTime()) / (60 * 1000)));
+      lunchExcessMinutes = !shift?.isSplitShift && lunchDurationMinutes > (lunchAllowedMin + lunchGraceMin)
+        ? Math.max(0, lunchDurationMinutes - lunchAllowedMin)
+        : 0;
+    }
+
+    let lateMinutes = existing.lateMinutes || 0;
+    let earlyLeaveMinutes = existing.earlyLeaveMinutes || 0;
+    let effectiveHours = existing.effectiveHours || 0;
+    let overtimeHours = existing.overtimeHours || 0;
+
+    if (nextCheckIn && shift) {
+      const ciLima = getLimaDateInfo(nextCheckIn);
+      const [sh, sm] = (shift.startTime || '08:00').split(':').map(Number);
+      const schedStartMin = (sh || 8) * 60 + (sm || 0);
+      const tolMin = Number(settings.graceMinutes ?? shift.toleranceMinutes ?? 15);
+      const entryLate = ciLima.totalMinutes > (schedStartMin + tolMin) ? (ciLima.totalMinutes - schedStartMin) : 0;
+      lateMinutes = entryLate + (settings.lunchExcessAsLate ? lunchExcessMinutes : 0);
+    }
+
+    if (nextCheckIn && nextCheckOut && shift) {
+      const totalMin = Math.max(0, Math.round((nextCheckOut.getTime() - nextCheckIn.getTime()) / (60 * 1000)));
+      const breakDeduction = (shift.durationHours || 8) >= 6 ? (lunchDurationMinutes || shift.breakMinutes || 45) : 0;
+      const effMin = Math.max(0, totalMin - breakDeduction);
+      const normalMin = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
+      effectiveHours = parseFloat((effMin / 60).toFixed(2));
+      overtimeHours = parseFloat((Math.max(0, effMin - normalMin) / 60).toFixed(2));
+
+      const coLima = getLimaDateInfo(nextCheckOut);
+      const effEndStr = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : (shift.endTime || '17:00');
+      const [eh, em] = effEndStr.split(':').map(Number);
+      const [sh, sm] = (shift.startTime || '08:00').split(':').map(Number);
+      let schedEnd = (eh || 17) * 60 + (em || 0);
+      const schedStart = (sh || 8) * 60 + (sm || 0);
+      let actualEnd = coLima.totalMinutes;
+      if (schedEnd <= schedStart) {
+        schedEnd += 24 * 60;
+        if (actualEnd < schedStart - 120) actualEnd += 24 * 60;
+      }
+      earlyLeaveMinutes = actualEnd < schedEnd ? (schedEnd - actualEnd) : 0;
+    }
+
+    const allowedStatuses = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED', 'HOLIDAY', 'VACATION'];
+    const nextStatus = typeof status === 'string' && allowedStatuses.includes(status)
+      ? status
+      : (lateMinutes > 0 ? 'LATE' : (nextCheckIn ? 'PRESENT' : existing.status));
+
+    const cleanReason = String(reason).trim();
+    const auditTag = `[CORRECCIÓN SUNAFIL] Por: ${authCheck.authorizerName} • Motivo: ${cleanReason}`;
+    const updated = await prisma.attendanceRecord.update({
+      where: { id: existing.id },
+      data: {
+        checkIn: nextCheckIn,
+        lunchOut: nextLunchOut,
+        lunchReturn: nextLunchReturn,
+        checkOut: nextCheckOut,
+        lunchDurationMinutes,
+        lunchExcessMinutes,
+        lateMinutes,
+        earlyLeaveMinutes,
+        effectiveHours,
+        overtimeHours,
+        status: nextStatus,
+        deviceSource: 'MANUAL_RRHH',
+        notes: existing.notes ? `${existing.notes} | ${auditTag}` : auditTag,
+      },
+      include: {
+        employee: {
+          select: { id: true, fullName: true, documentType: true, documentNumber: true, position: true, department: true, status: true },
+        },
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || authCheck.authorizerName,
+        userRole: req.user?.role || 'HR_MANAGER',
+        action: 'ATTENDANCE_CORRECTED',
+        resource: 'ATTENDANCE',
+        details: JSON.stringify({
+          recordId: existing.id,
+          employeeId: existing.employeeId,
+          fullName: existing.employee?.fullName,
+          documentNumber: existing.employee?.documentNumber,
+          date: existing.date.toISOString().slice(0, 10),
+          authorizerName: authCheck.authorizerName,
+          reason: cleanReason,
+          before: beforeSnapshot,
+          after: {
+            checkIn: updated.checkIn,
+            lunchOut: updated.lunchOut,
+            lunchReturn: updated.lunchReturn,
+            checkOut: updated.checkOut,
+            status: updated.status,
+            lateMinutes: updated.lateMinutes,
+            earlyLeaveMinutes: updated.earlyLeaveMinutes,
+            effectiveHours: updated.effectiveHours,
+            overtimeHours: updated.overtimeHours,
+          },
+        }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: `Corrección registrada con traza de auditoría SUNAFIL para ${existing.employee?.fullName}.`,
+      data: updated,
+    });
+  } catch (error: any) {
+    console.error('Error al corregir marcación:', error);
+    res.status(500).json({ success: false, message: 'Error al registrar la corrección de asistencia.' });
+  }
+});
+
+// GET /api/v1/tenant/attendance/audit-logs - Historial inalterable de cambios en marcaciones (D.S. N° 004-2006-TR)
+router.get('/attendance/audit-logs', requireModuleAccess('attendance', 'READ'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const logs = await prisma.auditLog.findMany({
+      where: { tenantId, resource: 'ATTENDANCE' },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
+
+    const formatted = logs.map((l) => {
+      let parsed: any = null;
+      try { parsed = l.details ? JSON.parse(l.details) : null; } catch {}
+      return {
+        id: l.id,
+        action: l.action,
+        userEmail: l.userEmail,
+        userRole: l.userRole,
+        createdAt: l.createdAt,
+        details: parsed || l.details,
+      };
+    });
+
+    res.json({ success: true, data: formatted });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al consultar historial de auditoría.' });
+  }
+});
+
+// POST /api/v1/tenant/attendance/auto-detect-absences - Detectar faltas injustificadas de una fecha según programación semanal
+router.post('/attendance/auto-detect-absences', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const limaNow = getLimaDateInfo(new Date());
+    const dateIso = typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date.trim())
+      ? req.body.date.trim()
+      : limaNow.dateStr;
+    const targetUtc = new Date(`${dateIso}T00:00:00.000Z`);
+
+    const [employees, shifts, existingRecords, vacRecords] = await Promise.all([
+      prisma.employee.findMany({ where: { tenantId, status: 'ACTIVE' } }),
+      ensureAndGetShifts(tenantId),
+      prisma.attendanceRecord.findMany({ where: { tenantId, date: targetUtc } }),
+      BenefitsService.getVacationRecords(tenantId).catch(() => []),
+    ]);
+
+    const existingEmpIds = new Set(existingRecords.map((r) => r.employeeId));
+    let createdCount = 0;
+
+    for (const emp of employees) {
+      if (existingEmpIds.has(emp.id)) continue;
+      const hireIso = new Date(emp.hireDate).toISOString().slice(0, 10);
+      if (hireIso > dateIso) continue;
+
+      const onVac = vacRecords.some((v) => v.employeeId === emp.id && v.grantType === 'GOCE_FISICO' && dateIso >= v.startDate && dateIso <= v.endDate);
+      if (onVac) continue;
+
+      const sched = await getEmployeeScheduleForDate(tenantId, emp.id, targetUtc, shifts);
+      if (sched.isRestDay || !sched.shift) continue;
+
+      await prisma.attendanceRecord.create({
+        data: {
+          tenantId,
+          employeeId: emp.id,
+          shiftId: sched.shift.id,
+          date: targetUtc,
+          status: 'ABSENT',
+          deviceSource: 'MANUAL',
+          notes: `Falta detectada automáticamente (${dateIso} - Sin marcación en turno ${sched.shift.name})`,
+        },
+      }).catch(() => {});
+      createdCount++;
+    }
+
+    if (createdCount > 0) {
+      await prisma.auditLog.create({
+        data: {
+          tenantId,
+          userId: req.user?.id,
+          userEmail: req.user?.email || 'system',
+          userRole: req.user?.role || 'HR_MANAGER',
+          action: 'ATTENDANCE_AUTO_ABSENCE_DETECTED',
+          resource: 'ATTENDANCE',
+          details: JSON.stringify({ date: dateIso, createdCount }),
+        },
+      }).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      message: createdCount > 0
+        ? `Se detectaron ${createdCount} falta(s) injustificada(s) para el ${dateIso}.`
+        : `No hay faltas pendientes por detectar para el ${dateIso}.`,
+      data: { date: dateIso, createdCount },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al detectar faltas injustificadas.' });
   }
 });
 
@@ -6057,7 +6449,7 @@ async function buildKioskLiveData(tenantId: string) {
     })),
     kioskRules: {
       toleranceMinutes: settings.graceMinutes ?? 15,
-      lunchMinutes: settings.lunchMinutes ?? 30,
+      lunchMinutes: Math.max(45, settings.lunchMinutes ?? 45),
       lunchGraceMinutes: settings.lunchGraceMinutes ?? 5,
     },
     summary: {

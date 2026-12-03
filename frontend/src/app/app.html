@@ -3509,7 +3509,40 @@
                 </svg>
                 <span>Vincular Tablet / Móvil</span>
               </button>
+
+              <!-- Detectar Faltas Injustificadas Automáticamente -->
+              <button type="button" (click)="runAutoDetectAbsences()" [disabled]="isDetectingAbsences()"
+                class="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 font-normal text-xs rounded-xl border border-rose-200/90 shadow-2xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Detectar inasistencias del día comparando turnos programados vs marcaciones">
+                <svg class="w-3.5 h-3.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{{ isDetectingAbsences() ? 'Detectando...' : 'Detectar Faltas' }}</span>
+              </button>
               }
+
+              <!-- Historial Inalterable de Auditoría SUNAFIL -->
+              <button type="button" (click)="openAttendanceAuditModal()"
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                title="Ver log inmutable de correcciones y marcaciones manuales (D.S. N° 004-2006-TR)">
+                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Auditoría</span>
+              </button>
+
+              <!-- Exportar Registro Permanente de Control de Asistencia SUNAFIL (Excel) -->
+              <button type="button" (click)="exportAttendanceSunafilExcel()"
+                class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-normal text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                title="Descargar Registro Permanente de Control de Asistencia con RUC y razón social (D.S. N° 004-2006-TR)">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Exportar SUNAFIL</span>
+              </button>
 
               <!-- Registrar Marcación Manual (Contingencia RRHH) -->
               <button type="button" (click)="openPunchModal()"
@@ -3758,8 +3791,42 @@
                     </svg>
                   </button>
                 </div>
+
+                <!-- Rango Histórico SUNAFIL (Conservación 5 años) -->
+                <div class="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200/90 rounded-lg px-2 py-1">
+                  <span class="text-[11px] text-slate-500">Histórico:</span>
+                  <input type="date" [ngModel]="attendanceRangeFrom()" (ngModelChange)="attendanceRangeFrom.set($event)"
+                    class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px] text-slate-700 outline-none focus:border-blue-500"
+                    title="Fecha inicial (conservación mínima 5 años)">
+                  <span class="text-[11px] text-slate-400">-</span>
+                  <input type="date" [ngModel]="attendanceRangeTo()" (ngModelChange)="attendanceRangeTo.set($event)"
+                    class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px] text-slate-700 outline-none focus:border-blue-500"
+                    title="Fecha final">
+                  <button type="button" (click)="applyAttendanceDateRange()"
+                    class="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] rounded transition cursor-pointer">
+                    Filtrar
+                  </button>
+                  @if (attendanceRangeFrom() || attendanceRangeTo()) {
+                  <button type="button" (click)="resetAttendanceDateRange()"
+                    class="px-1.5 py-0.5 bg-white hover:bg-slate-100 text-slate-500 border border-slate-200 text-[11px] rounded transition cursor-pointer"
+                    title="Volver a vista por día">
+                    Limpiar
+                  </button>
+                  }
+                </div>
               </div>
             </div>
+
+            <!-- Cabecera normativa SUNAFIL (D.S. N° 004-2006-TR) -->
+            @if (attendanceTenantHeader(); as th) {
+            <div class="px-4 py-2 bg-slate-50/80 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+              <div class="flex flex-wrap items-center gap-3">
+                <span><strong class="font-medium text-slate-700">Empleador:</strong> {{ th.businessName }}</span>
+                <span><strong class="font-medium text-slate-700">RUC:</strong> {{ th.ruc }}</span>
+              </div>
+              <span class="text-slate-500">Registro Permanente D.S. N° 004-2006-TR · Refrigerio mín. 45 min · Conservación histórica ≥ 5 años</span>
+            </div>
+            }
 
             <!-- Tabla Maestra de Asistencia (Marcaciones por Colaborador) -->
             <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-hidden">
@@ -3932,18 +3999,31 @@
                         }
                       </td>
 
-                      <!-- Acción: Botón VER para abrir modal con todos los datos del colaborador -->
+                      <!-- Acción: Botón VER y CORREGIR (con auditoría SUNAFIL) -->
                       <td class="py-2.5 px-4 text-center whitespace-nowrap">
-                        <button type="button" (click)="openAttendanceDetail(rec)"
-                          class="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-600 hover:text-blue-700 font-normal text-xs rounded-lg border border-blue-200 transition shadow-2xs flex items-center gap-1 mx-auto cursor-pointer">
-                          <svg class="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                              d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                          </svg>
-                          <span>Ver</span>
-                        </button>
+                        <div class="flex items-center justify-center gap-1.5">
+                          <button type="button" (click)="openAttendanceDetail(rec)"
+                            class="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-600 hover:text-blue-700 font-normal text-xs rounded-lg border border-blue-200 transition shadow-2xs flex items-center gap-1 cursor-pointer">
+                            <svg class="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            <span>Ver</span>
+                          </button>
+                          @if (hasModuleWrite('attendance')) {
+                          <button type="button" (click)="openAttendanceCorrectModal(rec)"
+                            class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-700 hover:text-amber-800 font-normal text-xs rounded-lg border border-amber-200 transition shadow-2xs flex items-center gap-1 cursor-pointer"
+                            title="Corregir marcación con registro de auditoría y contraseña">
+                            <svg class="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            <span>Corregir</span>
+                          </button>
+                          }
+                        </div>
                       </td>
                     </tr>
                     }
@@ -8021,7 +8101,7 @@
                       <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
                         <label class="block text-slate-500 font-normal text-xs mb-1">Tiempo Refrigerio</label>
                         <div class="relative">
-                          <input type="number" [ngModel]="editLunchMinutes()"
+                          <input type="number" min="45" [ngModel]="editLunchMinutes()"
                             (ngModelChange)="editLunchMinutes.set($event)" (wheel)="blurOnWheel($event)"
                             class="w-full pr-12 pl-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-normal text-xs focus:border-blue-500 outline-none">
                           <span
@@ -15522,6 +15602,176 @@
             <span>Entrada</span>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- ==================== MODAL: CORRECCIÓN AUDITADA DE MARCACIÓN (SUNAFIL) ==================== -->
+  @if (isAttendanceCorrectModalOpen() && correctingAttendanceRecord(); as crecord) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4" style="z-index: 70;">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-800">Corregir Marcación con Auditoría</h3>
+          <p class="text-xs text-slate-500 mt-0.5">{{ crecord.employee.fullName }} · {{ crecord.employee.documentType || 'DNI' }} {{ crecord.employee.documentNumber }}</p>
+        </div>
+        <button type="button" (click)="closeAttendanceCorrectModal()"
+          class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-800">
+          Toda modificación queda registrada en el log inmutable de auditoría SUNAFIL (antes, después, usuario, fecha y motivo).
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Ingreso (HH:MM)</label>
+            <input type="time" [ngModel]="corrCheckIn()" (ngModelChange)="corrCheckIn.set($event)"
+              class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Salida Refrigerio (HH:MM)</label>
+            <input type="time" [ngModel]="corrLunchOut()" (ngModelChange)="corrLunchOut.set($event)"
+              class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Retorno Refrigerio (HH:MM)</label>
+            <input type="time" [ngModel]="corrLunchReturn()" (ngModelChange)="corrLunchReturn.set($event)"
+              class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Salida Jornada (HH:MM)</label>
+            <input type="time" [ngModel]="corrCheckOut()" (ngModelChange)="corrCheckOut.set($event)"
+              class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">Estado de la Jornada</label>
+          <div class="relative">
+            <select [ngModel]="corrStatus()" (ngModelChange)="corrStatus.set($event)"
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+              <option value="PRESENT">PRESENT (Puntual)</option>
+              <option value="LATE">LATE (Tardanza)</option>
+              <option value="ABSENT">ABSENT (Falta Injustificada)</option>
+              <option value="EXCUSED">EXCUSED (Falta Justificada / Licencia)</option>
+              <option value="VACATION">VACATION (Vacaciones)</option>
+              <option value="HOLIDAY">HOLIDAY (Feriado)</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">Motivo de Corrección * (mín. 5 caracteres)</label>
+          <textarea rows="2" [ngModel]="corrReason()" (ngModelChange)="corrReason.set($event)"
+            placeholder="Ej. Error de lectura biométrica en retorno de refrigerio, regularizado con papeleta N° 014."
+            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500 resize-none"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">Contraseña de Autorización (Supervisor / RRHH) *</label>
+          <input type="password" [ngModel]="corrManagerPassword()" (ngModelChange)="corrManagerPassword.set($event)"
+            placeholder="Ingrese su contraseña para firmar la corrección"
+            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-blue-500">
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+        <button type="button" (click)="closeAttendanceCorrectModal()"
+          class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 text-xs rounded-xl border border-slate-200 transition cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" (click)="submitAttendanceCorrection()" [disabled]="isSavingAttendanceCorrection()"
+          class="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50">
+          {{ isSavingAttendanceCorrection() ? 'Guardando...' : 'Guardar y Auditar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- ==================== MODAL: LOG DE AUDITORÍA DE ASISTENCIA (SUNAFIL) ==================== -->
+  @if (isAttendanceAuditModalOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4" style="z-index: 70;">
+    <div class="bg-white w-full max-w-3xl max-h-[85vh] rounded-2xl shadow-2xl border border-slate-200/80 flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-800">Auditoría Inmutable de Asistencia (D.S. N° 004-2006-TR)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Historial de correcciones, marcaciones manuales y detección de inasistencias</p>
+        </div>
+        <button type="button" (click)="isAttendanceAuditModalOpen.set(false)"
+          class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 space-y-3">
+        @if (isLoadingAttendanceAudit()) {
+        <div class="py-10 text-center text-xs text-slate-500">Cargando registros de auditoría...</div>
+        } @else if (attendanceAuditLogs().length === 0) {
+        <div class="py-10 text-center text-xs text-slate-500">No se registran modificaciones ni contingencias manuales en el historial.</div>
+        } @else {
+        @for (log of attendanceAuditLogs(); track log.id) {
+        <div class="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-medium border"
+                [class]="log.action === 'ATTENDANCE_CORRECTED' ? 'bg-amber-50 text-amber-700 border-amber-200' : (log.action === 'ATTENDANCE_AUTO_ABSENCE' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-blue-50 text-blue-700 border-blue-200')">
+                {{ log.action }}
+              </span>
+              <span class="text-xs font-medium text-slate-700">{{ log.userEmail }}</span>
+              <span class="text-[11px] text-slate-400">({{ log.userRole }})</span>
+            </div>
+            <span class="text-[11px] text-slate-500">{{ log.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          </div>
+          @if (log.details?.employeeName || log.details?.fullName) {
+          <div class="text-xs text-slate-700">
+            <strong class="font-medium">Colaborador:</strong> {{ log.details.employeeName || log.details.fullName }} ({{ log.details.documentNumber || '-' }}) ·
+            <strong class="font-medium">Fecha jornada:</strong> {{ log.details.date || '-' }}
+          </div>
+          }
+          @if (log.details?.reason) {
+          <div class="text-xs text-slate-600"><strong class="font-medium">Motivo:</strong> {{ log.details.reason }}</div>
+          }
+          @if (log.details?.before || log.details?.after) {
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 text-[11px]">
+            @if (log.details?.before) {
+            <div class="p-2 rounded-lg bg-white border border-slate-200/80 text-slate-600">
+              <div class="font-medium text-slate-500 mb-0.5">Antes</div>
+              <div>Estado: {{ log.details.before.status || '-' }} · Ingreso: {{ log.details.before.checkIn ? (log.details.before.checkIn | date:'HH:mm') : '--:--' }} · Salida: {{ log.details.before.checkOut ? (log.details.before.checkOut | date:'HH:mm') : '--:--' }}</div>
+            </div>
+            }
+            @if (log.details?.after) {
+            <div class="p-2 rounded-lg bg-white border border-emerald-200/80 text-slate-700">
+              <div class="font-medium text-emerald-700 mb-0.5">Después</div>
+              <div>Estado: {{ log.details.after.status || '-' }} · Ingreso: {{ log.details.after.checkIn ? (log.details.after.checkIn | date:'HH:mm') : '--:--' }} · Salida: {{ log.details.after.checkOut ? (log.details.after.checkOut | date:'HH:mm') : '--:--' }}</div>
+            </div>
+            }
+          </div>
+          }
+        </div>
+        }
+        }
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex justify-end">
+        <button type="button" (click)="isAttendanceAuditModalOpen.set(false)"
+          class="px-4 py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs rounded-xl border border-slate-200 transition cursor-pointer">
+          Cerrar
+        </button>
       </div>
     </div>
   </div>

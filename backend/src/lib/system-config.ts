@@ -327,7 +327,7 @@ export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
   workingDays: 30,
   weeklyHours: 48,
   graceMinutes: 15,
-  lunchMinutes: 30,
+  lunchMinutes: 45,
   lunchGraceMinutes: 5,
   deductLateFromPayroll: true,
   lunchExcessAsLate: true,
@@ -357,6 +357,10 @@ export async function ensureKioskDeviceSecret(tenantId: string): Promise<TenantO
       kioskExitPin: settings.kioskExitPin || '1234',
     });
   }
+  if (!settings.lunchMinutes || Number(settings.lunchMinutes) < 45) {
+    settings.lunchMinutes = 45;
+  }
+
   return settings;
 }
 
@@ -434,6 +438,10 @@ export async function getEffectiveTenantSettings(tenantId: string): Promise<Tena
     }
   } catch {
     // Fallback
+  }
+
+  if (!settings.lunchMinutes || Number(settings.lunchMinutes) < 45) {
+    settings.lunchMinutes = 45;
   }
 
   return settings;

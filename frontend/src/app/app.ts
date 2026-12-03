@@ -798,7 +798,7 @@ export class App implements OnInit {
 
   // 3. Reglas de Asistencia & Biometría
   editGraceMinutes = signal<number>(Number(localStorage.getItem('att_grace_minutes')) || 10);
-  editLunchMinutes = signal<number>(Number(localStorage.getItem('att_lunch_minutes')) || 30);
+  editLunchMinutes = signal<number>(Math.max(45, Number(localStorage.getItem('att_lunch_minutes')) || 45));
   editLunchGraceMinutes = signal<number>(Number(localStorage.getItem('att_lunch_grace')) || 5);
   editDeductLateFromPayroll = signal<boolean>(localStorage.getItem('att_deduct_late') !== 'false');
   editLunchExcessAsLate = signal<boolean>(localStorage.getItem('att_lunch_excess_late') !== 'false');
@@ -1149,6 +1149,25 @@ export class App implements OnInit {
   conceptOtherDeductions = signal<number>(0);
   conceptIncomeTax5thCategory = signal<number>(0);
   isSavingConcepts = signal<boolean>(false);
+
+  // Cumplimiento SUNAFIL D.S. N° 004-2006-TR (Asistencia Inalterable, Auditoría y Rango 5 Años)
+  attendanceTenantHeader = signal<{ ruc: string; businessName: string; tradeName?: string | null } | null>(null);
+  attendanceRangeFrom = signal<string>('');
+  attendanceRangeTo = signal<string>('');
+  isDetectingAbsences = signal<boolean>(false);
+  isAttendanceAuditModalOpen = signal<boolean>(false);
+  isLoadingAttendanceAudit = signal<boolean>(false);
+  attendanceAuditLogs = signal<any[]>([]);
+  isAttendanceCorrectModalOpen = signal<boolean>(false);
+  correctingAttendanceRecord = signal<any | null>(null);
+  corrCheckIn = signal<string>('');
+  corrLunchOut = signal<string>('');
+  corrLunchReturn = signal<string>('');
+  corrCheckOut = signal<string>('');
+  corrStatus = signal<string>('PRESENT');
+  corrReason = signal<string>('');
+  corrManagerPassword = signal<string>('');
+  isSavingAttendanceCorrection = signal<boolean>(false);
 
   // Beneficios Sociales Periódicos (CTS Semestral, Gratificaciones Jul/Dic, Vacaciones D. Leg. 713)
   payrollSubTab = signal<'MONTHLY' | 'CTS' | 'GRATIFICATION' | 'VACATIONS'>('MONTHLY');
@@ -5200,7 +5219,11 @@ export class App implements OnInit {
           if (s.weeklyHours !== undefined) { this.editWeeklyHours.set(Number(s.weeklyHours)); localStorage.setItem('param_weekly_hours', String(s.weeklyHours)); }
 
           if (s.graceMinutes !== undefined) { this.editGraceMinutes.set(Number(s.graceMinutes)); localStorage.setItem('att_grace_minutes', String(s.graceMinutes)); }
-          if (s.lunchMinutes !== undefined) { this.editLunchMinutes.set(Number(s.lunchMinutes)); localStorage.setItem('att_lunch_minutes', String(s.lunchMinutes)); }
+          if (s.lunchMinutes !== undefined) {
+            const safeLunch = Math.max(45, Number(s.lunchMinutes) || 45);
+            this.editLunchMinutes.set(safeLunch);
+            localStorage.setItem('att_lunch_minutes', String(safeLunch));
+          }
           if (s.lunchGraceMinutes !== undefined) { this.editLunchGraceMinutes.set(Number(s.lunchGraceMinutes)); localStorage.setItem('att_lunch_grace', String(s.lunchGraceMinutes)); }
           if (s.deductLateFromPayroll !== undefined) { this.editDeductLateFromPayroll.set(!!s.deductLateFromPayroll); localStorage.setItem('att_deduct_late', String(!!s.deductLateFromPayroll)); }
           if (s.lunchExcessAsLate !== undefined) { this.editLunchExcessAsLate.set(!!s.lunchExcessAsLate); localStorage.setItem('att_lunch_excess_late', String(!!s.lunchExcessAsLate)); }
@@ -5254,7 +5277,7 @@ export class App implements OnInit {
       workingDays: Number(this.editWorkingDays()) || 30,
       weeklyHours: Number(this.editWeeklyHours()) || 48,
       graceMinutes: Number(this.editGraceMinutes()) || 10,
-      lunchMinutes: Number(this.editLunchMinutes()) || 30,
+      lunchMinutes: Math.max(45, Number(this.editLunchMinutes()) || 45),
       lunchGraceMinutes: Number(this.editLunchGraceMinutes()) || 5,
       deductLateFromPayroll: this.editDeductLateFromPayroll(),
       lunchExcessAsLate: this.editLunchExcessAsLate(),
@@ -7340,11 +7363,16 @@ export class App implements OnInit {
     const tid = tenantId || this.currentTenant()?.id;
     if (!tid) return;
 
+    const from = this.attendanceRangeFrom().trim();
+    const to = this.attendanceRangeTo().trim();
     this.isLoadingAttendance.set(true);
-    this.tenantPanelService.getAttendance(tid).subscribe({
+    this.tenantPanelService.getAttendance(tid, (from || to) ? { from, to } : undefined).subscribe({
       next: (res) => {
         this.isLoadingAttendance.set(false);
         if (res.success && res.data) {
+          if (res.data.tenant) {
+            this.attendanceTenantHeader.set(res.data.tenant);
+          }
           this.attendanceRecords.set(res.data.records || []);
           if (res.data.metrics) {
             this.attendanceMetrics.set(res.data.metrics);
@@ -7392,6 +7420,206 @@ export class App implements OnInit {
   closeAttendanceDetail(): void {
     this.isAttendanceDetailModalOpen.set(false);
     this.selectedAttendanceRecord.set(null);
+  }
+
+  private toLimaInputHHMM(dt?: string | null): string {
+    if (!dt || dt === '-' || dt === '--:--') return '';
+    try {
+      const d = new Date(dt);
+      if (isNaN(d.getTime())) {
+        const match = String(dt).match(/\d{2}:\d{2}/);
+        return match ? match[0] : '';
+      }
+      return d.toLocaleTimeString('en-GB', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch {
+      return '';
+    }
+  }
+
+  openAttendanceCorrectModal(record: any): void {
+    this.correctingAttendanceRecord.set(record);
+    this.corrCheckIn.set(this.toLimaInputHHMM(record?.checkIn));
+    this.corrLunchOut.set(this.toLimaInputHHMM(record?.lunchOut));
+    this.corrLunchReturn.set(this.toLimaInputHHMM(record?.lunchReturn));
+    this.corrCheckOut.set(this.toLimaInputHHMM(record?.checkOut));
+    this.corrStatus.set(record?.status || 'PRESENT');
+    this.corrReason.set('');
+    this.corrManagerPassword.set('');
+    this.isAttendanceCorrectModalOpen.set(true);
+  }
+
+  closeAttendanceCorrectModal(): void {
+    this.isAttendanceCorrectModalOpen.set(false);
+    this.correctingAttendanceRecord.set(null);
+    this.corrManagerPassword.set('');
+  }
+
+  submitAttendanceCorrection(): void {
+    const tenant = this.currentTenant();
+    const rec = this.correctingAttendanceRecord();
+    if (!tenant || !rec?.id) return;
+    if (this.corrReason().trim().length < 5) {
+      this.showToast('Ingrese un motivo claro para el log de auditoría (mínimo 5 caracteres).', 'warning');
+      return;
+    }
+    if (!this.corrManagerPassword().trim()) {
+      this.showToast('Ingrese contraseña de supervisor para autorizar la corrección.', 'warning');
+      return;
+    }
+    this.isSavingAttendanceCorrection.set(true);
+    this.tenantPanelService.correctAttendanceRecord(tenant.id, rec.id, {
+      checkInTime: this.corrCheckIn().trim() || null,
+      lunchOutTime: this.corrLunchOut().trim() || null,
+      lunchReturnTime: this.corrLunchReturn().trim() || null,
+      checkOutTime: this.corrCheckOut().trim() || null,
+      status: this.corrStatus(),
+      reason: this.corrReason().trim(),
+      managerPassword: this.corrManagerPassword().trim(),
+    }).subscribe({
+      next: (res) => {
+        this.isSavingAttendanceCorrection.set(false);
+        if (res.success) {
+          this.showToast(res.message || 'Corrección auditada correctamente.', 'success');
+          this.closeAttendanceCorrectModal();
+          this.loadTenantAttendance(tenant.id);
+        }
+      },
+      error: (err) => {
+        this.isSavingAttendanceCorrection.set(false);
+        this.showToast(err.error?.message || 'No se pudo corregir la marcación.', 'error');
+      },
+    });
+  }
+
+  openAttendanceAuditModal(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.isAttendanceAuditModalOpen.set(true);
+    this.isLoadingAttendanceAudit.set(true);
+    this.tenantPanelService.getAttendanceAuditLogs(tenant.id).subscribe({
+      next: (res) => {
+        this.isLoadingAttendanceAudit.set(false);
+        if (res.success) {
+          this.attendanceAuditLogs.set(res.data || []);
+        }
+      },
+      error: () => {
+        this.isLoadingAttendanceAudit.set(false);
+      },
+    });
+  }
+
+  runAutoDetectAbsences(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    const targetDate = this.attendanceSelectedDate() || getLocalTodayDateStr();
+    this.isDetectingAbsences.set(true);
+    this.tenantPanelService.autoDetectAbsences(tenant.id, targetDate).subscribe({
+      next: (res) => {
+        this.isDetectingAbsences.set(false);
+        if (res.success) {
+          this.showToast(res.message, res.data?.createdCount > 0 ? 'info' : 'success');
+          this.loadTenantAttendance(tenant.id);
+        }
+      },
+      error: (err) => {
+        this.isDetectingAbsences.set(false);
+        this.showToast(err.error?.message || 'Error al detectar faltas.', 'error');
+      },
+    });
+  }
+
+  applyAttendanceDateRange(): void {
+    this.attendanceRecordsPage.set(1);
+    this.loadTenantAttendance();
+  }
+
+  resetAttendanceDateRange(): void {
+    this.attendanceRangeFrom.set('');
+    this.attendanceRangeTo.set('');
+    this.attendanceRecordsPage.set(1);
+    this.loadTenantAttendance();
+  }
+
+  async exportAttendanceSunafilExcel(): Promise<void> {
+    const records = (this.attendanceRangeFrom() || this.attendanceRangeTo())
+      ? this.attendanceRecords()
+      : this.filteredAttendanceRecords();
+    if (!records || records.length === 0) {
+      this.showToast('No hay marcaciones en la vista actual para exportar.', 'warning');
+      return;
+    }
+    try {
+      const wb = new Workbook();
+      const ws = wb.addWorksheet('Registro Asistencia SUNAFIL');
+      const hdr = this.attendanceTenantHeader();
+      const tenant = this.currentTenant();
+      const razSoc = hdr?.businessName || this.editBusinessName() || tenant?.businessName || 'PÍO RICO S.A.C.';
+      const ruc = hdr?.ruc || this.editRuc() || tenant?.ruc || '';
+
+      ws.addRow([`REGISTRO PERMANENTE DE CONTROL DE ASISTENCIA — D.S. N° 004-2006-TR (SUNAFIL)`]);
+      ws.addRow([`Empleador / Razón Social: ${razSoc} | RUC: ${ruc}`]);
+      ws.addRow([`Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Conservación mínima obligatoria: 5 años`]);
+      ws.addRow([]);
+      ws.addRow([
+        'FECHA',
+        'TIPO DOC.',
+        'N° DOCUMENTO',
+        'APELLIDOS Y NOMBRES',
+        'CARGO / ÁREA',
+        '1° INGRESO',
+        '2° SAL. REFRIGERIO',
+        '3° RET. REFRIGERIO',
+        '4° SALIDA JORNADA',
+        'REFRIGERIO (MIN)',
+        'TARDANZA (MIN)',
+        'SAL. ANTICIPADA (MIN)',
+        'HORAS EFECTIVAS',
+        'H. EXTRAS (25%)',
+        'H. EXTRAS (35%)',
+        'ESTADO',
+        'FUENTE / AUDITORÍA',
+      ]);
+
+      for (const r of records) {
+        const emp: any = (r as any).employee || {};
+        const ot = Number((r as any).overtimeHours) || 0;
+        const ot25 = ot > 0 ? Math.min(2, ot) : 0;
+        const ot35 = ot > 0 ? Math.max(0, ot - 2) : 0;
+        const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
+        ws.addRow([
+          dateStr,
+          emp.documentType || 'DNI',
+          this.getEmployeeDni(r),
+          this.getEmployeeDisplayName(r),
+          `${emp.position || ''} (${this.getEmployeeDept(r)})`,
+          this.toLimaInputHHMM((r as any).checkIn) || '--:--',
+          this.toLimaInputHHMM((r as any).lunchOut) || '--:--',
+          this.toLimaInputHHMM((r as any).lunchReturn) || '--:--',
+          this.toLimaInputHHMM((r as any).checkOut) || '--:--',
+          Number((r as any).lunchDurationMinutes) || 0,
+          Number((r as any).lateMinutes) || 0,
+          Number((r as any).earlyLeaveMinutes) || 0,
+          Number((r as any).effectiveHours) || 0,
+          Number(ot25.toFixed(2)),
+          Number(ot35.toFixed(2)),
+          (r as any).status || 'PRESENT',
+          `${(r as any).deviceSource || 'KIOSKO'} ${(r as any).notes ? '| ' + (r as any).notes : ''}`,
+        ]);
+      }
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Registro_Asistencia_SUNAFIL_${ruc || 'Empresa'}_${getLocalTodayDateStr()}.xlsx`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+      this.showToast(`Registro Permanente de Asistencia SUNAFIL exportado (${records.length} filas).`, 'success');
+    } catch {
+      this.showToast('No se pudo exportar el Registro de Asistencia.', 'error');
+    }
   }
 
   openPunchModal(employeeId?: string): void {

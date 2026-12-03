@@ -592,6 +592,13 @@ export interface ShiftsResponse {
 export interface AttendanceResponse {
   success: boolean;
   data: {
+    tenant?: {
+      id: string;
+      ruc: string;
+      businessName: string;
+      tradeName?: string | null;
+    };
+    retentionPolicyYears?: number;
     records: AttendanceRecord[];
     metrics: {
       totalRecords: number;
@@ -1265,8 +1272,42 @@ export class TenantPanelService {
     );
   }
 
-  getAttendance(tenantId: string): Observable<AttendanceResponse> {
-    return this.http.get<AttendanceResponse>(`${this.apiUrl}/attendance`, {
+  getAttendance(tenantId: string, range?: { from?: string; to?: string }): Observable<AttendanceResponse> {
+    const params = new URLSearchParams();
+    if (range?.from) params.set('from', range.from);
+    if (range?.to) params.set('to', range.to);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.http.get<AttendanceResponse>(`${this.apiUrl}/attendance${qs}`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  correctAttendanceRecord(
+    tenantId: string,
+    recordId: string,
+    payload: {
+      checkInTime?: string | null;
+      lunchOutTime?: string | null;
+      lunchReturnTime?: string | null;
+      checkOutTime?: string | null;
+      status?: string;
+      reason: string;
+      managerPassword: string;
+    }
+  ): Observable<{ success: boolean; message: string; data: AttendanceRecord }> {
+    return this.http.patch<any>(`${this.apiUrl}/attendance/${encodeURIComponent(recordId)}/correct`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  getAttendanceAuditLogs(tenantId: string): Observable<{ success: boolean; data: any[] }> {
+    return this.http.get<{ success: boolean; data: any[] }>(`${this.apiUrl}/attendance/audit-logs`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  autoDetectAbsences(tenantId: string, date: string): Observable<{ success: boolean; message: string; data: { date: string; createdCount: number } }> {
+    return this.http.post<any>(`${this.apiUrl}/attendance/auto-detect-absences`, { date }, {
       headers: this.getHeaders(tenantId),
     });
   }
