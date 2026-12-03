@@ -276,6 +276,111 @@ export interface EmployeeSettlement {
   createdAt: string;
 }
 
+export interface BenefitEmployeeRow {
+  employeeId: string;
+  documentNumber: string;
+  fullName: string;
+  position: string;
+  department: string;
+  regime: string;
+  regimeLabel: string;
+  pensionSystem: string;
+  healthSystem: string;
+  hireDate: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankCci: string;
+  basicSalary: number;
+  familyAllowance: number;
+  principalMonthly: number;
+  sixthOfGratification: number;
+  computableRemuneration: number;
+  eligible: boolean;
+  observation: string;
+  monthsComputed: number;
+  daysComputed: number;
+  absentDaysDeducted: number;
+  grossAmount: number;
+  extraordinaryBonusRate: number;
+  extraordinaryBonusAmount: number;
+  netToPay: number;
+}
+
+export interface StoredBenefitRun {
+  id: string;
+  tenantId: string;
+  type: 'CTS' | 'GRATIFICATION';
+  periodCode: string;
+  periodLabel: string;
+  year: number;
+  semester: 'MAY' | 'NOV' | 'JUL' | 'DIC';
+  semesterStart: string;
+  semesterEnd: string;
+  legalDeadline: string;
+  calculatedAt: string;
+  calculatedBy: string;
+  totals: {
+    eligibleEmployees: number;
+    totalEmployees: number;
+    totalBaseGross: number;
+    totalExtraordinaryBonus: number;
+    totalNetToPay: number;
+  };
+  rows: BenefitEmployeeRow[];
+}
+
+export interface VacationGrantRecord {
+  id: string;
+  tenantId: string;
+  employeeId: string;
+  documentNumber: string;
+  fullName: string;
+  position: string;
+  regime: string;
+  grantType: 'GOCE_FISICO' | 'VENTA_VACACIONES';
+  startDate: string;
+  endDate: string;
+  daysCount: number;
+  dailyRate: number;
+  grossAmount: number;
+  pensionSystem: string;
+  pensionRate: number;
+  pensionDeduction: number;
+  netToPay: number;
+  essaludEmployer: number;
+  notes?: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface VacationKardexRow {
+  employeeId: string;
+  documentNumber: string;
+  fullName: string;
+  position: string;
+  department: string;
+  regime: string;
+  regimeLabel: string;
+  pensionSystem: string;
+  hireDate: string;
+  serviceYears: number;
+  serviceMonths: number;
+  serviceDays: number;
+  annualEntitlement: number;
+  earnedFullPeriodDays: number;
+  takenDays: number;
+  availableDays: number;
+  truncatedMonths: number;
+  truncatedDaysRemainder: number;
+  truncatedAccruedDays: number;
+  dailyRate: number;
+  pensionRate: number;
+  availableGrossAmount: number;
+  availableNetAmount: number;
+  totalLiabilityGross: number;
+  tripleRisk: boolean;
+}
+
 export interface ControlRecord {
   id: string;
   category: 'parrillas' | 'cocina' | 'bar';
@@ -1019,6 +1124,71 @@ export class TenantPanelService {
       { periodCode },
       { headers: this.getHeaders(tenantId) }
     );
+  }
+
+  getBenefitsSummary(tenantId: string): Observable<{
+    success: boolean;
+    data: {
+      ctsRuns: StoredBenefitRun[];
+      gratificationRuns: StoredBenefitRun[];
+      vacationKardex: VacationKardexRow[];
+      vacationRecords: VacationGrantRecord[];
+    };
+  }> {
+    return this.http.get<any>(`${this.apiUrl}/benefits/summary`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  calculateCtsBenefit(
+    tenantId: string,
+    payload: { year: number; semester: 'MAY' | 'NOV' }
+  ): Observable<{ success: boolean; message: string; data: { run: StoredBenefitRun; ctsRuns: StoredBenefitRun[] } }> {
+    return this.http.post<any>(`${this.apiUrl}/benefits/cts/calculate`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  calculateGratificationBenefit(
+    tenantId: string,
+    payload: { year: number; semester: 'JUL' | 'DIC' }
+  ): Observable<{ success: boolean; message: string; data: { run: StoredBenefitRun; gratificationRuns: StoredBenefitRun[] } }> {
+    return this.http.post<any>(`${this.apiUrl}/benefits/gratification/calculate`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  registerVacationGrant(
+    tenantId: string,
+    payload: {
+      employeeId: string;
+      grantType: 'GOCE_FISICO' | 'VENTA_VACACIONES';
+      startDate: string;
+      endDate: string;
+      daysCount?: number;
+      notes?: string;
+    }
+  ): Observable<{
+    success: boolean;
+    message: string;
+    data: { record: VacationGrantRecord; vacationKardex: VacationKardexRow[]; vacationRecords: VacationGrantRecord[] };
+  }> {
+    return this.http.post<any>(`${this.apiUrl}/benefits/vacations/register`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  deleteVacationGrant(
+    tenantId: string,
+    recordId: string
+  ): Observable<{
+    success: boolean;
+    message: string;
+    data: { vacationKardex: VacationKardexRow[]; vacationRecords: VacationGrantRecord[] };
+  }> {
+    return this.http.delete<any>(`${this.apiUrl}/benefits/vacations/${encodeURIComponent(recordId)}`, {
+      headers: this.getHeaders(tenantId),
+    });
   }
 
   getPayrollDetails(tenantId: string, periodId: string): Observable<{ success: boolean; data: PayrollDetail[] }> {

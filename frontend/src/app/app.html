@@ -2513,6 +2513,45 @@
         } @else {
         <div class="space-y-6 max-w-7xl mx-auto animate-fade">
 
+          <!-- Sub-navegación de Planilla: Mensual, CTS Semestral, Gratificaciones y Vacaciones -->
+          <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl w-fit">
+            <button type="button" (click)="switchPayrollSubTab('MONTHLY')"
+              [class]="payrollSubTab() === 'MONTHLY'
+                ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white text-blue-700 shadow-xs border border-slate-200/80 transition cursor-pointer'
+                : 'px-3.5 py-1.5 rounded-lg text-xs font-normal text-slate-600 hover:text-slate-900 transition cursor-pointer'">
+              Planilla Mensual / Quincenal
+            </button>
+            <button type="button" (click)="switchPayrollSubTab('CTS')"
+              [class]="payrollSubTab() === 'CTS'
+                ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white text-emerald-700 shadow-xs border border-slate-200/80 transition cursor-pointer flex items-center gap-1.5'
+                : 'px-3.5 py-1.5 rounded-lg text-xs font-normal text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center gap-1.5'">
+              <span>CTS (May / Nov)</span>
+              @if (ctsRuns().length > 0) {
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200">{{ ctsRuns().length }}</span>
+              }
+            </button>
+            <button type="button" (click)="switchPayrollSubTab('GRATIFICATION')"
+              [class]="payrollSubTab() === 'GRATIFICATION'
+                ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white text-amber-700 shadow-xs border border-slate-200/80 transition cursor-pointer flex items-center gap-1.5'
+                : 'px-3.5 py-1.5 rounded-lg text-xs font-normal text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center gap-1.5'">
+              <span>Gratificaciones (Jul / Dic)</span>
+              @if (gratificationRuns().length > 0) {
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-50 text-amber-700 border border-amber-200">{{ gratificationRuns().length }}</span>
+              }
+            </button>
+            <button type="button" (click)="switchPayrollSubTab('VACATIONS')"
+              [class]="payrollSubTab() === 'VACATIONS'
+                ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white text-indigo-700 shadow-xs border border-slate-200/80 transition cursor-pointer flex items-center gap-1.5'
+                : 'px-3.5 py-1.5 rounded-lg text-xs font-normal text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center gap-1.5'">
+              <span>Vacaciones (D. Leg. 713)</span>
+              @if (vacationTotals().tripleRiskCount > 0) {
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-50 text-rose-700 border border-rose-200">{{ vacationTotals().tripleRiskCount }}</span>
+              }
+            </button>
+          </div>
+
+          @if (payrollSubTab() === 'MONTHLY') {
+
           <!-- Encabezado con Botones de Acción de Planilla (Estilo Unificado Asistencia) -->
           <div
             class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
@@ -2915,6 +2954,429 @@
             </div>
             }
           </div>
+          } @else if (payrollSubTab() === 'CTS') {
+          <!-- ==================== SUB-TAB: CTS SEMESTRAL (MAYO / NOVIEMBRE) ==================== -->
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-base font-medium text-slate-800 tracking-tight">Compensación por Tiempo de Servicios (CTS)</h2>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  D. Leg. 650 / D.S. 004-97-TR
+                </span>
+              </div>
+              <p class="text-slate-400 text-xs mt-0.5">Depósitos semestrales de Mayo y Noviembre (incluye 1/6 gratificación, descuento de faltas y multiplicador REMYPE)</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative">
+                <select [ngModel]="selectedCtsYear()" (ngModelChange)="selectedCtsYear.set(+$event)"
+                  class="appearance-none pl-3 pr-9 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer">
+                  @for (y of [2025, 2026, 2027]; track y) {
+                  <option [value]="y">{{ y }}</option>
+                  }
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                </span>
+              </div>
+
+              <div class="relative">
+                <select [ngModel]="selectedCtsSemester()" (ngModelChange)="selectedCtsSemester.set($event)"
+                  class="appearance-none pl-3 pr-9 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer">
+                  <option value="MAY">Mayo (Nov - Abr)</option>
+                  <option value="NOV">Noviembre (May - Oct)</option>
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                </span>
+              </div>
+
+              @if (activeCtsRun(); as ctsRun) {
+              <button type="button" (click)="exportBenefitRunExcel(ctsRun)"
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Excel</span>
+              </button>
+              }
+
+              @if (hasModuleWrite('payroll')) {
+              <button type="button" (click)="calculateCtsBenefit()" [disabled]="isCalculatingCts()"
+                class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                @if (isCalculatingCts()) {
+                <span>Calculando...</span>
+                } @else {
+                <span>Calcular CTS del Semestre</span>
+                }
+              </button>
+              }
+            </div>
+          </div>
+
+          @if (activeCtsRun(); as ctsRun) {
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Total a Depositar (CTS Neto)</div>
+              <div class="text-xl font-semibold text-emerald-700 mt-1">S/ {{ ctsRun.totals.totalNetToPay | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Inafecto a ONP / AFP / Renta 5ta</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Colaboradores Afectos</div>
+              <div class="text-xl font-semibold text-slate-800 mt-1">{{ ctsRun.totals.eligibleEmployees }} / {{ ctsRun.totals.totalEmployees }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">{{ ctsRun.semesterStart }} al {{ ctsRun.semesterEnd }}</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Vencimiento Legal de Depósito</div>
+              <div class="text-xl font-semibold text-slate-800 mt-1">{{ formatDateDMY(ctsRun.legalDeadline) }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Calculado el {{ formatDateDMY(ctsRun.calculatedAt) }}</div>
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] text-slate-500 font-medium">
+                  <th class="py-3 px-4">Colaborador</th>
+                  <th class="py-3 px-3">Régimen</th>
+                  <th class="py-3 px-3 text-right">Básico + Asig.</th>
+                  <th class="py-3 px-3 text-right">1/6 Grati</th>
+                  <th class="py-3 px-3 text-right">Base Comp.</th>
+                  <th class="py-3 px-3 text-center">Tiempo / Faltas</th>
+                  <th class="py-3 px-3">Cuenta / Banco</th>
+                  <th class="py-3 px-4 text-right">Depósito CTS</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (r of ctsRun.rows; track r.employeeId) {
+                <tr class="hover:bg-slate-50/60 transition">
+                  <td class="py-3 px-4">
+                    <div class="font-medium text-slate-800">{{ r.fullName }}</div>
+                    <div class="text-[10px] text-slate-400">DNI {{ r.documentNumber }} • {{ r.position }}</div>
+                  </td>
+                  <td class="py-3 px-3">
+                    <span class="px-2 py-0.5 rounded-md text-[10px] bg-slate-100 text-slate-700">{{ r.regimeLabel }}</span>
+                    <div class="text-[10px] text-slate-400 mt-0.5">{{ r.observation }}</div>
+                  </td>
+                  <td class="py-3 px-3 text-right font-mono text-slate-700">S/ {{ r.principalMonthly | number:'1.2-2' }}</td>
+                  <td class="py-3 px-3 text-right font-mono text-slate-600">S/ {{ r.sixthOfGratification | number:'1.2-2' }}</td>
+                  <td class="py-3 px-3 text-right font-mono text-slate-800 font-medium">S/ {{ r.computableRemuneration | number:'1.2-2' }}</td>
+                  <td class="py-3 px-3 text-center">
+                    <span class="font-medium text-slate-700">{{ r.monthsComputed }}m {{ r.daysComputed }}d</span>
+                    @if (r.absentDaysDeducted > 0) {
+                    <span class="block text-[10px] text-rose-600">-{{ r.absentDaysDeducted }} falta(s)</span>
+                    }
+                  </td>
+                  <td class="py-3 px-3 text-[11px] text-slate-600">
+                    <div>{{ r.bankName }}</div>
+                    <div class="font-mono text-[10px] text-slate-400">{{ r.bankAccountNumber || r.bankCci || 'Sin cuenta' }}</div>
+                  </td>
+                  <td class="py-3 px-4 text-right font-mono font-semibold" [class]="r.netToPay > 0 ? 'text-emerald-700' : 'text-slate-400'">
+                    S/ {{ r.netToPay | number:'1.2-2' }}
+                  </td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          } @else {
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card p-10 text-center">
+            <div class="text-xs font-medium text-slate-700">Aún no se ha calculado la CTS para {{ selectedCtsSemester() === 'MAY' ? 'Mayo' : 'Noviembre' }} {{ selectedCtsYear() }}.</div>
+            <p class="text-[11px] text-slate-400 mt-1">Presiona "Calcular CTS del Semestre" para generar automáticamente el cálculo legal con 1/6 de gratificación y descuentos de faltas.</p>
+          </div>
+          }
+
+          } @else if (payrollSubTab() === 'GRATIFICATION') {
+          <!-- ==================== SUB-TAB: GRATIFICACIONES (JULIO / DICIEMBRE) ==================== -->
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-base font-medium text-slate-800 tracking-tight">Gratificaciones Legales y Bonificación Extraordinaria</h2>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-normal bg-amber-50 text-amber-700 border border-amber-200/80">
+                  Ley 27735 / Ley 30334
+                </span>
+              </div>
+              <p class="text-slate-400 text-xs mt-0.5">Fiestas Patrias (Julio) y Navidad (Diciembre) por meses calendario completos + 9% EsSalud / 6.75% EPS inafecto a pensiones</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative">
+                <select [ngModel]="selectedGratiYear()" (ngModelChange)="selectedGratiYear.set(+$event)"
+                  class="appearance-none pl-3 pr-9 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
+                  @for (y of [2025, 2026, 2027]; track y) {
+                  <option [value]="y">{{ y }}</option>
+                  }
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                </span>
+              </div>
+
+              <div class="relative">
+                <select [ngModel]="selectedGratiSemester()" (ngModelChange)="selectedGratiSemester.set($event)"
+                  class="appearance-none pl-3 pr-9 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
+                  <option value="JUL">Julio — Fiestas Patrias (Ene - Jun)</option>
+                  <option value="DIC">Diciembre — Navidad (Jul - Dic)</option>
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                </span>
+              </div>
+
+              @if (activeGratiRun(); as gratiRun) {
+              <button type="button" (click)="exportBenefitRunExcel(gratiRun)"
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Excel</span>
+              </button>
+              }
+
+              @if (hasModuleWrite('payroll')) {
+              <button type="button" (click)="calculateGratificationBenefit()" [disabled]="isCalculatingGrati()"
+                class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                @if (isCalculatingGrati()) {
+                <span>Calculando...</span>
+                } @else {
+                <span>Calcular Gratificación</span>
+                }
+              </button>
+              }
+            </div>
+          </div>
+
+          @if (activeGratiRun(); as gratiRun) {
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Gratificación Base</div>
+              <div class="text-xl font-semibold text-slate-800 mt-1">S/ {{ gratiRun.totals.totalBaseGross | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">{{ gratiRun.totals.eligibleEmployees }} de {{ gratiRun.totals.totalEmployees }} con derecho</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Bono Extraordinario Ley 30334</div>
+              <div class="text-xl font-semibold text-amber-700 mt-1">S/ {{ gratiRun.totals.totalExtraordinaryBonus | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">9% EsSalud / 6.75% EPS</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Total Neto a Pagar (Venc. {{ formatDateDMY(gratiRun.legalDeadline) }})</div>
+              <div class="text-xl font-semibold text-emerald-700 mt-1">S/ {{ gratiRun.totals.totalNetToPay | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Semestre {{ gratiRun.semesterStart }} al {{ gratiRun.semesterEnd }}</div>
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] text-slate-500 font-medium">
+                  <th class="py-3 px-4">Colaborador</th>
+                  <th class="py-3 px-3">Régimen / Salud</th>
+                  <th class="py-3 px-3 text-right">Base Comp.</th>
+                  <th class="py-3 px-3 text-center">Meses / Faltas</th>
+                  <th class="py-3 px-3 text-right">Gratificación</th>
+                  <th class="py-3 px-3 text-right">Bono Ext.</th>
+                  <th class="py-3 px-4 text-right">Total a Pagar</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (r of gratiRun.rows; track r.employeeId) {
+                <tr class="hover:bg-slate-50/60 transition">
+                  <td class="py-3 px-4">
+                    <div class="font-medium text-slate-800">{{ r.fullName }}</div>
+                    <div class="text-[10px] text-slate-400">DNI {{ r.documentNumber }} • {{ r.position }}</div>
+                  </td>
+                  <td class="py-3 px-3">
+                    <div class="text-slate-700">{{ r.regimeLabel }} ({{ r.healthSystem }})</div>
+                    <div class="text-[10px] text-slate-400">{{ r.observation }}</div>
+                  </td>
+                  <td class="py-3 px-3 text-right font-mono text-slate-700">S/ {{ r.computableRemuneration | number:'1.2-2' }}</td>
+                  <td class="py-3 px-3 text-center">
+                    <span class="font-medium text-slate-700">{{ r.monthsComputed }} / 6 m.</span>
+                    @if (r.absentDaysDeducted > 0) {
+                    <span class="block text-[10px] text-rose-600">-{{ r.absentDaysDeducted }} falta(s)</span>
+                    }
+                  </td>
+                  <td class="py-3 px-3 text-right font-mono text-slate-700">S/ {{ r.grossAmount | number:'1.2-2' }}</td>
+                  <td class="py-3 px-3 text-right font-mono text-amber-700">S/ {{ r.extraordinaryBonusAmount | number:'1.2-2' }}</td>
+                  <td class="py-3 px-4 text-right font-mono font-semibold" [class]="r.netToPay > 0 ? 'text-emerald-700' : 'text-slate-400'">
+                    S/ {{ r.netToPay | number:'1.2-2' }}
+                  </td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          } @else {
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card p-10 text-center">
+            <div class="text-xs font-medium text-slate-700">Aún no se ha calculado la Gratificación de {{ selectedGratiSemester() === 'JUL' ? 'Julio (Fiestas Patrias)' : 'Diciembre (Navidad)' }} {{ selectedGratiYear() }}.</div>
+            <p class="text-[11px] text-slate-400 mt-1">Presiona "Calcular Gratificación" para generar el cálculo por meses completos con su Bonificación Extraordinaria Ley 30334.</p>
+          </div>
+          }
+
+          } @else if (payrollSubTab() === 'VACATIONS') {
+          <!-- ==================== SUB-TAB: VACACIONES (D. LEG. 713 / KÁRDEX) ==================== -->
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-base font-medium text-slate-800 tracking-tight">Control y Planilla de Vacaciones</h2>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-normal bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                  D. Leg. 713 / Kárdex Vacacional
+                </span>
+              </div>
+              <p class="text-slate-400 text-xs mt-0.5">Saldo de días ganados, vacaciones truncas devengadas, registro de goce o compra y alertas de triple vacacional</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" [ngModel]="vacationSearchQuery()" (ngModelChange)="vacationSearchQuery.set($event)"
+                placeholder="Buscar por nombre o DNI..."
+                class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:ring-1 focus:ring-indigo-500 w-48 sm:w-56">
+
+              <button type="button" (click)="exportVacationKardexExcel()" [disabled]="vacationKardex().length === 0"
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Excel</span>
+              </button>
+
+              @if (hasModuleWrite('payroll')) {
+              <button type="button" (click)="openVacationModal()" [disabled]="tenantEmployees().length === 0"
+                class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                <span>+ Registrar Vacaciones</span>
+              </button>
+              }
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Días Disponibles (Ganados)</div>
+              <div class="text-xl font-semibold text-indigo-700 mt-1">{{ vacationTotals().availableDays }} días</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Listos para goce físico</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Vacaciones Truncas Acumuladas</div>
+              <div class="text-xl font-semibold text-slate-800 mt-1">{{ vacationTotals().truncatedDays }} días</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Devengadas del periodo en curso</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Provisión Vacacional Bruta</div>
+              <div class="text-xl font-semibold text-slate-800 mt-1">S/ {{ vacationTotals().totalLiabilityGross | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Pasivo total (disponibles + truncas)</div>
+            </div>
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="text-[11px] text-slate-500">Alertas Triple Vacacional</div>
+              <div class="text-xl font-semibold mt-1" [class]="vacationTotals().tripleRiskCount > 0 ? 'text-rose-600' : 'text-emerald-600'">
+                {{ vacationTotals().tripleRiskCount }} colaborador(es)
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Más de 1 periodo vencido sin goce</div>
+            </div>
+          </div>
+
+          <!-- Tabla Kárdex Vacacional -->
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] text-slate-500 font-medium">
+                  <th class="py-3 px-4">Colaborador</th>
+                  <th class="py-3 px-3">Ingreso / Tiempo</th>
+                  <th class="py-3 px-3 text-center">Derecho/Año</th>
+                  <th class="py-3 px-3 text-center">Ganados</th>
+                  <th class="py-3 px-3 text-center">Gozados</th>
+                  <th class="py-3 px-3 text-center">Saldo Disp.</th>
+                  <th class="py-3 px-3 text-center">Truncas</th>
+                  <th class="py-3 px-3 text-right">Provisión</th>
+                  <th class="py-3 px-4 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (k of filteredVacationKardex(); track k.employeeId) {
+                <tr class="hover:bg-slate-50/60 transition">
+                  <td class="py-3 px-4">
+                    <div class="font-medium text-slate-800">{{ k.fullName }}</div>
+                    <div class="text-[10px] text-slate-400">DNI {{ k.documentNumber }} • {{ k.regimeLabel }}</div>
+                  </td>
+                  <td class="py-3 px-3 text-slate-600">
+                    <div>{{ formatDateDMY(k.hireDate) }}</div>
+                    <div class="text-[10px] text-slate-400">{{ k.serviceYears }}a {{ k.serviceMonths }}m {{ k.serviceDays }}d</div>
+                  </td>
+                  <td class="py-3 px-3 text-center font-mono text-slate-700">{{ k.annualEntitlement }}d</td>
+                  <td class="py-3 px-3 text-center font-mono text-slate-700">{{ k.earnedFullPeriodDays }}d</td>
+                  <td class="py-3 px-3 text-center font-mono text-slate-600">{{ k.takenDays }}d</td>
+                  <td class="py-3 px-3 text-center">
+                    <span class="px-2 py-0.5 rounded-full font-semibold"
+                      [class]="k.tripleRisk ? 'bg-rose-50 text-rose-700 border border-rose-200' : (k.availableDays > 0 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-500')">
+                      {{ k.availableDays }}d {{ k.tripleRisk ? '(!)' : '' }}
+                    </span>
+                  </td>
+                  <td class="py-3 px-3 text-center font-mono text-slate-600">{{ k.truncatedAccruedDays }}d</td>
+                  <td class="py-3 px-3 text-right font-mono text-slate-800">S/ {{ k.totalLiabilityGross | number:'1.2-2' }}</td>
+                  <td class="py-3 px-4 text-right">
+                    @if (hasModuleWrite('payroll')) {
+                    <button type="button" (click)="openVacationModal(k.employeeId)"
+                      class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-medium transition cursor-pointer">
+                      Programar
+                    </button>
+                    }
+                  </td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (vacationRecords().length > 0) {
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-x-auto">
+            <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <h3 class="text-xs font-semibold text-slate-800">Historial de Vacaciones Programadas / Pagadas</h3>
+              <span class="text-[11px] text-slate-400">{{ vacationRecords().length }} registro(s)</span>
+            </div>
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] text-slate-500 font-medium">
+                  <th class="py-2.5 px-4">Colaborador</th>
+                  <th class="py-2.5 px-3">Modalidad</th>
+                  <th class="py-2.5 px-3">Rango</th>
+                  <th class="py-2.5 px-3 text-center">Días</th>
+                  <th class="py-2.5 px-3 text-right">Bruto</th>
+                  <th class="py-2.5 px-3 text-right">Pensión</th>
+                  <th class="py-2.5 px-3 text-right">Neto Vacacional</th>
+                  <th class="py-2.5 px-4 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (rec of vacationRecords(); track rec.id) {
+                <tr class="hover:bg-slate-50/60">
+                  <td class="py-2.5 px-4">
+                    <div class="font-medium text-slate-800">{{ rec.fullName }}</div>
+                    <div class="text-[10px] text-slate-400">DNI {{ rec.documentNumber }}</div>
+                  </td>
+                  <td class="py-2.5 px-3">
+                    <span class="px-2 py-0.5 rounded-md text-[10px]"
+                      [class]="rec.grantType === 'VENTA_VACACIONES' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'">
+                      {{ rec.grantType === 'VENTA_VACACIONES' ? 'Compra / Reducción' : 'Goce Físico' }}
+                    </span>
+                  </td>
+                  <td class="py-2.5 px-3 text-slate-600">{{ formatDateDMY(rec.startDate) }} al {{ formatDateDMY(rec.endDate) }}</td>
+                  <td class="py-2.5 px-3 text-center font-mono">{{ rec.daysCount }}d</td>
+                  <td class="py-2.5 px-3 text-right font-mono">S/ {{ rec.grossAmount | number:'1.2-2' }}</td>
+                  <td class="py-2.5 px-3 text-right font-mono text-rose-600">-S/ {{ rec.pensionDeduction | number:'1.2-2' }}</td>
+                  <td class="py-2.5 px-3 text-right font-mono font-semibold text-emerald-700">S/ {{ rec.netToPay | number:'1.2-2' }}</td>
+                  <td class="py-2.5 px-4 text-right">
+                    @if (hasModuleWrite('payroll')) {
+                    <button type="button" (click)="deleteVacationGrant(rec)"
+                      class="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] transition cursor-pointer">
+                      Anular
+                    </button>
+                    }
+                  </td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          }
+          }
 
         </div>
         }
@@ -14451,6 +14913,124 @@
         </button>
       </div>
 
+    </div>
+  </div>
+  }
+
+  <!-- ================= MODAL: REGISTRAR / CALCULAR VACACIONES (D. LEG. 713) ================= -->
+  @if (isVacationModalOpen()) {
+  <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-slate-800">Registrar y Calcular Vacaciones</h3>
+            <p class="text-[11px] text-slate-400">Goce físico remunerado o compra de vacaciones (D. Leg. 713)</p>
+          </div>
+        </div>
+        <button type="button" (click)="closeVacationModal()"
+          class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs">
+        <div>
+          <label class="block text-[11px] font-medium text-slate-600 mb-1">Colaborador *</label>
+          <div class="relative">
+            <select [ngModel]="vacEmployeeId()" (ngModelChange)="vacEmployeeId.set($event)"
+              class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
+              @for (k of vacationKardex(); track k.employeeId) {
+              <option [value]="k.employeeId">{{ k.fullName }} (Saldo: {{ k.availableDays }}d • Truncas: {{ k.truncatedAccruedDays }}d)</option>
+              }
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Modalidad *</label>
+            <div class="relative">
+              <select [ngModel]="vacGrantType()" (ngModelChange)="vacGrantType.set($event)"
+                class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
+                <option value="GOCE_FISICO">Goce Físico (Descanso)</option>
+                <option value="VENTA_VACACIONES">Compra de Vacaciones</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Días a Computar *</label>
+            <input type="number" min="1" max="30" [ngModel]="vacDaysCount()" (ngModelChange)="vacDaysCount.set(+$event)"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-mono focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Fecha Inicio *</label>
+            <input type="date" [ngModel]="vacStartDate()" (ngModelChange)="vacStartDate.set($event); onVacationDateRangeChange()"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Fecha Término *</label>
+            <input type="date" [ngModel]="vacEndDate()" (ngModelChange)="vacEndDate.set($event); onVacationDateRangeChange()"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+          </div>
+        </div>
+
+        @if (getSelectedVacationKardex(); as selK) {
+        <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-600">Remuneración vacacional bruta ({{ vacDaysCount() }}d × S/ {{ selK.dailyRate | number:'1.2-2' }})</span>
+            <span class="font-mono font-semibold text-slate-800">S/ {{ (selK.dailyRate * (vacDaysCount() || 0)) | number:'1.2-2' }}</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-600">Retención {{ selK.pensionSystem }} ({{ (selK.pensionRate * 100) | number:'1.2-2' }}%)</span>
+            <span class="font-mono text-rose-600">-S/ {{ (selK.dailyRate * (vacDaysCount() || 0) * selK.pensionRate) | number:'1.2-2' }}</span>
+          </div>
+          <div class="flex items-center justify-between text-xs pt-1 border-t border-indigo-200/60 font-semibold">
+            <span class="text-indigo-800">Neto a Pagar al Colaborador</span>
+            <span class="font-mono text-emerald-700">S/ {{ (selK.dailyRate * (vacDaysCount() || 0) * (1 - selK.pensionRate)) | number:'1.2-2' }}</span>
+          </div>
+        </div>
+        }
+
+        <div>
+          <label class="block text-[11px] font-medium text-slate-600 mb-1">Observaciones (Opcional)</label>
+          <input type="text" [ngModel]="vacNotes()" (ngModelChange)="vacNotes.set($event)" placeholder="Ej. Periodo vacacional 2025-2026"
+            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button type="button" (click)="closeVacationModal()"
+          class="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-medium transition cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" (click)="submitVacationGrant()" [disabled]="isSavingVacation()"
+          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-medium transition shadow-xs cursor-pointer">
+          {{ isSavingVacation() ? 'Guardando...' : 'Guardar y Recalcular Saldo' }}
+        </button>
+      </div>
     </div>
   </div>
   }

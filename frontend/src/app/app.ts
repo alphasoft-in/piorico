@@ -6,7 +6,7 @@ import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -1149,6 +1149,61 @@ export class App implements OnInit {
   conceptOtherDeductions = signal<number>(0);
   conceptIncomeTax5thCategory = signal<number>(0);
   isSavingConcepts = signal<boolean>(false);
+
+  // Beneficios Sociales Periódicos (CTS Semestral, Gratificaciones Jul/Dic, Vacaciones D. Leg. 713)
+  payrollSubTab = signal<'MONTHLY' | 'CTS' | 'GRATIFICATION' | 'VACATIONS'>('MONTHLY');
+  isLoadingBenefits = signal<boolean>(false);
+  ctsRuns = signal<StoredBenefitRun[]>([]);
+  gratificationRuns = signal<StoredBenefitRun[]>([]);
+  selectedCtsYear = signal<number>(new Date().getFullYear());
+  selectedCtsSemester = signal<'MAY' | 'NOV'>(new Date().getMonth() >= 4 && new Date().getMonth() <= 9 ? 'NOV' : 'MAY');
+  isCalculatingCts = signal<boolean>(false);
+  selectedGratiYear = signal<number>(new Date().getFullYear());
+  selectedGratiSemester = signal<'JUL' | 'DIC'>(new Date().getMonth() >= 6 ? 'DIC' : 'JUL');
+  isCalculatingGrati = signal<boolean>(false);
+  vacationKardex = signal<VacationKardexRow[]>([]);
+  vacationRecords = signal<VacationGrantRecord[]>([]);
+  vacationSearchQuery = signal<string>('');
+  isVacationModalOpen = signal<boolean>(false);
+  vacEmployeeId = signal<string>('');
+  vacGrantType = signal<'GOCE_FISICO' | 'VENTA_VACACIONES'>('GOCE_FISICO');
+  vacStartDate = signal<string>(getLocalTodayDateStr());
+  vacEndDate = signal<string>(getLocalTodayDateStr());
+  vacDaysCount = signal<number>(7);
+  vacNotes = signal<string>('');
+  isSavingVacation = signal<boolean>(false);
+
+  activeCtsRun = computed<StoredBenefitRun | null>(() => {
+    const code = `CTS-${this.selectedCtsYear()}-${this.selectedCtsSemester()}`;
+    return this.ctsRuns().find(r => r.periodCode === code) || null;
+  });
+
+  activeGratiRun = computed<StoredBenefitRun | null>(() => {
+    const code = `GRAT-${this.selectedGratiYear()}-${this.selectedGratiSemester()}`;
+    return this.gratificationRuns().find(r => r.periodCode === code) || null;
+  });
+
+  filteredVacationKardex = computed<VacationKardexRow[]>(() => {
+    const q = this.vacationSearchQuery().trim().toLowerCase();
+    const list = this.vacationKardex();
+    if (!q) return list;
+    return list.filter(item =>
+      item.fullName.toLowerCase().includes(q) ||
+      item.documentNumber.toLowerCase().includes(q) ||
+      item.position.toLowerCase().includes(q)
+    );
+  });
+
+  vacationTotals = computed(() => {
+    const list = this.vacationKardex();
+    return {
+      availableDays: Math.round(list.reduce((s, r) => s + r.availableDays, 0) * 100) / 100,
+      takenDays: Math.round(list.reduce((s, r) => s + r.takenDays, 0) * 100) / 100,
+      truncatedDays: Math.round(list.reduce((s, r) => s + r.truncatedAccruedDays, 0) * 100) / 100,
+      totalLiabilityGross: Math.round(list.reduce((s, r) => s + r.totalLiabilityGross, 0) * 100) / 100,
+      tripleRiskCount: list.filter(r => r.tripleRisk).length,
+    };
+  });
 
   // Catálogo Oficial SUNAT Tabla 22 y Conceptos Personalizados
   sunatTabla22 = SUNAT_TABLA_22;
@@ -6663,6 +6718,7 @@ export class App implements OnInit {
 
   loadTenantPayroll(tenantId: string): void {
     this.isLoadingPayroll.set(true);
+    this.loadBenefitsSummary(tenantId);
     this.tenantPanelService.getPayrollPeriods(tenantId).subscribe({
       next: (res) => {
         if (res.success) {
@@ -13006,66 +13062,6 @@ export class App implements OnInit {
         const e = d.employee;
 
         // Fechas del trabajador
-        const hireDateStr = e?.hireDate ? new Date(e.hireDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
-        const birthDateStr = e?.birthDate ? new Date(e.birthDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
-        const genderVal = e?.gender || 'M';
-
-        // Horas Extras calculadas
-        const totalOtHours = +((d.overtimeHours25 || 0) + (d.overtimeHours35 || 0)).toFixed(2);
-        const overtimePay = Math.max(0, +((d.overtimeAmount25 || 0) + (d.overtimeAmount35 || 0)).toFixed(2));
-        const bonusesVal = Number(d.bonuses) || 0;
-        const regimeLabel = e?.regime === 'DL_728' ? 'D.L. 728' : (e?.regime === 'DL_1057' ? 'CAS' : (e?.regime || 'D.L. 728'));
-
-        // Horas ordinarias
-        let normalHoursVal = (d.daysWorked || 30) * 8;
-        if (d.normalHours && typeof d.normalHours === 'string' && d.normalHours.includes(':')) {
-          normalHoursVal = parseInt(d.normalHours.split(':')[0], 10) || normalHoursVal;
-        }
-
-        // Días de asistencia
-        const daysWorkedVal = d.daysWorked || 30;
-        const daysUnworkedVal = d.daysUnworked || 0;
-        const daysSubsidVal = (d as any).daysSubsidized || 0;
-
-        // Adelantos y vales (desacoplados y saneados de subtotales)
-        const advVal = Number((d as any).advancesDeduction) || 0;
-        const rawOther = Number((d as any).otherDeductions) || 0;
-        const rawVales = Number((d as any).valesDeduction) || 0;
-        const rawTard = Number(d.tardinessDeduction) || 0;
-        const rawAbs = Number(d.absenceDeduction) || 0;
-
-        let pureOther = rawOther;
-        if (rawOther >= (advVal + rawVales + rawTard + rawAbs) && (advVal + rawVales + rawTard + rawAbs) > 0) {
-          pureOther = Math.max(0, Math.round((rawOther - (advVal + rawVales + rawTard + rawAbs)) * 100) / 100);
-        } else if (rawOther === rawVales || rawOther === advVal) {
-          pureOther = 0;
-        }
-        const valesVal = Math.round((rawVales + pureOther) * 100) / 100;
-
-        // Suma exacta de deducciones para congruencia fila por fila (D.S. 001-98-TR)
-        const absenceVal = d.absenceDeduction || 0;
-        const tardinessVal = d.tardinessDeduction || 0;
-        const afpFundVal = d.afpFundDeduction || 0;
-        const afpSecVal = d.afpInsuranceDeduction || 0;
-        const afpComVal = d.afpCommissionDeduction || 0;
-        const onpVal = d.onpDeduction || 0;
-        const renta5taVal = d.incomeTax5thCategory || 0;
-
-        const rowTotalDeductions = Math.round((
-          absenceVal +
-          tardinessVal +
-          afpFundVal +
-          afpSecVal +
-          afpComVal +
-          onpVal +
-          renta5taVal +
-          advVal +
-          valesVal
-        ) * 100) / 100;
-
-        const rowNetSalary = Math.round((d.grossSalary - rowTotalDeductions) * 100) / 100;
-
-        // Acumular sumas para la fila de totales
         colSums['O'] += totalOtHours;
         colSums['P'] += d.basicSalary || 0;
         colSums['Q'] += d.familyAllowance || 0;
@@ -13395,5 +13391,245 @@ export class App implements OnInit {
 
   formatRate(val: number): string {
     return (val * 100).toFixed(2) + '%';
+  }
+
+  switchPayrollSubTab(tab: 'MONTHLY' | 'CTS' | 'GRATIFICATION' | 'VACATIONS'): void {
+    this.payrollSubTab.set(tab);
+    if (tab !== 'MONTHLY') {
+      this.loadBenefitsSummary();
+    }
+  }
+
+  loadBenefitsSummary(tenantIdParam?: string): void {
+    const tenantId = tenantIdParam || this.currentTenant()?.id;
+    if (!tenantId) return;
+    this.isLoadingBenefits.set(true);
+    this.tenantPanelService.getBenefitsSummary(tenantId).subscribe({
+      next: (res) => {
+        this.isLoadingBenefits.set(false);
+        if (res.success && res.data) {
+          this.ctsRuns.set(res.data.ctsRuns || []);
+          this.gratificationRuns.set(res.data.gratificationRuns || []);
+          this.vacationKardex.set(res.data.vacationKardex || []);
+          this.vacationRecords.set(res.data.vacationRecords || []);
+        }
+      },
+      error: () => {
+        this.isLoadingBenefits.set(false);
+      },
+    });
+  }
+
+  calculateCtsBenefit(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.isCalculatingCts.set(true);
+    this.tenantPanelService.calculateCtsBenefit(tenant.id, {
+      year: Number(this.selectedCtsYear()),
+      semester: this.selectedCtsSemester(),
+    }).subscribe({
+      next: (res) => {
+        this.isCalculatingCts.set(false);
+        if (res.success && res.data) {
+          this.ctsRuns.set(res.data.ctsRuns || []);
+          this.showToast(res.message || 'CTS semestral calculada correctamente.', 'success');
+        }
+      },
+      error: (err) => {
+        this.isCalculatingCts.set(false);
+        this.alertService.error('Error al Calcular CTS', err.error?.message || 'No se pudo procesar la CTS del semestre.');
+      },
+    });
+  }
+
+  calculateGratificationBenefit(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    this.isCalculatingGrati.set(true);
+    this.tenantPanelService.calculateGratificationBenefit(tenant.id, {
+      year: Number(this.selectedGratiYear()),
+      semester: this.selectedGratiSemester(),
+    }).subscribe({
+      next: (res) => {
+        this.isCalculatingGrati.set(false);
+        if (res.success && res.data) {
+          this.gratificationRuns.set(res.data.gratificationRuns || []);
+          this.showToast(res.message || 'Gratificación calculada correctamente.', 'success');
+        }
+      },
+      error: (err) => {
+        this.isCalculatingGrati.set(false);
+        this.alertService.error('Error al Calcular Gratificación', err.error?.message || 'No se pudo calcular la gratificación.');
+      },
+    });
+  }
+
+  openVacationModal(empId?: string): void {
+    const activeList = this.tenantEmployees().filter(e => e.status === 'ACTIVE');
+    this.vacEmployeeId.set(empId || activeList[0]?.id || '');
+    this.vacGrantType.set('GOCE_FISICO');
+    const today = getLocalTodayDateStr();
+    this.vacStartDate.set(today);
+    const endDt = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
+    const y = endDt.getFullYear();
+    const m = String(endDt.getMonth() + 1).padStart(2, '0');
+    const d = String(endDt.getDate()).padStart(2, '0');
+    this.vacEndDate.set(`${y}-${m}-${d}`);
+    this.vacDaysCount.set(7);
+    this.vacNotes.set('');
+    this.isVacationModalOpen.set(true);
+  }
+
+  closeVacationModal(): void {
+    this.isVacationModalOpen.set(false);
+  }
+
+  onVacationDateRangeChange(): void {
+    const s = this.vacStartDate();
+    const e = this.vacEndDate();
+    if (!s || !e) return;
+    const ms = new Date(`${e}T00:00:00Z`).getTime() - new Date(`${s}T00:00:00Z`).getTime();
+    if (!isNaN(ms) && ms >= 0) {
+      this.vacDaysCount.set(Math.min(30, Math.floor(ms / (24 * 60 * 60 * 1000)) + 1));
+    }
+  }
+
+  getSelectedVacationKardex(): VacationKardexRow | undefined {
+    const id = this.vacEmployeeId();
+    return this.vacationKardex().find(r => r.employeeId === id);
+  }
+
+  submitVacationGrant(): void {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    if (!this.vacEmployeeId() || !this.vacStartDate()) {
+      this.showToast('Seleccione colaborador y fecha de inicio.', 'warning');
+      return;
+    }
+    this.isSavingVacation.set(true);
+    this.tenantPanelService.registerVacationGrant(tenant.id, {
+      employeeId: this.vacEmployeeId(),
+      grantType: this.vacGrantType(),
+      startDate: this.vacStartDate(),
+      endDate: this.vacEndDate() || this.vacStartDate(),
+      daysCount: Number(this.vacDaysCount()) || 1,
+      notes: this.vacNotes().trim(),
+    }).subscribe({
+      next: (res) => {
+        this.isSavingVacation.set(false);
+        if (res.success && res.data) {
+          this.vacationKardex.set(res.data.vacationKardex || []);
+          this.vacationRecords.set(res.data.vacationRecords || []);
+          this.showToast(res.message || 'Vacaciones registradas.', 'success');
+          this.closeVacationModal();
+        }
+      },
+      error: (err) => {
+        this.isSavingVacation.set(false);
+        this.alertService.error('Error en Vacaciones', err.error?.message || 'No se pudo registrar el periodo vacacional.');
+      },
+    });
+  }
+
+  async deleteVacationGrant(rec: VacationGrantRecord): Promise<void> {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+    const confirmed = await this.alertService.confirm({
+      title: '¿Anular registro vacacional?',
+      text: `Se eliminará el registro de ${rec.fullName} (${rec.daysCount} días) y se restituirá su saldo disponible.`,
+      icon: 'warning',
+      confirmButtonText: 'Sí, anular',
+      cancelButtonText: 'Cancelar',
+    });
+    if (!confirmed) return;
+
+    this.tenantPanelService.deleteVacationGrant(tenant.id, rec.id).subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          this.vacationKardex.set(res.data.vacationKardex || []);
+          this.vacationRecords.set(res.data.vacationRecords || []);
+          this.showToast(res.message, 'info');
+        }
+      },
+      error: (err) => {
+        this.showToast(err.error?.message || 'No se pudo anular el registro.', 'error');
+      },
+    });
+  }
+
+  async exportBenefitRunExcel(run: StoredBenefitRun): Promise<void> {
+    if (!run || !run.rows?.length) return;
+    try {
+      const wb = new Workbook();
+      const ws = wb.addWorksheet(run.type === 'CTS' ? 'CTS Semestral' : 'Gratificaciones');
+      const tenant = this.currentTenant();
+      ws.addRow([`${tenant?.businessName || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || ''}`]);
+      ws.addRow([run.periodLabel]);
+      ws.addRow([`Fecha Límite Legal: ${run.legalDeadline} | Semestre: ${run.semesterStart} al ${run.semesterEnd}`]);
+      ws.addRow([]);
+
+      if (run.type === 'CTS') {
+        ws.addRow(['DNI', 'COLABORADOR', 'RÉGIMEN', 'BÁSICO', 'ASIG. FAM.', '1/6 GRATIF.', 'REM. COMPUTABLE', 'MESES', 'DÍAS', 'FALTAS (-)', 'DEPÓSITO CTS NETO', 'BANCO', 'N° CUENTA', 'OBSERVACIÓN']);
+        for (const r of run.rows) {
+          ws.addRow([
+            r.documentNumber, r.fullName, r.regimeLabel, r.basicSalary, r.familyAllowance,
+            r.sixthOfGratification, r.computableRemuneration, r.monthsComputed, r.daysComputed,
+            r.absentDaysDeducted, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci, r.observation,
+          ]);
+        }
+      } else {
+        ws.addRow(['DNI', 'COLABORADOR', 'RÉGIMEN', 'SALUD', 'BÁSICO', 'ASIG. FAM.', 'BASE COMP.', 'MESES COMP.', 'FALTAS (-)', 'GRATIF. BASE', 'BONO EXT. (9%/6.75%)', 'TOTAL A PAGAR', 'BANCO', 'N° CUENTA', 'OBSERVACIÓN']);
+        for (const r of run.rows) {
+          ws.addRow([
+            r.documentNumber, r.fullName, r.regimeLabel, r.healthSystem, r.basicSalary, r.familyAllowance,
+            r.computableRemuneration, r.monthsComputed, r.absentDaysDeducted, r.grossAmount,
+            r.extraordinaryBonusAmount, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci, r.observation,
+          ]);
+        }
+      }
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${run.periodCode}_${(tenant?.tradeName || 'PioRico').replace(/\s+/g, '_')}.xlsx`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+      this.showToast(`Excel ${run.periodCode} descargado correctamente.`, 'success');
+    } catch {
+      this.showToast('No se pudo generar el archivo Excel.', 'error');
+    }
+  }
+
+  async exportVacationKardexExcel(): Promise<void> {
+    const list = this.vacationKardex();
+    if (!list.length) return;
+    try {
+      const wb = new Workbook();
+      const ws = wb.addWorksheet('Kárdex Vacacional');
+      const tenant = this.currentTenant();
+      ws.addRow([`${tenant?.businessName || 'PÍO RICO S.A.C.'} — Control Vacacional (D. Leg. 713)`]);
+      ws.addRow([]);
+      ws.addRow(['DNI', 'COLABORADOR', 'CARGO', 'INGRESO', 'RÉGIMEN', 'DERECHO/AÑO', 'DÍAS GANADOS', 'DÍAS GOZADOS', 'SALDO DISPONIBLE', 'TRUNCAS (DÍAS)', 'JORNAL DIARIO', 'PROVISIÓN BRUTA', 'ALERTA TRIPLE']);
+      for (const r of list) {
+        ws.addRow([
+          r.documentNumber, r.fullName, r.position, r.hireDate, r.regimeLabel,
+          r.annualEntitlement, r.earnedFullPeriodDays, r.takenDays, r.availableDays,
+          r.truncatedAccruedDays, r.dailyRate, r.totalLiabilityGross, r.tripleRisk ? 'RIESGO TRIPLE' : 'Al día',
+        ]);
+      }
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Kardex_Vacaciones_${(tenant?.tradeName || 'PioRico').replace(/\s+/g, '_')}.xlsx`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+      this.showToast('Kárdex vacacional exportado a Excel.', 'success');
+    } catch {
+      this.showToast('No se pudo exportar el Kárdex vacacional.', 'error');
+    }
   }
 }

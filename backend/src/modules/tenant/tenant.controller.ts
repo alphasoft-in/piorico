@@ -10,6 +10,7 @@ import { config } from '../../config/index.js';
 import { AuthRequest, authenticate, requireRoles } from '../../middleware/auth.js';
 import { SunatService } from '../sunat/sunat.service.js';
 import { SettlementService } from './settlement.service.js';
+import { BenefitsService } from './benefits.service.js';
 import { notificationService } from './notification.service.js';
 import {
   getRbacMatrix,
@@ -1547,6 +1548,215 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
   } catch (error: any) {
     console.error('Error al calcular planilla:', error);
     res.status(500).json({ success: false, message: error.message || 'Error al procesar cálculo de nómina.' });
+  }
+});
+
+// ==========================================
+// 3b. BENEFICIOS SOCIALES PERIÓDICOS (CTS, GRATIFICACIONES Y VACACIONES)
+// ==========================================
+
+// GET /api/v1/tenant/benefits/summary - Historial de CTS/Gratificaciones calculadas + Kárdex vacacional en tiempo real
+router.get('/benefits/summary', requireModuleAccess('payroll', 'READ'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const [settings, benefitRuns, vacations] = await Promise.all([
+      getEffectiveTenantSettings(tenantId),
+      BenefitsService.getStoredBenefitRuns(tenantId),
+      BenefitsService.computeVacationsSummary(tenantId, await getEffectiveTenantSettings(tenantId)),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        ctsRuns: benefitRuns.filter((r) => r.type === 'CTS'),
+        gratificationRuns: benefitRuns.filter((r) => r.type === 'GRATIFICATION'),
+        vacationKardex: vacations.kardex,
+        vacationRecords: vacations.records,
+        rules: {
+          rmv: settings.rmv ?? 1230,
+          asigFam: settings.asigFam ?? 123,
+          essaludPct: settings.essaludPct ?? 9,
+          onpPct: settings.onpPct ?? 13,
+        },
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al obtener resumen de beneficios sociales:', error);
+    res.status(500).json({ success: false, message: 'Error al consultar CTS, Gratificaciones y Vacaciones.' });
+  }
+});
+
+// POST /api/v1/tenant/benefits/cts/calculate - Calcular CTS Semestral (Mayo / Noviembre) según D. Leg. 650
+router.post('/benefits/cts/calculate', requireModuleAccess('payroll', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const year = Math.min(2099, Math.max(2020, parseInt(String(req.body?.year || new Date().getFullYear()), 10) || new Date().getFullYear()));
+    const semester: 'MAY' | 'NOV' = req.body?.semester === 'MAY' ? 'MAY' : 'NOV';
+    const settings = await getEffectiveTenantSettings(tenantId);
+
+    const { run, allRuns } = await BenefitsService.calculateAndStoreCts({
+      tenantId,
+      year,
+      semester,
+      settings,
+      calculatedBy: req.user?.email || 'system',
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'CTS_CALCULATED',
+        resource: 'BENEFITS',
+        details: JSON.stringify({ periodCode: run.periodCode, totalNetToPay: run.totals.totalNetToPay, eligible: run.totals.eligibleEmployees }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: `${run.periodLabel} calculada para ${run.totals.eligibleEmployees} colaborador(es) afectos (Total S/ ${run.totals.totalNetToPay.toFixed(2)}).`,
+      data: {
+        run,
+        ctsRuns: allRuns.filter((r) => r.type === 'CTS'),
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al calcular CTS:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error al calcular la CTS semestral.' });
+  }
+});
+
+// POST /api/v1/tenant/benefits/gratification/calculate - Calcular Gratificación + Bono Ext. 9% / 6.75% (Julio / Diciembre)
+router.post('/benefits/gratification/calculate', requireModuleAccess('payroll', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const year = Math.min(2099, Math.max(2020, parseInt(String(req.body?.year || new Date().getFullYear()), 10) || new Date().getFullYear()));
+    const semester: 'JUL' | 'DIC' = req.body?.semester === 'JUL' ? 'JUL' : 'DIC';
+    const settings = await getEffectiveTenantSettings(tenantId);
+
+    const { run, allRuns } = await BenefitsService.calculateAndStoreGratification({
+      tenantId,
+      year,
+      semester,
+      settings,
+      calculatedBy: req.user?.email || 'system',
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'GRATIFICATION_CALCULATED',
+        resource: 'BENEFITS',
+        details: JSON.stringify({ periodCode: run.periodCode, totalNetToPay: run.totals.totalNetToPay, eligible: run.totals.eligibleEmployees }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: `${run.periodLabel} calculada para ${run.totals.eligibleEmployees} colaborador(es) (Total con Bono Ext.: S/ ${run.totals.totalNetToPay.toFixed(2)}).`,
+      data: {
+        run,
+        gratificationRuns: allRuns.filter((r) => r.type === 'GRATIFICATION'),
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al calcular Gratificación:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error al calcular la gratificación.' });
+  }
+});
+
+// POST /api/v1/tenant/benefits/vacations/register - Registrar y calcular goce físico o compra de vacaciones (D. Leg. 713)
+router.post('/benefits/vacations/register', requireModuleAccess('payroll', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { employeeId, grantType, startDate, endDate, daysCount, notes } = req.body || {};
+    if (!employeeId || !startDate) {
+      res.status(400).json({ success: false, message: 'Seleccione el colaborador y la fecha de inicio.' });
+      return;
+    }
+
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const { record, summary } = await BenefitsService.registerVacationGrant({
+      tenantId,
+      employeeId: String(employeeId),
+      grantType: grantType === 'VENTA_VACACIONES' ? 'VENTA_VACACIONES' : 'GOCE_FISICO',
+      startDate: String(startDate),
+      endDate: String(endDate || startDate),
+      daysCount: daysCount ? Number(daysCount) : undefined,
+      notes: typeof notes === 'string' ? notes : '',
+      settings,
+      createdBy: req.user?.email || 'system',
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'VACATION_REGISTERED',
+        resource: 'BENEFITS',
+        details: JSON.stringify({ recordId: record.id, employeeId: record.employeeId, daysCount: record.daysCount, grantType: record.grantType, netToPay: record.netToPay }),
+      },
+    }).catch(() => {});
+
+    res.status(201).json({
+      success: true,
+      message: `Vacaciones registradas para ${record.fullName} (${record.daysCount} días • Neto S/ ${record.netToPay.toFixed(2)}).`,
+      data: {
+        record,
+        vacationKardex: summary.kardex,
+        vacationRecords: summary.records,
+      },
+    });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message || 'No se pudo registrar el periodo vacacional.' });
+  }
+});
+
+// DELETE /api/v1/tenant/benefits/vacations/:recordId - Anular un registro de vacaciones
+router.delete('/benefits/vacations/:recordId', requireModuleAccess('payroll', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const { recordId } = req.params;
+    const settings = await getEffectiveTenantSettings(tenantId);
+    const summary = await BenefitsService.deleteVacationGrant(tenantId, recordId, settings);
+
+    res.json({
+      success: true,
+      message: 'Registro vacacional eliminado y saldo recalculado.',
+      data: {
+        vacationKardex: summary.kardex,
+        vacationRecords: summary.records,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error al eliminar el registro vacacional.' });
   }
 });
 
