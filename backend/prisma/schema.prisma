@@ -202,10 +202,13 @@ model Employee {
   hasLifeInsurance        Boolean  @default(true) // Seguro Vida Ley obligatorio desde el primer día
   hasSctr                 Boolean  @default(false) // SCTR Salud/Pensión por actividad de riesgo
 
-  // Cuentas Bancarias para Telecrédito / Dispersión
-  bankName            String?  // BCP, BBVA, INTERBANK, SCOTIABANK, NACION
-  bankAccountNumber   String?
-  bankCci             String?
+  // Cuentas Bancarias para Telecrédito / Dispersión y Cuenta Intangible CTS
+  bankName                String?  // BCP, BBVA, INTERBANK, SCOTIABANK, NACION
+  bankAccountNumber       String?
+  bankCci                 String?
+  ctsBankName             String?  // Banco depositario de CTS (puede diferir del banco de haberes)
+  ctsAccountNumber        String?  // Número de Cuenta CTS (D. Leg. 650)
+  ctsCci                  String?  // CCI de Cuenta CTS (20 dígitos)
 
   // Relaciones 1:1
   user                User?

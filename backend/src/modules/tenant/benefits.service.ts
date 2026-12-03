@@ -17,6 +17,10 @@ export interface BenefitEmployeeRow {
   bankName: string;
   bankAccountNumber: string;
   bankCci: string;
+  ctsBankName?: string;
+  ctsAccountNumber?: string;
+  ctsCci?: string;
+  missingCtsAccount?: boolean;
   basicSalary: number;
   familyAllowance: number;
   principalMonthly: number;
@@ -46,6 +50,9 @@ export interface StoredBenefitRun {
   legalDeadline: string;
   calculatedAt: string;
   calculatedBy: string;
+  status?: 'CALCULATED' | 'CLOSED';
+  closedAt?: string;
+  closedBy?: string;
   totals: {
     eligibleEmployees: number;
     totalEmployees: number;
@@ -363,6 +370,10 @@ export class BenefitsService {
           bankName: emp.bankName || 'BCP',
           bankAccountNumber: emp.bankAccountNumber || '',
           bankCci: emp.bankCci || '',
+          ctsBankName: (emp as any).ctsBankName || emp.bankName || 'BCP',
+          ctsAccountNumber: (emp as any).ctsAccountNumber || '',
+          ctsCci: (emp as any).ctsCci || '',
+          missingCtsAccount: false,
           basicSalary,
           familyAllowance,
           principalMonthly,
@@ -410,6 +421,8 @@ export class BenefitsService {
       const rawCts = eligible
         ? this.round2(((computableForGeneral / 12) * monthsComputed + (computableForGeneral / 360) * daysComputed) * ctsGratiFactor)
         : 0;
+      const ctsAcc = String((emp as any).ctsAccountNumber || '').trim();
+      const ctsCciVal = String((emp as any).ctsCci || '').trim();
 
       rows.push({
         employeeId: emp.id,
@@ -425,6 +438,10 @@ export class BenefitsService {
         bankName: emp.bankName || 'BCP',
         bankAccountNumber: emp.bankAccountNumber || '',
         bankCci: emp.bankCci || '',
+        ctsBankName: (emp as any).ctsBankName || emp.bankName || 'BCP',
+        ctsAccountNumber: ctsAcc,
+        ctsCci: ctsCciVal,
+        missingCtsAccount: rawCts > 0 && !ctsAcc && !ctsCciVal,
         basicSalary,
         familyAllowance,
         principalMonthly,
@@ -458,6 +475,7 @@ export class BenefitsService {
       legalDeadline: isMay ? `${year}-05-15` : `${year}-11-15`,
       calculatedAt: new Date().toISOString(),
       calculatedBy,
+      status: 'CALCULATED',
       totals: {
         eligibleEmployees: rows.filter((r) => r.eligible && r.netToPay > 0).length,
         totalEmployees: rows.length,
@@ -470,6 +488,81 @@ export class BenefitsService {
 
     const allRuns = await this.saveBenefitRun(tenantId, run);
     return { run, allRuns };
+  }
+
+  public static async syncLiveBankAccountsOnCtsRuns(tenantId: string, runs: StoredBenefitRun[]): Promise<StoredBenefitRun[]> {
+    const ctsRuns = runs.filter((r) => r.type === 'CTS');
+    if (ctsRuns.length === 0) return runs;
+    const emps = await prisma.employee.findMany({
+      where: { tenantId },
+      select: { id: true, bankName: true, bankAccountNumber: true, bankCci: true, ctsBankName: true, ctsAccountNumber: true, ctsCci: true },
+    });
+    const empMap = new Map(emps.map((e) => [e.id, e]));
+    return runs.map((run) => {
+      if (run.type !== 'CTS') return run;
+      return {
+        ...run,
+        rows: run.rows.map((r) => {
+          const emp = empMap.get(r.employeeId);
+          if (!emp) return r;
+          const ctsAcc = String((emp as any).ctsAccountNumber || '').trim();
+          const ctsCciVal = String((emp as any).ctsCci || '').trim();
+          return {
+            ...r,
+            bankName: emp.bankName || r.bankName,
+            bankAccountNumber: emp.bankAccountNumber || '',
+            bankCci: emp.bankCci || '',
+            ctsBankName: (emp as any).ctsBankName || emp.bankName || r.bankName || 'BCP',
+            ctsAccountNumber: ctsAcc,
+            ctsCci: ctsCciVal,
+            missingCtsAccount: (r.netToPay || 0) > 0 && !ctsAcc && !ctsCciVal,
+          };
+        }),
+      };
+    });
+  }
+
+  public static async closeCtsRun(params: {
+    tenantId: string;
+    year: number;
+    semester: 'MAY' | 'NOV';
+    closedBy: string;
+  }): Promise<{ ok: true; run: StoredBenefitRun; allRuns: StoredBenefitRun[] } | { ok: false; message: string; missingAccounts: any[] }> {
+    const { tenantId, year, semester, closedBy } = params;
+    const periodCode = `CTS-${year}-${semester}`;
+    const stored = await this.getStoredBenefitRuns(tenantId);
+    const synced = await this.syncLiveBankAccountsOnCtsRuns(tenantId, stored);
+    const target = synced.find((r) => r.periodCode === periodCode);
+    if (!target) {
+      return { ok: false, message: `Primero calcula el lote ${periodCode} antes de cerrarlo.`, missingAccounts: [] };
+    }
+
+    const missing = target.rows
+      .filter((r) => (r.netToPay || 0) > 0 && !String(r.ctsAccountNumber || '').trim() && !String(r.ctsCci || '').trim())
+      .map((r) => ({
+        employeeId: r.employeeId,
+        documentNumber: r.documentNumber,
+        fullName: r.fullName,
+        netToPay: r.netToPay,
+        ctsBankName: r.ctsBankName || r.bankName || 'BCP',
+      }));
+
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        message: `Bloqueo preventivo: ${missing.length} colaborador(es) con depósito CTS > S/ 0.00 no tienen Cuenta CTS ni CCI registrados.`,
+        missingAccounts: missing,
+      };
+    }
+
+    const closedRun: StoredBenefitRun = {
+      ...target,
+      status: 'CLOSED',
+      closedAt: new Date().toISOString(),
+      closedBy,
+    };
+    const allRuns = await this.saveBenefitRun(tenantId, closedRun);
+    return { ok: true, run: closedRun, allRuns };
   }
 
   public static async calculateAndStoreGratification(params: {
@@ -599,6 +692,7 @@ export class BenefitsService {
       legalDeadline: isJul ? `${year}-07-15` : `${year}-12-15`,
       calculatedAt: new Date().toISOString(),
       calculatedBy,
+      status: 'CALCULATED',
       totals: {
         eligibleEmployees: rows.filter((r) => r.eligible && r.netToPay > 0).length,
         totalEmployees: rows.length,

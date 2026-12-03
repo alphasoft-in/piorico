@@ -55,6 +55,9 @@ export interface Employee {
   bankName?: string;
   bankAccountNumber?: string;
   bankCci?: string;
+  ctsBankName?: string;
+  ctsAccountNumber?: string;
+  ctsCci?: string;
   photoUrl?: string;
   biometricEnrolled?: boolean;
   biometricEnrolledAt?: string;
@@ -303,6 +306,10 @@ export interface BenefitEmployeeRow {
   bankName: string;
   bankAccountNumber: string;
   bankCci: string;
+  ctsBankName?: string;
+  ctsAccountNumber?: string;
+  ctsCci?: string;
+  missingCtsAccount?: boolean;
   basicSalary: number;
   familyAllowance: number;
   principalMonthly: number;
@@ -332,6 +339,9 @@ export interface StoredBenefitRun {
   legalDeadline: string;
   calculatedAt: string;
   calculatedBy: string;
+  status?: 'CALCULATED' | 'CLOSED';
+  closedAt?: string;
+  closedBy?: string;
   totals: {
     eligibleEmployees: number;
     totalEmployees: number;
@@ -1165,6 +1175,15 @@ export class TenantPanelService {
     payload: { year: number; semester: 'MAY' | 'NOV' }
   ): Observable<{ success: boolean; message: string; data: { run: StoredBenefitRun; ctsRuns: StoredBenefitRun[] } }> {
     return this.http.post<any>(`${this.apiUrl}/benefits/cts/calculate`, payload, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
+  closeCtsBenefit(
+    tenantId: string,
+    payload: { year: number; semester: 'MAY' | 'NOV' }
+  ): Observable<{ success: boolean; message: string; data: { run: StoredBenefitRun; ctsRuns: StoredBenefitRun[] } }> {
+    return this.http.post<any>(`${this.apiUrl}/benefits/cts/close`, payload, {
       headers: this.getHeaders(tenantId),
     });
   }

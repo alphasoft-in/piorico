@@ -29,6 +29,7 @@ const AUDIT_ROUTE_RULES: AuditRouteRule[] = [
   // Rutas que ya escriben su propio AuditLog detallado (evitar duplicados)
   { method: 'PUT', pattern: /^\/rbac$/, action: 'RBAC_MATRIX_UPDATE', resource: 'RBAC', description: 'Actualización de matriz RBAC', skipMiddleware: true },
   { method: 'POST', pattern: /^\/benefits\/cts\/calculate$/, action: 'CTS_CALCULATED', resource: 'BENEFITS', description: 'Cálculo CTS semestral', skipMiddleware: true },
+  { method: 'POST', pattern: /^\/benefits\/cts\/close$/, action: 'CTS_LOT_CLOSED', resource: 'BENEFITS', description: 'Cierre oficial de lote CTS', skipMiddleware: true },
   { method: 'POST', pattern: /^\/benefits\/gratification\/calculate$/, action: 'GRATIFICATION_CALCULATED', resource: 'BENEFITS', description: 'Cálculo Gratificación semestral', skipMiddleware: true },
   { method: 'POST', pattern: /^\/benefits\/vacations\/register$/, action: 'VACATION_REGISTERED', resource: 'BENEFITS', description: 'Registro de vacaciones', skipMiddleware: true },
   { method: 'POST', pattern: /^\/attendance\/weekly-schedule\/save$/, action: 'WEEKLY_SCHEDULE_SAVE', resource: 'ATTENDANCE', description: 'Guardado de horario semanal', skipMiddleware: true },

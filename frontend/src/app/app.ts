@@ -1211,6 +1211,7 @@ export class App implements OnInit {
   selectedCtsYear = signal<number>(new Date().getFullYear());
   selectedCtsSemester = signal<'MAY' | 'NOV'>(new Date().getMonth() >= 4 && new Date().getMonth() <= 9 ? 'NOV' : 'MAY');
   isCalculatingCts = signal<boolean>(false);
+  isClosingCts = signal<boolean>(false);
   selectedGratiYear = signal<number>(new Date().getFullYear());
   selectedGratiSemester = signal<'JUL' | 'DIC'>(new Date().getMonth() >= 6 ? 'DIC' : 'JUL');
   isCalculatingGrati = signal<boolean>(false);
@@ -1229,6 +1230,12 @@ export class App implements OnInit {
   activeCtsRun = computed<StoredBenefitRun | null>(() => {
     const code = `CTS-${this.selectedCtsYear()}-${this.selectedCtsSemester()}`;
     return this.ctsRuns().find(r => r.periodCode === code) || null;
+  });
+
+  ctsMissingBankEmployees = computed<BenefitEmployeeRow[]>(() => {
+    const run = this.activeCtsRun();
+    if (!run) return [];
+    return this.getMissingCtsAccounts(run);
   });
 
   activeGratiRun = computed<StoredBenefitRun | null>(() => {
@@ -4809,6 +4816,9 @@ export class App implements OnInit {
     bankName: 'BCP',
     bankAccountNumber: '',
     bankCci: '',
+    ctsBankName: 'BCP',
+    ctsAccountNumber: '',
+    ctsCci: '',
     phone: '',
     email: '',
     shiftId: '',
@@ -11926,6 +11936,9 @@ export class App implements OnInit {
       bankName: 'BCP',
       bankAccountNumber: '',
       bankCci: '',
+      ctsBankName: 'BCP',
+      ctsAccountNumber: '',
+      ctsCci: '',
       phone: '',
       email: '',
       shiftId: this.officialShifts().length > 0 ? this.officialShifts()[0].id : '',
@@ -11991,6 +12004,9 @@ export class App implements OnInit {
       bankName: emp.bankName || 'BCP',
       bankAccountNumber: emp.bankAccountNumber || '',
       bankCci: emp.bankCci || '',
+      ctsBankName: emp.ctsBankName || emp.bankName || 'BCP',
+      ctsAccountNumber: emp.ctsAccountNumber || '',
+      ctsCci: emp.ctsCci || '',
       phone: emp.phone || '',
       email: emp.email || '',
       shiftId: currentRoster?.shift?.id || (this.officialShifts().length > 0 ? this.officialShifts()[0].id : ''),
@@ -12726,23 +12742,6 @@ export class App implements OnInit {
         html: `<div class="text-center space-y-1.5 py-1">
           <p class="font-bold text-slate-800 text-sm sm:text-base tracking-tight">PEREZ MEDINA, JEAN FRANCO</p>
           <p class="text-xs text-slate-500 font-medium">Documento: 03133706</p>
-          <p class="text-xs text-emerald-600 font-medium">Información oficial validada con éxito.</p>
-        </div>`,
-        confirmButtonText: 'Aceptar',
-        confirmButtonColor: '#16a34a'
-      });
-      return;
-    }
-
-    // Manejo de documento especial 03191628 / 3191628 (Cesar Viloria - Extranjero C.E. / Un solo apellido)
-    if (clean === '03191628') {
-      const special: SunatPersonResult = {
-        dni: '03191628',
-        nombres: 'CESAR',
-        apellidoPaterno: 'VILORIA',
-        apellidoMaterno: '',
-        nombreCompleto: 'VILORIA, CESAR',
-        source: 'LOCAL_DATABASE',
       };
       this.dniSearchResult.set(special);
       this.newEmployee.documentNumber = '03191628';
@@ -12964,6 +12963,9 @@ export class App implements OnInit {
       department: this.newEmployee.department && this.newEmployee.department.trim() !== '' ? this.newEmployee.department.trim() : 'Operaciones',
       bankAccountNumber: this.newEmployee.bankAccountNumber && this.newEmployee.bankAccountNumber.trim() !== '' ? this.newEmployee.bankAccountNumber.trim() : undefined,
       bankCci: this.newEmployee.bankCci && this.newEmployee.bankCci.trim() !== '' ? this.newEmployee.bankCci.trim() : undefined,
+      ctsBankName: this.newEmployee.ctsBankName || 'BCP',
+      ctsAccountNumber: (this.newEmployee.ctsAccountNumber || '').trim(),
+      ctsCci: (this.newEmployee.ctsCci || '').trim(),
     };
 
     const editId = this.editingEmployeeId();
@@ -12978,6 +12980,9 @@ export class App implements OnInit {
             );
             this.closeNewEmployeeModal();
             this.loadTenantData(tenant.id);
+            if (this.ctsRuns().length > 0 || this.payrollSubTab() === 'CTS') {
+              this.loadBenefitsSummary(tenant.id);
+            }
           }
         },
         error: (err) => {
@@ -13000,6 +13005,9 @@ export class App implements OnInit {
             );
             this.closeNewEmployeeModal();
             this.loadTenantData(tenant.id);
+            if (this.ctsRuns().length > 0 || this.payrollSubTab() === 'CTS') {
+              this.loadBenefitsSummary(tenant.id);
+            }
           }
         },
         error: (err) => {
@@ -13831,6 +13839,30 @@ export class App implements OnInit {
       return;
     }
 
+    const missingBankRows = details
+      .filter((det) => {
+        if ((det.netSalary || 0) <= 0) return false;
+        const rawAcc = (det.employee?.bankAccountNumber || '').replace(/[^0-9]/g, '');
+        const rawCci = (det.employee?.bankCci || '').replace(/[^0-9]/g, '');
+        return !rawAcc && rawCci.length !== 20;
+      })
+      .map((det) => ({
+        dni: det.employee?.documentNumber || '—',
+        fullName: det.employee?.fullName || 'Colaborador',
+        amount: det.netSalary || 0,
+        detail: 'Sin Cuenta de Haberes ni CCI (20 dígitos)',
+      }));
+
+    if (missingBankRows.length > 0) {
+      this.showMissingBankAccountsBlockingAlert(
+        'Bloqueo Preventivo: Cuentas de Haberes Incompletas',
+        'exportar el archivo Telecrédito BCP',
+        missingBankRows,
+        'Neto a Pagar'
+      );
+      return;
+    }
+
     const ruc = this.editRuc() || tenant?.ruc || '20611418605';
     const periodClean = (period?.periodCode || '2026-11').replace('-', '');
     const filename = `TELECREDITO_BCP_${periodClean}_${ruc}.txt`;
@@ -13839,6 +13871,7 @@ export class App implements OnInit {
     let processedCount = 0;
 
     for (const det of details) {
+      if ((det.netSalary || 0) <= 0) continue;
       const emp = det.employee;
       const bank = (emp?.bankName || '').toUpperCase();
       const rawAcc = (emp?.bankAccountNumber || '').replace(/[^0-9]/g, '');
@@ -13853,12 +13886,9 @@ export class App implements OnInit {
       } else if (rawAcc && rawAcc.length === 20) {
         accountType = 'B';
         targetAccount = rawAcc;
-      } else if (rawAcc) {
+      } else {
         accountType = bank.includes('CORRIENTE') ? 'C' : 'A';
         targetAccount = rawAcc;
-      } else {
-        accountType = 'A';
-        targetAccount = (emp?.documentNumber || '00000000').padStart(14, '0');
       }
 
       const rawDoc = String(emp?.documentType || '01').toUpperCase();
@@ -13886,6 +13916,30 @@ export class App implements OnInit {
       return;
     }
 
+    const missingBankRows = details
+      .filter((det) => {
+        if ((det.netSalary || 0) <= 0) return false;
+        const rawAcc = (det.employee?.bankAccountNumber || '').replace(/[^0-9]/g, '');
+        const rawCci = (det.employee?.bankCci || '').replace(/[^0-9]/g, '');
+        return !rawAcc && rawCci.length !== 20;
+      })
+      .map((det) => ({
+        dni: det.employee?.documentNumber || '—',
+        fullName: det.employee?.fullName || 'Colaborador',
+        amount: det.netSalary || 0,
+        detail: 'Sin Cuenta de Haberes ni CCI (20 dígitos)',
+      }));
+
+    if (missingBankRows.length > 0) {
+      this.showMissingBankAccountsBlockingAlert(
+        'Bloqueo Preventivo: Cuentas de Haberes Incompletas',
+        'exportar el archivo BBVA Net Cash',
+        missingBankRows,
+        'Neto a Pagar'
+      );
+      return;
+    }
+
     const ruc = this.editRuc() || tenant?.ruc || '20100000001';
     const periodClean = (period?.periodCode || '2026-11').replace('-', '');
     const filename = `NETCASH_BBVA_${periodClean}_${ruc}.txt`;
@@ -13894,6 +13948,7 @@ export class App implements OnInit {
     let processedCount = 0;
 
     for (const det of details) {
+      if ((det.netSalary || 0) <= 0) continue;
       const emp = det.employee;
       const bank = (emp?.bankName || '').toUpperCase();
       const rawAcc = (emp?.bankAccountNumber || '').replace(/[^0-9]/g, '');
@@ -13904,10 +13959,8 @@ export class App implements OnInit {
         targetAccount = rawAcc;
       } else if (rawCci && rawCci.length === 20) {
         targetAccount = rawCci;
-      } else if (rawAcc) {
-        targetAccount = rawAcc;
       } else {
-        targetAccount = (emp?.documentNumber || '00000000').padStart(20, '0');
+        targetAccount = rawAcc;
       }
 
       const rawDoc = String(emp?.documentType || '01').toUpperCase();
@@ -14177,8 +14230,232 @@ export class App implements OnInit {
     });
   }
 
+  getCtsLiveAccountInfo(row: BenefitEmployeeRow): { bankName: string; account: string; cci: string; missing: boolean } {
+    const liveEmp = this.tenantEmployees().find(e => e.id === row.employeeId);
+    const bankName = (liveEmp?.ctsBankName ?? row.ctsBankName ?? row.bankName ?? 'BCP').trim() || 'BCP';
+    const account = (liveEmp ? (liveEmp.ctsAccountNumber || '') : (row.ctsAccountNumber || '')).trim();
+    const cci = (liveEmp ? (liveEmp.ctsCci || '') : (row.ctsCci || '')).trim();
+    const missing = (row.netToPay || 0) > 0 && !account && !cci;
+    return { bankName, account, cci, missing };
+  }
+
+  getMissingCtsAccounts(run: StoredBenefitRun): BenefitEmployeeRow[] {
+    if (!run || run.type !== 'CTS' || !run.rows) return [];
+    return run.rows.filter(r => this.getCtsLiveAccountInfo(r).missing);
+  }
+
+  private escapeHtml(str: string): string {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  private showMissingBankAccountsBlockingAlert(
+    title: string,
+    actionLabel: string,
+    items: { dni: string; fullName: string; amount: number; detail: string }[],
+    amountHeader: string = 'Depósito'
+  ): void {
+    const preview = items.slice(0, 8);
+    const listHtml = preview
+      .map(
+        (item) => `
+        <li style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #fecaca;font-size:11px;">
+          <div style="text-align:left;">
+            <div style="font-weight:700;color:#7f1d1d;">${this.escapeHtml(item.fullName)}</div>
+            <div style="color:#991b1b;font-size:10px;">DNI ${this.escapeHtml(item.dni)} · ${this.escapeHtml(item.detail)}</div>
+          </div>
+          <span style="font-family:monospace;font-weight:700;color:#991b1b;white-space:nowrap;">S/ ${item.amount.toFixed(2)}</span>
+        </li>`
+      )
+      .join('');
+    const extraCount = items.length - preview.length;
+    const html = `
+      <div style="text-align:left;font-size:12px;color:#475569;">
+        <div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:12px;padding:10px 12px;margin-bottom:10px;color:#991b1b;">
+          <strong>Operación bloqueada preventivamente:</strong> No se permite ${this.escapeHtml(actionLabel)} mientras existan
+          <strong>${items.length}</strong> trabajador(es) con ${this.escapeHtml(amountHeader)} mayor a <strong>S/ 0.00</strong> sin cuenta bancaria ni CCI registrado (evita rechazos parciales en el banco).
+        </div>
+        <ul style="list-style:none;padding:0;margin:0;max-height:210px;overflow-y:auto;border:1px solid #fecaca;border-radius:10px;background:#fff;">
+          ${listHtml}
+        </ul>
+        ${extraCount > 0 ? `<p style="margin-top:6px;font-size:11px;color:#b91c1c;font-weight:600;">+ ${extraCount} trabajador(es) adicional(es) con cuenta pendiente.</p>` : ''}
+        <p style="margin-top:10px;font-size:11px;color:#475569;">Complete la cuenta en <strong>Colaboradores → Editar → Datos Bancarios</strong> y vuelva a intentar.</p>
+      </div>
+    `;
+    this.alertService.fire({
+      icon: 'error',
+      title,
+      html,
+      confirmButtonText: 'Entendido — Corregir Cuentas',
+      confirmButtonColor: '#dc2626',
+      customClass: {
+        popup: 'rounded-3xl p-6 shadow-2xl border-2 border-red-200 font-sans',
+        title: 'text-base sm:text-lg font-bold text-red-900 text-center',
+        confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-md transition hover:opacity-95',
+      },
+    });
+  }
+
+  openEmployeeBankFix(employeeId: string): void {
+    const emp = this.tenantEmployees().find(e => e.id === employeeId);
+    if (!emp) {
+      this.showToast('No se encontró la ficha activa del colaborador.', 'warning');
+      return;
+    }
+    this.openEditEmployeeModal(emp);
+  }
+
+  exportCtsTelecreditoBcpFile(run: StoredBenefitRun): void {
+    if (!run || run.type !== 'CTS' || !run.rows?.length) return;
+    const payableRows = run.rows.filter(r => (r.netToPay || 0) > 0);
+    if (!payableRows.length) {
+      this.showToast('No hay trabajadores con depósito CTS mayor a S/ 0.00 en este lote.', 'warning');
+      return;
+    }
+
+    const missing = this.getMissingCtsAccounts(run);
+    if (missing.length > 0) {
+      this.showMissingBankAccountsBlockingAlert(
+        'Bloqueo Preventivo: Faltan Cuentas CTS / CCI',
+        'exportar el lote CTS para Telecrédito BCP',
+        missing.map(r => ({
+          dni: r.documentNumber,
+          fullName: r.fullName,
+          amount: r.netToPay,
+          detail: 'Sin Cuenta CTS ni CCI registrado',
+        })),
+        'Depósito CTS'
+      );
+      return;
+    }
+
+    const tenant = this.currentTenant();
+    const ruc = this.editRuc() || tenant?.ruc || '20611418605';
+    const filename = `TELECREDITO_BCP_CTS_${run.year}_${run.semester}_${ruc}.txt`;
+    let content = '';
+    let count = 0;
+
+    for (const r of payableRows) {
+      const info = this.getCtsLiveAccountInfo(r);
+      const rawAcc = info.account.replace(/[^0-9]/g, '');
+      const rawCci = info.cci.replace(/[^0-9]/g, '');
+      const liveEmp = this.tenantEmployees().find(e => e.id === r.employeeId);
+
+      let accountType = 'A';
+      let targetAccount = rawAcc || rawCci;
+      if (rawCci && rawCci.length === 20) {
+        accountType = 'B';
+        targetAccount = rawCci;
+      } else if (rawAcc && rawAcc.length === 20) {
+        accountType = 'B';
+        targetAccount = rawAcc;
+      } else if (info.bankName.toUpperCase().includes('CORRIENTE')) {
+        accountType = 'C';
+      }
+
+      const rawDoc = String(liveEmp?.documentType || '01').toUpperCase();
+      const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '3' :
+                      (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '4' : '1';
+      const cleanName = (r.fullName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 40);
+      const amount = r.netToPay.toFixed(2);
+      content += `${accountType}|${targetAccount}|${docType}|${r.documentNumber}|${cleanName}|${amount}|S|\r\n`;
+      count++;
+    }
+
+    this.downloadTextFile(filename, content, 'text/plain;charset=utf-8');
+    this.showToast(`Archivo Telecrédito BCP CTS ${filename} descargado (${count} abonos CTS).`, 'success');
+  }
+
+  async closeCtsBenefitBatch(run: StoredBenefitRun): Promise<void> {
+    const tenant = this.currentTenant();
+    if (!tenant || !run || run.type !== 'CTS') return;
+    if (run.status === 'CLOSED') {
+      this.showToast('Este lote CTS ya se encuentra cerrado oficialmente.', 'info');
+      return;
+    }
+
+    const missing = this.getMissingCtsAccounts(run);
+    if (missing.length > 0) {
+      this.showMissingBankAccountsBlockingAlert(
+        'Bloqueo Preventivo: No se Puede Cerrar el Lote CTS',
+        'cerrar el lote CTS',
+        missing.map(r => ({
+          dni: r.documentNumber,
+          fullName: r.fullName,
+          amount: r.netToPay,
+          detail: 'Sin Cuenta CTS ni CCI registrado',
+        })),
+        'Depósito CTS'
+      );
+      return;
+    }
+
+    const confirmed = await this.alertService.confirm({
+      title: `¿Cerrar oficialmente el lote ${run.periodCode}?`,
+      text: `Se validaron las cuentas CTS de todos los trabajadores con depósito > S/ 0.00 (Total lote: S/ ${run.totals.totalNetToPay.toFixed(2)}). Esta acción quedará registrada en Auditoría.`,
+      confirmButtonText: 'Sí, cerrar lote CTS',
+      cancelButtonText: 'Cancelar',
+      icon: 'question',
+      isDestructive: false,
+    });
+    if (!confirmed) return;
+
+    this.isClosingCts.set(true);
+    this.tenantPanelService.closeCtsBenefit(tenant.id, {
+      year: run.year,
+      semester: run.semester as 'MAY' | 'NOV',
+    }).subscribe({
+      next: (res) => {
+        this.isClosingCts.set(false);
+        if (res.success && res.data) {
+          this.ctsRuns.set(res.data.ctsRuns || []);
+          this.alertService.success('Lote CTS Cerrado', res.message || `El lote ${run.periodCode} fue cerrado correctamente.`);
+        }
+      },
+      error: (err) => {
+        this.isClosingCts.set(false);
+        if (err.error?.code === 'MISSING_CTS_ACCOUNTS' && Array.isArray(err.error?.missingAccounts)) {
+          this.showMissingBankAccountsBlockingAlert(
+            'Bloqueo Preventivo: Faltan Cuentas CTS / CCI',
+            'cerrar el lote CTS',
+            err.error.missingAccounts.map((m: any) => ({
+              dni: m.documentNumber || '—',
+              fullName: m.fullName || 'Colaborador',
+              amount: Number(m.netToPay || 0),
+              detail: 'Sin Cuenta CTS ni CCI registrado',
+            })),
+            'Depósito CTS'
+          );
+          this.loadBenefitsSummary(tenant.id);
+          return;
+        }
+        this.alertService.error('Error al Cerrar Lote CTS', err.error?.message || 'No se pudo cerrar el lote CTS.');
+      },
+    });
+  }
+
   async exportBenefitRunExcel(run: StoredBenefitRun): Promise<void> {
     if (!run || !run.rows?.length) return;
+    if (run.type === 'CTS') {
+      const missing = this.getMissingCtsAccounts(run);
+      if (missing.length > 0) {
+        this.showMissingBankAccountsBlockingAlert(
+          'Bloqueo Preventivo: Faltan Cuentas CTS / CCI',
+          'exportar el lote CTS a Excel',
+          missing.map(r => ({
+            dni: r.documentNumber,
+            fullName: r.fullName,
+            amount: r.netToPay,
+            detail: 'Sin Cuenta CTS ni CCI registrado',
+          })),
+          'Depósito CTS'
+        );
+        return;
+      }
+    }
     try {
       const wb = new Workbook();
       const tenant = this.currentTenant();
@@ -14209,11 +14486,14 @@ export class App implements OnInit {
             { header: 'N° CUENTA / CCI', format: 'text', minWidth: 22 },
             { header: 'OBSERVACIÓN', format: 'text', minWidth: 30, wrapText: true },
           ],
-          rows: run.rows.map(r => [
-            r.documentNumber, r.fullName, r.regimeLabel, r.basicSalary, r.familyAllowance,
-            r.sixthOfGratification, r.computableRemuneration, r.monthsComputed, r.daysComputed,
-            r.absentDaysDeducted, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci || '', r.observation,
-          ]),
+          rows: run.rows.map(r => {
+            const info = this.getCtsLiveAccountInfo(r);
+            return [
+              r.documentNumber, r.fullName, r.regimeLabel, r.basicSalary, r.familyAllowance,
+              r.sixthOfGratification, r.computableRemuneration, r.monthsComputed, r.daysComputed,
+              r.absentDaysDeducted, r.netToPay, info.bankName, info.account || info.cci || '', r.observation,
+            ];
+          }),
         });
       } else {
         addStyledExcelSheet(wb, {

@@ -551,6 +551,9 @@ const createEmployeeSchema = z.object({
   bankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+  ctsBankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+  ctsAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+  ctsCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
 });
 
 router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
@@ -652,6 +655,9 @@ router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req:
         bankName: d.bankName || 'BCP',
         bankAccountNumber: d.bankAccountNumber || null,
         bankCci: d.bankCci || null,
+        ctsBankName: d.ctsBankName || d.bankName || 'BCP',
+        ctsAccountNumber: d.ctsAccountNumber || null,
+        ctsCci: d.ctsCci || null,
       },
       update: {
         firstName: d.firstName,
@@ -676,6 +682,9 @@ router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req:
         bankName: d.bankName || 'BCP',
         bankAccountNumber: d.bankAccountNumber || null,
         bankCci: d.bankCci || null,
+        ctsBankName: d.ctsBankName || d.bankName || 'BCP',
+        ctsAccountNumber: d.ctsAccountNumber || null,
+        ctsCci: d.ctsCci || null,
       },
     });
 
@@ -723,6 +732,9 @@ const updateEmployeeSchema = z.object({
   bankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+  ctsBankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+  ctsAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+  ctsCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
 });
 
 // PUT /api/v1/tenant/employees/:id (Editar colaborador)
@@ -825,6 +837,9 @@ router.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'), async (r
         bankName: d.bankName !== undefined ? d.bankName : existing.bankName,
         bankAccountNumber: d.bankAccountNumber !== undefined ? d.bankAccountNumber : existing.bankAccountNumber,
         bankCci: d.bankCci !== undefined ? d.bankCci : existing.bankCci,
+        ctsBankName: d.ctsBankName !== undefined ? d.ctsBankName : (existing as any).ctsBankName,
+        ctsAccountNumber: d.ctsAccountNumber !== undefined ? d.ctsAccountNumber : (existing as any).ctsAccountNumber,
+        ctsCci: d.ctsCci !== undefined ? d.ctsCci : (existing as any).ctsCci,
       },
     });
 
@@ -1855,11 +1870,12 @@ router.get('/benefits/summary', requireModuleAccess('payroll', 'READ'), async (r
       return;
     }
 
-    const [settings, benefitRuns, vacations] = await Promise.all([
+    const [settings, rawBenefitRuns, vacations] = await Promise.all([
       getEffectiveTenantSettings(tenantId),
       BenefitsService.getStoredBenefitRuns(tenantId),
       BenefitsService.computeVacationsSummary(tenantId, await getEffectiveTenantSettings(tenantId)),
     ]);
+    const benefitRuns = await BenefitsService.syncLiveBankAccountsOnCtsRuns(tenantId, rawBenefitRuns);
 
     res.json({
       success: true,
@@ -1926,6 +1942,61 @@ router.post('/benefits/cts/calculate', requireModuleAccess('payroll', 'TOTAL'), 
   } catch (error: any) {
     console.error('Error al calcular CTS:', error);
     res.status(500).json({ success: false, message: error.message || 'Error al calcular la CTS semestral.' });
+  }
+});
+
+// POST /api/v1/tenant/benefits/cts/close - Cierre oficial de lote CTS con validación preventiva obligatoria de cuentas CTS / CCI
+router.post('/benefits/cts/close', requireModuleAccess('payroll', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const year = Math.min(2099, Math.max(2020, parseInt(String(req.body?.year || new Date().getFullYear()), 10) || new Date().getFullYear()));
+    const semester: 'MAY' | 'NOV' = req.body?.semester === 'MAY' ? 'MAY' : 'NOV';
+
+    const result = await BenefitsService.closeCtsRun({
+      tenantId,
+      year,
+      semester,
+      closedBy: req.user?.email || 'system',
+    });
+
+    if (!result.ok) {
+      res.status(400).json({
+        success: false,
+        code: result.missingAccounts.length > 0 ? 'MISSING_CTS_ACCOUNTS' : 'CTS_NOT_CALCULATED',
+        message: result.message,
+        missingAccounts: result.missingAccounts,
+      });
+      return;
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'CTS_LOT_CLOSED',
+        resource: 'BENEFITS',
+        details: JSON.stringify({ periodCode: result.run.periodCode, totalNetToPay: result.run.totals.totalNetToPay, eligible: result.run.totals.eligibleEmployees }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: `Lote ${result.run.periodCode} cerrado y validado para envío bancario.`,
+      data: {
+        run: result.run,
+        ctsRuns: result.allRuns.filter((r) => r.type === 'CTS'),
+      },
+    });
+  } catch (error: any) {
+    console.error('Error al cerrar lote CTS:', error);
+    res.status(500).json({ success: false, message: 'Error al validar y cerrar el lote CTS.' });
   }
 });
 
