@@ -8,6 +8,7 @@ import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/serv
 import { BiometricVisionService } from './core/services/biometric-vision.service';
 import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
+import { addStyledExcelSheet, downloadExcelWorkbook } from './core/utils/excel-export.util';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
@@ -3404,41 +3405,54 @@ export class App implements OnInit {
     });
   }
 
-  exportAdvancesToExcel(): void {
+  async exportAdvancesToExcel(): Promise<void> {
     const list = this.filteredAdvances();
     if (list.length === 0) {
       this.alertService.error('Sin Datos', 'No hay registros de adelantos para exportar.');
       return;
     }
-    const headers = [
-      'CÓDIGO', 'FECHA', 'DNI', 'COLABORADOR', 'CARGO', 'MONTO (S/)', 'MÉTODO DE PAGO', 'BANCO', 'MOTIVO / CONCEPTO', 'ESTADO', 'FECHA DESCUENTO', 'DESCONTADO EN', 'OBSERVACIONES'
-    ];
-    const rows = list.map(a => [
-      a.code,
-      a.date,
-      a.employeeDocument,
-      a.employeeName,
-      a.employeePosition || '',
-      a.amount,
-      a.paymentMethod,
-      a.bankName || '',
-      a.reason,
-      a.status === 'PENDING' ? 'PENDIENTE' : a.status === 'DEDUCTED' ? 'DESCONTADO' : 'ANULADO',
-      a.deductedAt || '',
-      a.deductedIn || '',
-      a.notes || ''
-    ]);
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      ['PÍO RICO - REPORTE DE ADELANTOS DE SUELDO'],
-      [`Generado el: ${new Date().toLocaleString()}`],
-      [],
-      headers,
-      ...rows
-    ]);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Adelantos');
-    XLSX.writeFile(workbook, `PioRico_Adelantos_${getLocalTodayDateStr()}.xlsx`);
-    this.alertService.success('Exportación Exitosa', 'El archivo Excel de adelantos se ha descargado.');
+    const tenant = this.currentTenant();
+    const wb = new Workbook();
+    addStyledExcelSheet(wb, {
+      sheetName: 'Adelantos de Sueldo',
+      companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
+      reportTitle: 'REPORTE OFICIAL DE ADELANTOS DE SUELDO Y DESCUENTOS',
+      subtitle: `Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Total registros: ${list.length}`,
+      accentColorArgb: 'FF1E3A8A',
+      footerLabel: `TOTAL ADELANTOS (${list.length})`,
+      columns: [
+        { header: 'CÓDIGO', format: 'center', minWidth: 12 },
+        { header: 'FECHA', format: 'center', minWidth: 12 },
+        { header: 'DNI', format: 'center', minWidth: 12 },
+        { header: 'COLABORADOR', format: 'text', minWidth: 28 },
+        { header: 'CARGO', format: 'text', minWidth: 20 },
+        { header: 'MONTO (S/)', format: 'currency', minWidth: 14, sumInFooter: true },
+        { header: 'MÉTODO PAGO', format: 'center', minWidth: 15 },
+        { header: 'BANCO', format: 'center', minWidth: 14 },
+        { header: 'MOTIVO / CONCEPTO', format: 'text', minWidth: 26, wrapText: true },
+        { header: 'ESTADO', format: 'center', minWidth: 14 },
+        { header: 'F. DESCUENTO', format: 'center', minWidth: 14 },
+        { header: 'DESCONTADO EN', format: 'center', minWidth: 16 },
+        { header: 'OBSERVACIONES', format: 'text', minWidth: 24, wrapText: true },
+      ],
+      rows: list.map(a => [
+        a.code,
+        a.date,
+        a.employeeDocument,
+        a.employeeName,
+        a.employeePosition || '',
+        Number(a.amount) || 0,
+        a.paymentMethod,
+        a.bankName || '',
+        a.reason,
+        a.status === 'PENDING' ? 'PENDIENTE' : a.status === 'DEDUCTED' ? 'DESCONTADO' : 'ANULADO',
+        a.deductedAt || '',
+        a.deductedIn || '',
+        a.notes || '',
+      ]),
+    });
+    await downloadExcelWorkbook(wb, `PioRico_Adelantos_${getLocalTodayDateStr()}.xlsx`);
+    this.alertService.success('Exportación Exitosa', 'El archivo Excel corporativo de adelantos se ha descargado.');
   }
 
   // Métodos CRUD Vales
@@ -3600,43 +3614,58 @@ export class App implements OnInit {
     });
   }
 
-  exportValesToExcel(): void {
+  async exportValesToExcel(): Promise<void> {
     const list = this.filteredVales();
     if (list.length === 0) {
       this.alertService.error('Sin Datos', 'No hay registros de vales para exportar.');
       return;
     }
-    const headers = [
-      'CÓDIGO', 'FECHA', 'TIPO DE VALE', 'ASOCIADO A COLABORADOR', 'BENEFICIARIO / COLABORADOR', 'DNI', 'CARGO', 'DESCONTABLE EN LIQUIDACIÓN', 'MONTO (S/)', 'AUTORIZADO POR', 'MOTIVO / CONCEPTO', 'ESTADO', 'FECHA DESCUENTO', 'DESCONTADO EN', 'OBSERVACIONES'
-    ];
-    const rows = list.map(v => [
-      v.code,
-      v.date,
-      v.typeName,
-      v.hasEmployee ? 'SÍ' : 'NO',
-      v.hasEmployee ? (v.employeeName || '') : (v.beneficiaryDescription || ''),
-      v.hasEmployee ? (v.employeeDocument || '') : '',
-      v.hasEmployee ? (v.employeePosition || '') : '',
-      v.isDeductibleFromLiquidation ? 'SÍ' : 'NO',
-      v.amount,
-      v.authorizedBy,
-      v.reason,
-      v.status === 'PENDING' ? 'PENDIENTE' : v.status === 'DEDUCTED' ? 'DESCONTADO' : 'ANULADO',
-      v.deductedAt || '',
-      v.deductedIn || '',
-      v.notes || ''
-    ]);
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      ['PÍO RICO - CONTROL DE VALES Y CONSUMOS'],
-      [`Generado el: ${new Date().toLocaleString()}`],
-      [],
-      headers,
-      ...rows
-    ]);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Vales');
-    XLSX.writeFile(workbook, `PioRico_Vales_${getLocalTodayDateStr()}.xlsx`);
-    this.alertService.success('Exportación Exitosa', 'El archivo Excel de vales se ha descargado.');
+    const tenant = this.currentTenant();
+    const wb = new Workbook();
+    addStyledExcelSheet(wb, {
+      sheetName: 'Control de Vales',
+      companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
+      reportTitle: 'CONTROL OFICIAL DE VALES Y CONSUMOS INTERNOS',
+      subtitle: `Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Total registros: ${list.length}`,
+      accentColorArgb: 'FF0F766E',
+      footerLabel: `TOTAL VALES (${list.length})`,
+      columns: [
+        { header: 'CÓDIGO', format: 'center', minWidth: 12 },
+        { header: 'FECHA', format: 'center', minWidth: 12 },
+        { header: 'TIPO DE VALE', format: 'text', minWidth: 20 },
+        { header: 'EN PLANILLA', format: 'center', minWidth: 12 },
+        { header: 'BENEFICIARIO / COLABORADOR', format: 'text', minWidth: 28 },
+        { header: 'DNI', format: 'center', minWidth: 12 },
+        { header: 'CARGO', format: 'text', minWidth: 18 },
+        { header: 'DESCONTABLE', format: 'center', minWidth: 13 },
+        { header: 'MONTO (S/)', format: 'currency', minWidth: 14, sumInFooter: true },
+        { header: 'AUTORIZADO POR', format: 'text', minWidth: 20 },
+        { header: 'MOTIVO / CONCEPTO', format: 'text', minWidth: 26, wrapText: true },
+        { header: 'ESTADO', format: 'center', minWidth: 14 },
+        { header: 'F. DESCUENTO', format: 'center', minWidth: 14 },
+        { header: 'DESCONTADO EN', format: 'center', minWidth: 16 },
+        { header: 'OBSERVACIONES', format: 'text', minWidth: 24, wrapText: true },
+      ],
+      rows: list.map(v => [
+        v.code,
+        v.date,
+        v.typeName,
+        v.hasEmployee ? 'SÍ' : 'NO',
+        v.hasEmployee ? (v.employeeName || '') : (v.beneficiaryDescription || ''),
+        v.hasEmployee ? (v.employeeDocument || '') : '',
+        v.hasEmployee ? (v.employeePosition || '') : '',
+        v.isDeductibleFromLiquidation ? 'SÍ' : 'NO',
+        Number(v.amount) || 0,
+        v.authorizedBy,
+        v.reason,
+        v.status === 'PENDING' ? 'PENDIENTE' : v.status === 'DEDUCTED' ? 'DESCONTADO' : 'ANULADO',
+        v.deductedAt || '',
+        v.deductedIn || '',
+        v.notes || '',
+      ]),
+    });
+    await downloadExcelWorkbook(wb, `PioRico_Vales_${getLocalTodayDateStr()}.xlsx`);
+    this.alertService.success('Exportación Exitosa', 'El archivo Excel corporativo de vales se ha descargado.');
   }
 
   // Toggle para aplicar o no deducciones de adelantos y vales al liquidar
@@ -3656,7 +3685,7 @@ export class App implements OnInit {
     this.fetchSettlementPreview();
   }
 
-  exportControlToExcel(): void {
+  async exportControlToExcel(): Promise<void> {
     const tab = this.controlTab();
     const date = this.controlDate();
     const records = this.currentControlRecords();
@@ -3666,56 +3695,55 @@ export class App implements OnInit {
       return;
     }
 
-    const headers = [
-      '#',
-      'FECHA',
-      'CATEGORÍA',
-      'PRODUCTO',
-      'TURNO',
-      'S. INICIAL',
-      'LLEGADAS / PROD.',
-      'TOTAL DISP.',
-      'S. FINAL',
-      'CONSUMO REAL',
-      'VENTA TIENDA',
-      'VENTA DELIVERY',
-      'VENTAS TOTALES',
-      'DIFERENCIA / MERMA',
-      'SUPERVISOR',
-      'OBSERVACIONES'
-    ];
+    const tenant = this.currentTenant();
+    const wb = new Workbook();
+    addStyledExcelSheet(wb, {
+      sheetName: `Control_${tab}`,
+      companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
+      reportTitle: `REPORTE DE CONTROL OPERATIVO DIARIO — ÁREA: ${tab.toUpperCase()}`,
+      subtitle: `Fecha de jornada: ${date} | Registros evaluados: ${records.length}`,
+      accentColorArgb: 'FF1E3A8A',
+      footerLabel: `TOTALES (${records.length} ítems)`,
+      columns: [
+        { header: '#', format: 'integer', minWidth: 6 },
+        { header: 'FECHA', format: 'center', minWidth: 12 },
+        { header: 'CATEGORÍA', format: 'center', minWidth: 14 },
+        { header: 'PRODUCTO', format: 'text', minWidth: 26 },
+        { header: 'TURNO', format: 'center', minWidth: 15 },
+        { header: 'S. INICIAL', format: 'decimal', minWidth: 12, sumInFooter: true },
+        { header: 'LLEGADAS / PROD.', format: 'decimal', minWidth: 15, sumInFooter: true },
+        { header: 'TOTAL DISP.', format: 'decimal', minWidth: 13, sumInFooter: true },
+        { header: 'S. FINAL', format: 'decimal', minWidth: 12, sumInFooter: true },
+        { header: 'CONSUMO REAL', format: 'decimal', minWidth: 14, sumInFooter: true },
+        { header: 'VENTA TIENDA', format: 'decimal', minWidth: 14, sumInFooter: true },
+        { header: 'VENTA DELIVERY', format: 'decimal', minWidth: 15, sumInFooter: true },
+        { header: 'VENTAS TOTALES', format: 'decimal', minWidth: 15, sumInFooter: true },
+        { header: 'DIF. / MERMA', format: 'decimal', minWidth: 13, sumInFooter: true },
+        { header: 'SUPERVISOR', format: 'text', minWidth: 20 },
+        { header: 'OBSERVACIONES', format: 'text', minWidth: 26, wrapText: true },
+      ],
+      rows: records.map((r, i) => [
+        i + 1,
+        r.date,
+        r.category.toUpperCase(),
+        r.productName,
+        r.shift === 'DAY' ? 'TURNO DÍA' : 'TURNO NOCHE',
+        Number(r.initialStock) || 0,
+        Number(r.production) || 0,
+        Number(r.totalStock) || 0,
+        Number(r.finalStock) || 0,
+        Number(r.realConsumption) || 0,
+        Number(r.salesStore) || 0,
+        Number(r.salesDelivery) || 0,
+        Number(r.totalSales) || 0,
+        Number(r.difference) || 0,
+        r.supervisor || '',
+        r.notes || '',
+      ]),
+    });
 
-    const data = records.map((r, i) => [
-      i + 1,
-      r.date,
-      r.category.toUpperCase(),
-      r.productName,
-      r.shift === 'DAY' ? 'TURNO DÍA' : 'TURNO NOCHE',
-      r.initialStock,
-      r.production,
-      r.totalStock,
-      r.finalStock,
-      r.realConsumption,
-      r.salesStore,
-      r.salesDelivery,
-      r.totalSales,
-      r.difference,
-      r.supervisor || '',
-      r.notes || ''
-    ]);
-
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      [`REPORTE DE CONTROL OPERATIVO - PIO RICO`],
-      [`ÁREA: ${tab.toUpperCase()} | FECHA: ${date}`],
-      [],
-      headers,
-      ...data
-    ]);
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, `Control_${tab}`);
-    XLSX.writeFile(workbook, `Control_${tab}_${date}.xlsx`);
-    this.showToast(`Archivo Excel descargado para Control de ${tab}.`);
+    await downloadExcelWorkbook(wb, `Control_${tab}_${date}.xlsx`);
+    this.showToast(`Archivo Excel corporativo descargado para Control de ${tab}.`);
   }
 
   // ==================== MÉTODOS DEL MÓDULO DE ALMACÉN E INVENTARIO ====================
@@ -4078,65 +4106,88 @@ export class App implements OnInit {
     }
   }
 
-  exportWarehouseToExcel(): void {
+  async exportWarehouseToExcel(): Promise<void> {
     const items = this.warehouseItems();
     const movements = this.warehouseMovements();
     const today = new Date().toISOString().split('T')[0];
+    const tenant = this.currentTenant();
+    const companyHeader = `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`;
 
-    // Hoja 1: Stock Físico
-    const stockHeaders = ['CÓDIGO', 'INSUMO / PRODUCTO', 'CATEGORÍA', 'UNIDAD', 'STOCK ACTUAL', 'STOCK MÍNIMO', 'STOCK IDEAL', 'COSTO UNIT. S/', 'VALORIZACIÓN S/', 'ESTADO', 'ÚLTIMO PROVEEDOR'];
-    const stockRows = items.map(i => [
-      i.code,
-      i.name,
-      this.getCategoryLabel(i.category),
-      i.unit,
-      i.currentStock,
-      i.minStock,
-      i.idealStock,
-      i.unitCost,
-      Number((i.currentStock * i.unitCost).toFixed(2)),
-      i.status === 'OPTIMO' ? 'ÓPTIMO' : (i.status === 'POR_AGOTAR' ? 'POR AGOTAR' : 'CRÍTICO'),
-      i.lastSupplier
-    ]);
+    const wb = new Workbook();
+    addStyledExcelSheet(wb, {
+      sheetName: 'Inventario_Stock',
+      companyHeader,
+      reportTitle: 'INVENTARIO GENERAL Y VALORIZACIÓN DE STOCK DE ALMACÉN',
+      subtitle: `Fecha de emisión: ${today} | Total de ítems: ${items.length}`,
+      accentColorArgb: 'FF1E3A8A',
+      footerLabel: `TOTAL VALORIZADO (${items.length} ítems)`,
+      columns: [
+        { header: 'CÓDIGO', format: 'center', minWidth: 12 },
+        { header: 'INSUMO / PRODUCTO', format: 'text', minWidth: 28 },
+        { header: 'CATEGORÍA', format: 'text', minWidth: 18 },
+        { header: 'UNIDAD', format: 'center', minWidth: 10 },
+        { header: 'STOCK ACTUAL', format: 'decimal', minWidth: 14, sumInFooter: true },
+        { header: 'STOCK MÍNIMO', format: 'decimal', minWidth: 14 },
+        { header: 'STOCK IDEAL', format: 'decimal', minWidth: 13 },
+        { header: 'COSTO UNIT.', format: 'currency', minWidth: 14 },
+        { header: 'VALORIZACIÓN TOTAL', format: 'currency', minWidth: 18, sumInFooter: true },
+        { header: 'ESTADO', format: 'center', minWidth: 14 },
+        { header: 'ÚLTIMO PROVEEDOR', format: 'text', minWidth: 24 },
+      ],
+      rows: items.map(i => [
+        i.code,
+        i.name,
+        this.getCategoryLabel(i.category),
+        i.unit,
+        Number(i.currentStock) || 0,
+        Number(i.minStock) || 0,
+        Number(i.idealStock) || 0,
+        Number(i.unitCost) || 0,
+        Number(((Number(i.currentStock) || 0) * (Number(i.unitCost) || 0)).toFixed(2)),
+        i.status === 'OPTIMO' ? 'ÓPTIMO' : (i.status === 'POR_AGOTAR' ? 'POR AGOTAR' : 'CRÍTICO'),
+        i.lastSupplier || '',
+      ]),
+    });
 
-    const stockSheet = XLSX.utils.aoa_to_sheet([
-      ['PÍO RICO - INVENTARIO GENERAL Y STOCK DE ALMACÉN'],
-      [`Fecha de emisión: ${today} | Total de ítems: ${items.length}`],
-      [],
-      stockHeaders,
-      ...stockRows
-    ]);
+    addStyledExcelSheet(wb, {
+      sheetName: 'Kardex_Movimientos',
+      companyHeader,
+      reportTitle: 'KÁRDEX OFICIAL DE MOVIMIENTOS DE ALMACÉN',
+      subtitle: `Fecha de reporte: ${today} | Total de movimientos: ${movements.length}`,
+      accentColorArgb: 'FF0F766E',
+      footerLabel: `TOTAL MOVIMIENTOS (${movements.length})`,
+      columns: [
+        { header: 'FECHA', format: 'center', minWidth: 12 },
+        { header: 'TIPO MOVIMIENTO', format: 'text', minWidth: 22 },
+        { header: 'CÓDIGO', format: 'center', minWidth: 12 },
+        { header: 'INSUMO', format: 'text', minWidth: 26 },
+        { header: 'CANTIDAD', format: 'decimal', minWidth: 12, sumInFooter: true },
+        { header: 'UNIDAD', format: 'center', minWidth: 10 },
+        { header: 'COSTO UNIT.', format: 'currency', minWidth: 14 },
+        { header: 'TOTAL', format: 'currency', minWidth: 15, sumInFooter: true },
+        { header: 'N° DOCUMENTO / GUÍA', format: 'center', minWidth: 18 },
+        { header: 'DESTINO / PROVEEDOR', format: 'text', minWidth: 24 },
+        { header: 'RESPONSABLE', format: 'text', minWidth: 20 },
+        { header: 'OBSERVACIONES', format: 'text', minWidth: 26, wrapText: true },
+      ],
+      rows: movements.map(m => [
+        m.date,
+        m.type === 'ENTRADA' ? 'ENTRADA (COMPRA)' : (m.type === 'SALIDA_PARRILLAS' ? 'SALIDA A PARRILLAS' : m.type === 'SALIDA_COCINA' ? 'SALIDA A COCINA' : m.type === 'SALIDA_BAR' ? 'SALIDA A BAR' : m.type === 'MERMA' ? 'MERMA' : 'AJUSTE'),
+        m.itemCode,
+        m.itemName,
+        Number(m.quantity) || 0,
+        m.unit,
+        Number(m.unitCost) || 0,
+        Number(m.totalCost) || 0,
+        m.documentNumber || '',
+        m.destinationOrSupplier || '',
+        m.responsible || '',
+        m.notes || '',
+      ]),
+    });
 
-    // Hoja 2: Kárdex de Movimientos
-    const movHeaders = ['FECHA', 'TIPO MOVIMIENTO', 'CÓDIGO', 'INSUMO', 'CANTIDAD', 'UNIDAD', 'COSTO UNIT. S/', 'TOTAL S/', 'N° DOCUMENTO / GUÍA', 'DESTINO / PROVEEDOR', 'RESPONSABLE', 'OBSERVACIONES'];
-    const movRows = movements.map(m => [
-      m.date,
-      m.type === 'ENTRADA' ? 'ENTRADA (COMPRA)' : (m.type === 'SALIDA_PARRILLAS' ? 'SALIDA A PARRILLAS' : m.type === 'SALIDA_COCINA' ? 'SALIDA A COCINA' : m.type === 'SALIDA_BAR' ? 'SALIDA A BAR' : m.type === 'MERMA' ? 'MERMA' : 'AJUSTE'),
-      m.itemCode,
-      m.itemName,
-      m.quantity,
-      m.unit,
-      m.unitCost,
-      m.totalCost,
-      m.documentNumber,
-      m.destinationOrSupplier,
-      m.responsible,
-      m.notes || ''
-    ]);
-
-    const movSheet = XLSX.utils.aoa_to_sheet([
-      ['PÍO RICO - KÁRDEX OFICIAL DE MOVIMIENTOS DE ALMACÉN'],
-      [`Fecha de reporte: ${today} | Total de movimientos: ${movements.length}`],
-      [],
-      movHeaders,
-      ...movRows
-    ]);
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, stockSheet, 'Inventario_Stock');
-    XLSX.utils.book_append_sheet(workbook, movSheet, 'Kardex_Movimientos');
-    XLSX.writeFile(workbook, `PioRico_Almacen_Kardex_${today}.xlsx`);
-    this.showToast('Kárdex completo de almacén exportado a Excel.');
+    await downloadExcelWorkbook(wb, `PioRico_Almacen_Kardex_${today}.xlsx`);
+    this.showToast('Kárdex completo de almacén exportado con formato corporativo.');
   }
 
   effectiveAttendanceRecords = computed(() => {
@@ -7588,71 +7639,66 @@ export class App implements OnInit {
     }
     try {
       const wb = new Workbook();
-      const ws = wb.addWorksheet('Registro Asistencia SUNAFIL');
       const hdr = this.attendanceTenantHeader();
       const tenant = this.currentTenant();
       const razSoc = hdr?.businessName || this.editBusinessName() || tenant?.businessName || 'PÍO RICO S.A.C.';
       const ruc = hdr?.ruc || this.editRuc() || tenant?.ruc || '';
 
-      ws.addRow([`REGISTRO PERMANENTE DE CONTROL DE ASISTENCIA — D.S. N° 004-2006-TR (SUNAFIL)`]);
-      ws.addRow([`Empleador / Razón Social: ${razSoc} | RUC: ${ruc}`]);
-      ws.addRow([`Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Conservación mínima obligatoria: 5 años`]);
-      ws.addRow([]);
-      ws.addRow([
-        'FECHA',
-        'TIPO DOC.',
-        'N° DOCUMENTO',
-        'APELLIDOS Y NOMBRES',
-        'CARGO / ÁREA',
-        '1° INGRESO',
-        '2° SAL. REFRIGERIO',
-        '3° RET. REFRIGERIO',
-        '4° SALIDA JORNADA',
-        'REFRIGERIO (MIN)',
-        'TARDANZA (MIN)',
-        'SAL. ANTICIPADA (MIN)',
-        'HORAS EFECTIVAS',
-        'H. EXTRAS (25%)',
-        'H. EXTRAS (35%)',
-        'ESTADO',
-        'FUENTE / AUDITORÍA',
-      ]);
+      addStyledExcelSheet(wb, {
+        sheetName: 'Asistencia SUNAFIL',
+        companyHeader: `${razSoc} — RUC ${ruc}`,
+        reportTitle: 'REGISTRO PERMANENTE DE CONTROL DE ASISTENCIA — D.S. N° 004-2006-TR (SUNAFIL)',
+        subtitle: `Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Conservación mínima obligatoria: 5 años | Registros: ${records.length}`,
+        accentColorArgb: 'FF065F46',
+        footerLabel: `TOTALES (${records.length} marcaciones)`,
+        columns: [
+          { header: 'FECHA', format: 'center', minWidth: 12 },
+          { header: 'TIPO DOC.', format: 'center', minWidth: 11 },
+          { header: 'N° DOCUMENTO', format: 'center', minWidth: 14 },
+          { header: 'APELLIDOS Y NOMBRES', format: 'text', minWidth: 30 },
+          { header: 'CARGO / ÁREA', format: 'text', minWidth: 26 },
+          { header: '1° INGRESO', format: 'center', minWidth: 12 },
+          { header: '2° SAL. REFRIG.', format: 'center', minWidth: 14 },
+          { header: '3° RET. REFRIG.', format: 'center', minWidth: 14 },
+          { header: '4° SALIDA', format: 'center', minWidth: 12 },
+          { header: 'REFRIG. (MIN)', format: 'integer', minWidth: 13 },
+          { header: 'TARDANZA (MIN)', format: 'integer', minWidth: 14, sumInFooter: true },
+          { header: 'SAL. ANT. (MIN)', format: 'integer', minWidth: 14, sumInFooter: true },
+          { header: 'HRS. EFECTIVAS', format: 'decimal', minWidth: 14, sumInFooter: true },
+          { header: 'H. EXTRAS 25%', format: 'decimal', minWidth: 14, sumInFooter: true },
+          { header: 'H. EXTRAS 35%', format: 'decimal', minWidth: 14, sumInFooter: true },
+          { header: 'ESTADO', format: 'center', minWidth: 14 },
+          { header: 'FUENTE / AUDITORÍA', format: 'text', minWidth: 30, wrapText: true },
+        ],
+        rows: records.map((r) => {
+          const emp: any = (r as any).employee || {};
+          const ot = Number((r as any).overtimeHours) || 0;
+          const ot25 = ot > 0 ? Math.min(2, ot) : 0;
+          const ot35 = ot > 0 ? Math.max(0, ot - 2) : 0;
+          const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
+          return [
+            dateStr,
+            emp.documentType || 'DNI',
+            this.getEmployeeDni(r),
+            this.getEmployeeDisplayName(r),
+            `${emp.position || ''} (${this.getEmployeeDept(r)})`,
+            this.toLimaInputHHMM((r as any).checkIn) || '--:--',
+            this.toLimaInputHHMM((r as any).lunchOut) || '--:--',
+            this.toLimaInputHHMM((r as any).lunchReturn) || '--:--',
+            this.toLimaInputHHMM((r as any).checkOut) || '--:--',
+            Number((r as any).lunchDurationMinutes) || 0,
+            Number((r as any).lateMinutes) || 0,
+            Number((r as any).earlyLeaveMinutes) || 0,
+            Number((r as any).effectiveHours) || 0,
+            Number(ot25.toFixed(2)),
+            Number(ot35.toFixed(2)),
+            (r as any).status || 'PRESENT',
+            `${(r as any).deviceSource || 'KIOSKO'}${(r as any).notes ? ' | ' + (r as any).notes : ''}`,
+          ];
+        }),
+      });
 
-      for (const r of records) {
-        const emp: any = (r as any).employee || {};
-        const ot = Number((r as any).overtimeHours) || 0;
-        const ot25 = ot > 0 ? Math.min(2, ot) : 0;
-        const ot35 = ot > 0 ? Math.max(0, ot - 2) : 0;
-        const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
-        ws.addRow([
-          dateStr,
-          emp.documentType || 'DNI',
-          this.getEmployeeDni(r),
-          this.getEmployeeDisplayName(r),
-          `${emp.position || ''} (${this.getEmployeeDept(r)})`,
-          this.toLimaInputHHMM((r as any).checkIn) || '--:--',
-          this.toLimaInputHHMM((r as any).lunchOut) || '--:--',
-          this.toLimaInputHHMM((r as any).lunchReturn) || '--:--',
-          this.toLimaInputHHMM((r as any).checkOut) || '--:--',
-          Number((r as any).lunchDurationMinutes) || 0,
-          Number((r as any).lateMinutes) || 0,
-          Number((r as any).earlyLeaveMinutes) || 0,
-          Number((r as any).effectiveHours) || 0,
-          Number(ot25.toFixed(2)),
-          Number(ot35.toFixed(2)),
-          (r as any).status || 'PRESENT',
-          `${(r as any).deviceSource || 'KIOSKO'} ${(r as any).notes ? '| ' + (r as any).notes : ''}`,
-        ]);
-      }
-
-      const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Registro_Asistencia_SUNAFIL_${ruc || 'Empresa'}_${getLocalTodayDateStr()}.xlsx`;
-      a.click();
-      window.URL.revokeObjectURL(url);
+      await downloadExcelWorkbook(wb, `Registro_Asistencia_SUNAFIL_${ruc || 'Empresa'}_${getLocalTodayDateStr()}.xlsx`);
       this.showToast(`Registro Permanente de Asistencia SUNAFIL exportado (${records.length} filas).`, 'success');
     } catch {
       this.showToast('No se pudo exportar el Registro de Asistencia.', 'error');
@@ -14003,42 +14049,75 @@ export class App implements OnInit {
     if (!run || !run.rows?.length) return;
     try {
       const wb = new Workbook();
-      const ws = wb.addWorksheet(run.type === 'CTS' ? 'CTS Semestral' : 'Gratificaciones');
       const tenant = this.currentTenant();
-      ws.addRow([`${tenant?.businessName || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || ''}`]);
-      ws.addRow([run.periodLabel]);
-      ws.addRow([`Fecha Límite Legal: ${run.legalDeadline} | Semestre: ${run.semesterStart} al ${run.semesterEnd}`]);
-      ws.addRow([]);
+      const companyHeader = `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`;
+      const subtitle = `Fecha Límite Legal: ${run.legalDeadline} | Semestre Computable: ${run.semesterStart} al ${run.semesterEnd} | Beneficiarios: ${run.totals.eligibleEmployees}`;
 
       if (run.type === 'CTS') {
-        ws.addRow(['DNI', 'COLABORADOR', 'RÉGIMEN', 'BÁSICO', 'ASIG. FAM.', '1/6 GRATIF.', 'REM. COMPUTABLE', 'MESES', 'DÍAS', 'FALTAS (-)', 'DEPÓSITO CTS NETO', 'BANCO', 'N° CUENTA', 'OBSERVACIÓN']);
-        for (const r of run.rows) {
-          ws.addRow([
+        addStyledExcelSheet(wb, {
+          sheetName: 'CTS Semestral',
+          companyHeader,
+          reportTitle: run.periodLabel,
+          subtitle,
+          accentColorArgb: 'FF1E3A8A',
+          footerLabel: `TOTALES CTS (${run.rows.length} colab.)`,
+          columns: [
+            { header: 'DNI', format: 'center', minWidth: 12 },
+            { header: 'COLABORADOR', format: 'text', minWidth: 30 },
+            { header: 'RÉGIMEN LABORAL', format: 'text', minWidth: 24 },
+            { header: 'BÁSICO', format: 'currency', minWidth: 14, sumInFooter: true },
+            { header: 'ASIG. FAM.', format: 'currency', minWidth: 13, sumInFooter: true },
+            { header: '1/6 GRATIF.', format: 'currency', minWidth: 14, sumInFooter: true },
+            { header: 'REM. COMPUTABLE', format: 'currency', minWidth: 17, sumInFooter: true },
+            { header: 'MESES', format: 'integer', minWidth: 9 },
+            { header: 'DÍAS', format: 'integer', minWidth: 8 },
+            { header: 'FALTAS (-)', format: 'integer', minWidth: 10 },
+            { header: 'DEPÓSITO CTS NETO', format: 'currency', minWidth: 18, sumInFooter: true },
+            { header: 'BANCO', format: 'center', minWidth: 12 },
+            { header: 'N° CUENTA / CCI', format: 'text', minWidth: 22 },
+            { header: 'OBSERVACIÓN', format: 'text', minWidth: 30, wrapText: true },
+          ],
+          rows: run.rows.map(r => [
             r.documentNumber, r.fullName, r.regimeLabel, r.basicSalary, r.familyAllowance,
             r.sixthOfGratification, r.computableRemuneration, r.monthsComputed, r.daysComputed,
-            r.absentDaysDeducted, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci, r.observation,
-          ]);
-        }
+            r.absentDaysDeducted, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci || '', r.observation,
+          ]),
+        });
       } else {
-        ws.addRow(['DNI', 'COLABORADOR', 'RÉGIMEN', 'SALUD', 'BÁSICO', 'ASIG. FAM.', 'BASE COMP.', 'MESES COMP.', 'FALTAS (-)', 'GRATIF. BASE', 'BONO EXT. (9%/6.75%)', 'TOTAL A PAGAR', 'BANCO', 'N° CUENTA', 'OBSERVACIÓN']);
-        for (const r of run.rows) {
-          ws.addRow([
+        addStyledExcelSheet(wb, {
+          sheetName: 'Gratificaciones',
+          companyHeader,
+          reportTitle: run.periodLabel,
+          subtitle,
+          accentColorArgb: 'FF065F46',
+          footerLabel: `TOTALES GRATIFICACIÓN (${run.rows.length} colab.)`,
+          columns: [
+            { header: 'DNI', format: 'center', minWidth: 12 },
+            { header: 'COLABORADOR', format: 'text', minWidth: 30 },
+            { header: 'RÉGIMEN LABORAL', format: 'text', minWidth: 24 },
+            { header: 'SALUD', format: 'center', minWidth: 11 },
+            { header: 'BÁSICO', format: 'currency', minWidth: 14, sumInFooter: true },
+            { header: 'ASIG. FAM.', format: 'currency', minWidth: 13, sumInFooter: true },
+            { header: 'BASE COMPUTABLE', format: 'currency', minWidth: 17, sumInFooter: true },
+            { header: 'MESES COMP.', format: 'integer', minWidth: 12 },
+            { header: 'FALTAS (-)', format: 'integer', minWidth: 10 },
+            { header: 'GRATIF. BASE', format: 'currency', minWidth: 15, sumInFooter: true },
+            { header: 'BONO EXT. (9%/6.75%)', format: 'currency', minWidth: 18, sumInFooter: true },
+            { header: 'TOTAL A PAGAR', format: 'currency', minWidth: 16, sumInFooter: true },
+            { header: 'BANCO', format: 'center', minWidth: 12 },
+            { header: 'N° CUENTA / CCI', format: 'text', minWidth: 22 },
+            { header: 'OBSERVACIÓN', format: 'text', minWidth: 30, wrapText: true },
+          ],
+          rows: run.rows.map(r => [
             r.documentNumber, r.fullName, r.regimeLabel, r.healthSystem, r.basicSalary, r.familyAllowance,
             r.computableRemuneration, r.monthsComputed, r.absentDaysDeducted, r.grossAmount,
-            r.extraordinaryBonusAmount, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci, r.observation,
-          ]);
-        }
+            r.extraordinaryBonusAmount, r.netToPay, r.bankName, r.bankAccountNumber || r.bankCci || '', r.observation,
+          ]),
+        });
       }
 
-      const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${run.periodCode}_${(tenant?.tradeName || 'PioRico').replace(/\s+/g, '_')}.xlsx`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-      this.showToast(`Excel ${run.periodCode} descargado correctamente.`, 'success');
+      await downloadExcelWorkbook(wb, `${run.periodCode}_${(tenant?.tradeName || 'PioRico').replace(/\s+/g, '_')}.xlsx`);
+      this.showToast(`Excel corporativo ${run.periodCode} descargado correctamente.`, 'success');
     } catch {
       this.showToast('No se pudo generar el archivo Excel.', 'error');
     }
@@ -14049,27 +14128,37 @@ export class App implements OnInit {
     if (!list.length) return;
     try {
       const wb = new Workbook();
-      const ws = wb.addWorksheet('Kárdex Vacacional');
       const tenant = this.currentTenant();
-      ws.addRow([`${tenant?.businessName || 'PÍO RICO S.A.C.'} — Control Vacacional (D. Leg. 713)`]);
-      ws.addRow([]);
-      ws.addRow(['DNI', 'COLABORADOR', 'CARGO', 'INGRESO', 'RÉGIMEN', 'DERECHO/AÑO', 'DÍAS GANADOS', 'DÍAS GOZADOS', 'SALDO DISPONIBLE', 'TRUNCAS (DÍAS)', 'JORNAL DIARIO', 'PROVISIÓN BRUTA', 'ALERTA TRIPLE']);
-      for (const r of list) {
-        ws.addRow([
+      addStyledExcelSheet(wb, {
+        sheetName: 'Kárdex Vacacional',
+        companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
+        reportTitle: 'KÁRDEX Y PROVISIÓN DE VACACIONES (D. LEG. N° 713 / D. LEG. 1086)',
+        subtitle: `Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Colaboradores activos: ${list.length}`,
+        accentColorArgb: 'FF1E3A8A',
+        footerLabel: `TOTAL PROVISIÓN VACACIONAL (${list.length})`,
+        columns: [
+          { header: 'DNI', format: 'center', minWidth: 12 },
+          { header: 'COLABORADOR', format: 'text', minWidth: 30 },
+          { header: 'CARGO', format: 'text', minWidth: 20 },
+          { header: 'F. INGRESO', format: 'center', minWidth: 12 },
+          { header: 'RÉGIMEN LABORAL', format: 'text', minWidth: 24 },
+          { header: 'DERECHO / AÑO', format: 'integer', minWidth: 14 },
+          { header: 'DÍAS GANADOS', format: 'integer', minWidth: 14, sumInFooter: true },
+          { header: 'DÍAS GOZADOS', format: 'integer', minWidth: 14, sumInFooter: true },
+          { header: 'SALDO DISPONIBLE', format: 'integer', minWidth: 16, sumInFooter: true },
+          { header: 'TRUNCAS (DÍAS)', format: 'decimal', minWidth: 15, sumInFooter: true },
+          { header: 'JORNAL DIARIO', format: 'currency', minWidth: 15 },
+          { header: 'PROVISIÓN BRUTA', format: 'currency', minWidth: 17, sumInFooter: true },
+          { header: 'ALERTA TRIPLE', format: 'center', minWidth: 15 },
+        ],
+        rows: list.map(r => [
           r.documentNumber, r.fullName, r.position, r.hireDate, r.regimeLabel,
           r.annualEntitlement, r.earnedFullPeriodDays, r.takenDays, r.availableDays,
           r.truncatedAccruedDays, r.dailyRate, r.totalLiabilityGross, r.tripleRisk ? 'RIESGO TRIPLE' : 'Al día',
-        ]);
-      }
-      const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Kardex_Vacaciones_${(tenant?.tradeName || 'PioRico').replace(/\s+/g, '_')}.xlsx`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-      this.showToast('Kárdex vacacional exportado a Excel.', 'success');
+        ]),
+      });
+      await downloadExcelWorkbook(wb, `Kardex_Vacaciones_${(tenant?.tradeName || 'PioRico').replace(/\s+/g, '_')}.xlsx`);
+      this.showToast('Kárdex vacacional exportado con formato corporativo.', 'success');
     } catch {
       this.showToast('No se pudo exportar el Kárdex vacacional.', 'error');
     }
