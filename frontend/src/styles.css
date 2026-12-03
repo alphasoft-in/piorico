@@ -1,6 +1,10 @@
 @import 'sweetalert2/dist/sweetalert2.min.css';
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* Regla Universal de Tipografía: Idéntica a 'Empresas Inquilinas (Tenants)' para todo texto y número */
 *, *::before, *::after {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;

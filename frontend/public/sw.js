@@ -1,11 +1,37 @@
 // Service Worker PWA para Pío Rico RRHH — Soporte Kiosko Tablet / Móvil Offline
-const CACHE_NAME = 'piorico-rrhh-v4';
+const CACHE_NAME = 'piorico-rrhh-v5';
 const PRECACHE_URLS = [
   '/index.html',
+  '/kiosko',
+  '/runtime-config.js',
   '/favicon.ico',
   '/kiosk-manifest.webmanifest',
-  '/icon.svg'
+  '/icon.svg',
 ];
+
+function isValidAssetResponse(pathname, response) {
+  if (!response || response.status !== 200) return false;
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if ((pathname.endsWith('.css') || pathname.endsWith('.js') || pathname.endsWith('.mjs')) && contentType.includes('text/html')) {
+    return false;
+  }
+  return true;
+}
+
+function precacheHtmlAssets(htmlText, cache) {
+  const assetMatches = htmlText.match(/(?:href|src)="(\/?(?:styles|main|polyfills|scripts|chunk)[^"]+\.(?:css|js|mjs))"/gi) || [];
+  for (const attr of assetMatches) {
+    const raw = attr.replace(/^(?:href|src)="/i, '').replace(/"$/, '');
+    const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+    fetch(normalized)
+      .then((res) => {
+        if (isValidAssetResponse(normalized, res)) {
+          cache.put(normalized, res).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -36,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
 
-  // Solo cachear peticiones GET del mismo origen que no sean /api/ ni lleven tokens sensibles en query (?enroll=)
+  // Solo cachear peticiones GET del mismo origen que no sean /api/
   if (
     req.method !== 'GET' ||
     url.origin !== self.location.origin ||
@@ -45,16 +71,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const hasEnrollToken = url.searchParams.has('enroll');
+  const hasEnrollToken = url.searchParams.has('enroll') || url.searchParams.has('k');
 
-  // Network-first con fallback a cache para navegación y recursos estáticos
+  // Network-first con validación de Content-Type y fallback offline
   event.respondWith(
     fetch(req)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && !hasEnrollToken) {
+        if (isValidAssetResponse(url.pathname, networkResponse) && !hasEnrollToken) {
           const responseClone = networkResponse.clone();
+          const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(req, responseClone).catch(() => {});
+            if (req.mode === 'navigate' && contentType.includes('text/html')) {
+              networkResponse.clone().text().then((html) => precacheHtmlAssets(html, cache)).catch(() => {});
+            }
           });
         }
         return networkResponse;
@@ -65,7 +95,7 @@ self.addEventListener('fetch', (event) => {
             return cachedResponse;
           }
           if (req.mode === 'navigate') {
-            return caches.match('/index.html');
+            return caches.match('/kiosko').then((kRes) => kRes || caches.match('/index.html'));
           }
         });
       })
