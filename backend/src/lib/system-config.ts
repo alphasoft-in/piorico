@@ -279,6 +279,21 @@ export interface KioskPendingEnrollment {
   expiresAt: string;
 }
 
+export interface AfpRateItem {
+  fondo: number;    // % ej. 10.0
+  seguro: number;   // % ej. 1.37
+  comision: number; // % flujo ej. 1.55
+}
+
+export type AfpRatesMap = Record<'INTEGRA' | 'PRIMA' | 'PROFUTURO' | 'HABITAT', AfpRateItem>;
+
+export const DEFAULT_AFP_RATES: AfpRatesMap = {
+  INTEGRA: { fondo: 10.0, seguro: 1.37, comision: 1.55 },
+  PRIMA: { fondo: 10.0, seguro: 1.37, comision: 1.60 },
+  PROFUTURO: { fondo: 10.0, seguro: 1.37, comision: 1.69 },
+  HABITAT: { fondo: 10.0, seguro: 1.37, comision: 1.47 },
+};
+
 export interface TenantOperationalSettings {
   logoUrl: string;
   legalRepName: string;
@@ -288,8 +303,13 @@ export interface TenantOperationalSettings {
   asigFam: number;
   uit: number;
   essaludPct: number;
+  epsCreditPct: number;
+  essaludAgrarioPct: number;
+  agrarianBetaPct: number;
   onpPct: number;
   vidaLeyPct: number;
+  sctrPct: number;
+  afpRates: AfpRatesMap;
   workingDays: number;
   weeklyHours: number;
   graceMinutes: number;
@@ -322,8 +342,18 @@ export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
   asigFam: 123.0,
   uit: 5500.0,
   essaludPct: 9.0,
+  epsCreditPct: 2.25,
+  essaludAgrarioPct: 6.0,
+  agrarianBetaPct: 30.0,
   onpPct: 13.0,
   vidaLeyPct: 0.7,
+  sctrPct: 1.23,
+  afpRates: {
+    INTEGRA: { ...DEFAULT_AFP_RATES.INTEGRA },
+    PRIMA: { ...DEFAULT_AFP_RATES.PRIMA },
+    PROFUTURO: { ...DEFAULT_AFP_RATES.PROFUTURO },
+    HABITAT: { ...DEFAULT_AFP_RATES.HABITAT },
+  },
   workingDays: 30,
   weeklyHours: 48,
   graceMinutes: 15,
@@ -379,8 +409,33 @@ function getExistingSettingsFilePath(tenantId: string): string | null {
   return null;
 }
 
+export function getPensionRatesDecimalMap(settings: Pick<TenantOperationalSettings, 'onpPct' | 'afpRates'>): Record<string, { fondo: number; seguro: number; comision: number }> {
+  const onpDecimal = (Number(settings.onpPct) || 13.0) / 100;
+  const src = settings.afpRates || DEFAULT_AFP_RATES;
+  const norm = (k: keyof AfpRatesMap) => ({
+    fondo: (Number(src[k]?.fondo ?? DEFAULT_AFP_RATES[k].fondo) || 10.0) / 100,
+    seguro: (Number(src[k]?.seguro ?? DEFAULT_AFP_RATES[k].seguro) || 1.37) / 100,
+    comision: (Number(src[k]?.comision ?? DEFAULT_AFP_RATES[k].comision) || 0) / 100,
+  });
+  return {
+    ONP: { fondo: onpDecimal, seguro: 0, comision: 0 },
+    INTEGRA: norm('INTEGRA'),
+    PRIMA: norm('PRIMA'),
+    PROFUTURO: norm('PROFUTURO'),
+    HABITAT: norm('HABITAT'),
+  };
+}
+
 export async function getEffectiveTenantSettings(tenantId: string): Promise<TenantOperationalSettings> {
-  const settings: TenantOperationalSettings = { ...DEFAULT_TENANT_SETTINGS };
+  const settings: TenantOperationalSettings = {
+    ...DEFAULT_TENANT_SETTINGS,
+    afpRates: {
+      INTEGRA: { ...DEFAULT_AFP_RATES.INTEGRA },
+      PRIMA: { ...DEFAULT_AFP_RATES.PRIMA },
+      PROFUTURO: { ...DEFAULT_AFP_RATES.PROFUTURO },
+      HABITAT: { ...DEFAULT_AFP_RATES.HABITAT },
+    },
+  };
   const dbSettingsKey = `TENANT_SETTINGS_${tenantId}`;
   let hasSavedSettings = false;
 
@@ -393,6 +448,14 @@ export async function getEffectiveTenantSettings(tenantId: string): Promise<Tena
     if (dbRecord?.stringValue) {
       const parsed = JSON.parse(dbRecord.stringValue);
       Object.assign(settings, parsed);
+      if (parsed.afpRates && typeof parsed.afpRates === 'object') {
+        settings.afpRates = {
+          INTEGRA: { ...DEFAULT_AFP_RATES.INTEGRA, ...(parsed.afpRates.INTEGRA || {}) },
+          PRIMA: { ...DEFAULT_AFP_RATES.PRIMA, ...(parsed.afpRates.PRIMA || {}) },
+          PROFUTURO: { ...DEFAULT_AFP_RATES.PROFUTURO, ...(parsed.afpRates.PROFUTURO || {}) },
+          HABITAT: { ...DEFAULT_AFP_RATES.HABITAT, ...(parsed.afpRates.HABITAT || {}) },
+        };
+      }
       hasSavedSettings = true;
     }
   } catch {
@@ -452,7 +515,18 @@ export async function saveTenantOperationalSettings(
   partial: Partial<TenantOperationalSettings>
 ): Promise<TenantOperationalSettings> {
   const current = await getEffectiveTenantSettings(tenantId);
-  const updated: TenantOperationalSettings = { ...current, ...partial };
+  const updated: TenantOperationalSettings = {
+    ...current,
+    ...partial,
+    afpRates: partial.afpRates
+      ? {
+          INTEGRA: { ...current.afpRates.INTEGRA, ...(partial.afpRates.INTEGRA || {}) },
+          PRIMA: { ...current.afpRates.PRIMA, ...(partial.afpRates.PRIMA || {}) },
+          PROFUTURO: { ...current.afpRates.PROFUTURO, ...(partial.afpRates.PROFUTURO || {}) },
+          HABITAT: { ...current.afpRates.HABITAT, ...(partial.afpRates.HABITAT || {}) },
+        }
+      : current.afpRates,
+  };
   const dbSettingsKey = `TENANT_SETTINGS_${tenantId}`;
 
   // 1. Persistir configuración integral en PostgreSQL (seguro para Render/Vercel/Cloud)

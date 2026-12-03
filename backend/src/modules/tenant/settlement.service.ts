@@ -328,9 +328,11 @@ export class SettlementService {
     const computableForCts = Math.round((principalMonthly + sixthOfGratification) * 100) / 100;
 
     // Factor según Régimen Laboral
-    const isMicro = employee.regime === 'REMYPE_MICRO';
-    const isSmall = employee.regime === 'REMYPE_PEQUENA';
-    const regimeMultiplierCtsGrati = isMicro ? 0 : (isSmall ? 0.50 : 1.0);
+    const empReg = String(employee.regime || 'DL_728').toUpperCase();
+    const isMicro = empReg === 'REMYPE_MICRO';
+    const isSmall = empReg === 'REMYPE_PEQUENA' || empReg === 'REMYPE';
+    const isAgrarianDaily = (empReg === 'AGRARIO_LEY_31110' || empReg.includes('AGRAR')) && employee.agrarianDailyBenefits !== false;
+    const regimeMultiplierCtsGrati = (isMicro || isAgrarianDaily) ? 0 : (isSmall ? 0.50 : 1.0);
     const regimeMultiplierVac = (isMicro || isSmall) ? 0.50 : 1.0;
 
     // 3. CTS Trunca (D. Leg. 650)

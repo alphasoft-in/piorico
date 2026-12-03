@@ -21,6 +21,8 @@ import {
   getEffectiveTenantSettings,
   saveTenantOperationalSettings,
   ensureKioskDeviceSecret,
+  getPensionRatesDecimalMap,
+  TenantOperationalSettings,
 } from '../../lib/system-config.js';
 import {
   ensureAndGetShifts,
@@ -532,11 +534,16 @@ const createEmployeeSchema = z.object({
   contractType: z.string().default('01'),
   hireDate: z.string().optional(),
   basicSalary: z.coerce.number().min(1230, 'El sueldo básico debe ser al menos la RMV (S/ 1,230)'),
+  fixedBonus: z.coerce.number().min(0).default(0),
+  fixedCommission: z.coerce.number().min(0).default(0),
+  mobilityAllowance: z.coerce.number().min(0).default(0),
+  agrarianDailyBenefits: z.boolean().default(true),
   pensionSystem: z.string().default('ONP'),
   cuspp: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   afpCommissionType: z.string().default('MIXTA'),
   healthSystem: z.string().default('ESSALUD'),
   hasLifeInsurance: z.boolean().default(true),
+  hasSctr: z.boolean().default(false),
   bankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
@@ -627,12 +634,17 @@ router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req:
         contractType: d.contractType,
         hireDate: d.hireDate ? new Date(d.hireDate) : new Date(),
         basicSalary: d.basicSalary,
+        fixedBonus: d.fixedBonus,
+        fixedCommission: d.fixedCommission,
+        mobilityAllowance: d.mobilityAllowance,
+        agrarianDailyBenefits: d.agrarianDailyBenefits,
         status: 'ACTIVE',
         pensionSystem: d.pensionSystem,
         cuspp: d.cuspp || null,
         afpCommissionType: d.afpCommissionType,
         healthSystem: d.healthSystem,
         hasLifeInsurance: d.hasLifeInsurance,
+        hasSctr: d.hasSctr,
         bankName: d.bankName || 'BCP',
         bankAccountNumber: d.bankAccountNumber || null,
         bankCci: d.bankCci || null,
@@ -643,12 +655,20 @@ router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req:
         maternalSurname: d.maternalSurname,
         fullName,
         hasFamilyAllowance: d.hasFamilyAllowance,
+        regime: d.regime,
         position: d.position,
         department: d.department || 'Operaciones',
         basicSalary: d.basicSalary,
+        fixedBonus: d.fixedBonus,
+        fixedCommission: d.fixedCommission,
+        mobilityAllowance: d.mobilityAllowance,
+        agrarianDailyBenefits: d.agrarianDailyBenefits,
         pensionSystem: d.pensionSystem,
         cuspp: d.cuspp || null,
         afpCommissionType: d.afpCommissionType,
+        healthSystem: d.healthSystem,
+        hasLifeInsurance: d.hasLifeInsurance,
+        hasSctr: d.hasSctr,
         bankName: d.bankName || 'BCP',
         bankAccountNumber: d.bankAccountNumber || null,
         bankCci: d.bankCci || null,
@@ -685,12 +705,17 @@ const updateEmployeeSchema = z.object({
   contractType: z.string().optional(),
   hireDate: z.string().optional().nullable(),
   basicSalary: z.coerce.number().min(1230, 'El sueldo básico debe ser al menos la RMV (S/ 1,230)').optional(),
+  fixedBonus: z.coerce.number().min(0).optional(),
+  fixedCommission: z.coerce.number().min(0).optional(),
+  mobilityAllowance: z.coerce.number().min(0).optional(),
+  agrarianDailyBenefits: z.boolean().optional(),
   status: z.string().optional(),
   pensionSystem: z.string().optional(),
   cuspp: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   afpCommissionType: z.string().optional(),
   healthSystem: z.string().optional(),
   hasLifeInsurance: z.boolean().optional(),
+  hasSctr: z.boolean().optional(),
   bankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   bankCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
@@ -782,12 +807,17 @@ router.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'), async (r
         contractType: d.contractType ?? existing.contractType,
         hireDate: d.hireDate ? new Date(d.hireDate) : existing.hireDate,
         basicSalary: d.basicSalary ?? existing.basicSalary,
+        fixedBonus: d.fixedBonus ?? (existing as any).fixedBonus ?? 0,
+        fixedCommission: d.fixedCommission ?? (existing as any).fixedCommission ?? 0,
+        mobilityAllowance: d.mobilityAllowance ?? (existing as any).mobilityAllowance ?? 0,
+        agrarianDailyBenefits: d.agrarianDailyBenefits ?? (existing as any).agrarianDailyBenefits ?? true,
         status: d.status ?? existing.status,
         pensionSystem: d.pensionSystem ?? existing.pensionSystem,
         cuspp: d.cuspp !== undefined ? d.cuspp : existing.cuspp,
         afpCommissionType: d.afpCommissionType ?? existing.afpCommissionType,
         healthSystem: d.healthSystem ?? existing.healthSystem,
         hasLifeInsurance: d.hasLifeInsurance ?? existing.hasLifeInsurance,
+        hasSctr: d.hasSctr ?? (existing as any).hasSctr ?? false,
         bankName: d.bankName !== undefined ? d.bankName : existing.bankName,
         bankAccountNumber: d.bankAccountNumber !== undefined ? d.bankAccountNumber : existing.bankAccountNumber,
         bankCci: d.bankCci !== undefined ? d.bankCci : existing.bankCci,
@@ -1228,6 +1258,115 @@ router.get('/payroll/periods', async (req: AuthRequest, res: Response): Promise<
   }
 });
 
+// Helpers compartidos para aportes del empleador (EsSalud / EPS / Agrario / SCTR / Vida Ley) y Renta 5ta Art. 40 LIR
+function computeEmployerContributions(params: {
+  emp: any;
+  settings: TenantOperationalSettings;
+  computableBase: number;
+  minHealthBase: number;
+  isAgrarian: boolean;
+}) {
+  const { emp, settings, computableBase, minHealthBase, isAgrarian } = params;
+  const essaludGeneralRate = (Number(settings.essaludPct) || 9.0) / 100;
+  const essaludAgrarioRate = (Number(settings.essaludAgrarioPct) || 6.0) / 100;
+  const epsCreditRate = (Number(settings.epsCreditPct) ?? 2.25) / 100;
+  const sctrRate = (Number(settings.sctrPct) ?? 1.23) / 100;
+  const vidaLeyRate = (Number(settings.vidaLeyPct) ?? 0.7) / 100;
+
+  const healthBase = Math.max(computableBase, minHealthBase);
+  const baseHealthRate = isAgrarian ? essaludAgrarioRate : essaludGeneralRate;
+  const isEps = String(emp.healthSystem || 'ESSALUD').toUpperCase() === 'EPS';
+  const appliedEpsRate = isEps ? Math.min(baseHealthRate, epsCreditRate) : 0;
+
+  const essaludContribution = Math.round(healthBase * Math.max(0, baseHealthRate - appliedEpsRate) * 100) / 100;
+  const epsContribution = Math.round(healthBase * appliedEpsRate * 100) / 100;
+  const sctrContribution = emp.hasSctr ? Math.round(computableBase * sctrRate * 100) / 100 : 0;
+  const vidaLeyContribution = emp.hasLifeInsurance !== false ? Math.round(computableBase * vidaLeyRate * 100) / 100 : 0;
+
+  return { essaludContribution, epsContribution, sctrContribution, vidaLeyContribution };
+}
+
+function computeProgressiveTax5thAnnual(taxableBase: number, uit: number): number {
+  if (taxableBase <= 0) return 0;
+  const brackets = [
+    { limit: 5 * uit, rate: 0.08 },
+    { limit: 15 * uit, rate: 0.14 },
+    { limit: 15 * uit, rate: 0.17 },
+    { limit: 10 * uit, rate: 0.20 },
+    { limit: Infinity, rate: 0.30 },
+  ];
+  let tax = 0;
+  let remaining = taxableBase;
+  for (const b of brackets) {
+    if (remaining <= 0) break;
+    const chunk = Math.min(remaining, b.limit);
+    tax += chunk * b.rate;
+    remaining -= chunk;
+  }
+  return Math.round(tax * 100) / 100;
+}
+
+function computeTax5thCategoryMonthly(params: {
+  emp: any;
+  year: number;
+  month: number;
+  monthlyHabitual: number;
+  uit: number;
+  isQuincenal: boolean;
+  priorMonthsData: Map<number, { computable: number; taxWithheld: number }>;
+}): number {
+  const { emp, year, month, monthlyHabitual, uit, isQuincenal, priorMonthsData } = params;
+  const empRegime = String(emp.regime || 'DL_728').toUpperCase();
+  const isMicro = empRegime === 'REMYPE_MICRO';
+  const isSmall = empRegime === 'REMYPE_PEQUENA' || empRegime === 'REMYPE';
+  const isAgrarian = empRegime === 'AGRARIO_LEY_31110' || empRegime.includes('AGRAR');
+  const hire = emp.hireDate ? new Date(emp.hireDate) : new Date(Date.UTC(year, 0, 1));
+
+  let accumulatedIncome = 0;
+  let accumulatedTax = 0;
+  for (let m = 1; m < month; m++) {
+    const rec = priorMonthsData.get(m);
+    if (rec) {
+      accumulatedIncome += rec.computable;
+      accumulatedTax += rec.taxWithheld;
+    } else {
+      const mEnd = new Date(Date.UTC(year, m, 0, 23, 59, 59));
+      if (hire.getTime() <= mEnd.getTime()) {
+        accumulatedIncome += monthlyHabitual;
+        if (m === 7) {
+          accumulatedIncome += isMicro ? 0 : (isSmall ? monthlyHabitual * 0.5 : (isAgrarian && emp.agrarianDailyBenefits !== false ? 0 : monthlyHabitual));
+        }
+      }
+    }
+  }
+
+  const remainingMonthsIncludingCurrent = Math.max(1, 12 - month + 1);
+  let remainingGratisFactor = 0;
+  if (!isMicro) {
+    const factorPerGrati = isSmall ? 0.5 : 1.0;
+    if (isAgrarian && emp.agrarianDailyBenefits !== false) {
+      // Ley 31110: gratificación (16.66%) incluida diariamente afecta a Renta 5ta
+      remainingGratisFactor = (remainingMonthsIncludingCurrent / 6) * 1.0;
+    } else {
+      if (month <= 7) remainingGratisFactor += factorPerGrati;
+      if (month <= 12) remainingGratisFactor += factorPerGrati;
+    }
+  }
+
+  const annualProjected = accumulatedIncome + (monthlyHabitual * remainingMonthsIncludingCurrent) + (monthlyHabitual * remainingGratisFactor);
+  const deduction7UIT = 7 * uit;
+  if (annualProjected <= deduction7UIT) return 0;
+
+  const annualTax = computeProgressiveTax5thAnnual(annualProjected - deduction7UIT, uit);
+  const taxRemaining = Math.max(0, annualTax - accumulatedTax);
+  // Art. 40 inc. e) Reglamento LIR: divisor oficial según mes de cálculo
+  const divisor = month <= 3 ? 12 : (month === 4 ? 9 : (month <= 7 ? 8 : (month === 8 ? 5 : (month <= 11 ? 4 : 1))));
+  const monthlyTax = taxRemaining / divisor;
+  return isQuincenal
+    ? Math.round((monthlyTax / 2) * 100) / 100
+    : Math.round(monthlyTax * 100) / 100;
+}
+
 // POST /api/v1/tenant/payroll/calculate (Cálculo Legal de Planilla del Periodo - Cruzado con Configuración, Asistencia, Adelantos y Vales)
 router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -1255,62 +1394,44 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
     const RMV = Number(settings.rmv) || 1230.0;
     const ASIGNACION_FAMILIAR_VALOR = Number(settings.asigFam) || Math.round(RMV * 0.10 * 100) / 100;
     const UIT_2026 = Number(settings.uit) || 5500.0;
-    const ESSALUD_RATE = (Number(settings.essaludPct) || 9.0) / 100;
-    const ONP_RATE = (Number(settings.onpPct) || 13.0) / 100;
+    const AGRARIAN_BETA_RATE = (Number(settings.agrarianBetaPct) ?? 30.0) / 100;
     const WORKING_DAYS_MONTH = Number(settings.workingDays) || 30;
     const DAILY_HOURS = Math.max(1, (Number(settings.weeklyHours) || 48) / 6);
     const DEDUCT_LATE = settings.deductLateFromPayroll !== false;
     const AUTO_OVERTIME = settings.autoOvertime !== false;
 
-    // Función Oficial de Tramos Progresivos Acumulativos de Renta de 5ta Categoría (Art. 53 Ley del Impuesto a la Renta)
-    const calculateProgressiveTax5thAnnual = (taxableBase: number): number => {
-      if (taxableBase <= 0) return 0;
+    // Tasas previsionales parametrizadas desde Configuración (ONP + 4 AFPs)
+    const PENSION_RATES = getPensionRatesDecimalMap(settings);
 
-      const t1Limit = 5 * UIT_2026;
-      const t2Limit = 15 * UIT_2026;
-      const t3Limit = 15 * UIT_2026;
-      const t4Limit = 10 * UIT_2026;
-
-      let tax = 0;
-      let remaining = taxableBase;
-
-      const inT1 = Math.min(remaining, t1Limit);
-      tax += inT1 * 0.08;
-      remaining -= inT1;
-
-      if (remaining > 0) {
-        const inT2 = Math.min(remaining, t2Limit);
-        tax += inT2 * 0.14;
-        remaining -= inT2;
+    // Consultar histórico previo del mismo año para cálculo real Art. 40 Regl. LIR (Renta 5ta Categoría)
+    const priorYearPeriods = await prisma.payrollPeriod.findMany({
+      where: { tenantId, year, month: { lt: month } },
+      include: {
+        details: {
+          select: {
+            employeeId: true,
+            grossSalary: true,
+            nonRemunerativeTotal: true,
+            incomeTax5thCategory: true,
+          },
+        },
+      },
+    });
+    const priorByEmployee = new Map<string, Map<number, { computable: number; taxWithheld: number }>>();
+    for (const pp of priorYearPeriods) {
+      for (const pd of pp.details) {
+        if (!priorByEmployee.has(pd.employeeId)) {
+          priorByEmployee.set(pd.employeeId, new Map());
+        }
+        const mMap = priorByEmployee.get(pd.employeeId)!;
+        const prev = mMap.get(pp.month) || { computable: 0, taxWithheld: 0 };
+        const computable = Math.max(0, (pd.grossSalary || 0) - ((pd as any).nonRemunerativeTotal || 0));
+        mMap.set(pp.month, {
+          computable: Math.round((prev.computable + computable) * 100) / 100,
+          taxWithheld: Math.round((prev.taxWithheld + (pd.incomeTax5thCategory || 0)) * 100) / 100,
+        });
       }
-
-      if (remaining > 0) {
-        const inT3 = Math.min(remaining, t3Limit);
-        tax += inT3 * 0.17;
-        remaining -= inT3;
-      }
-
-      if (remaining > 0) {
-        const inT4 = Math.min(remaining, t4Limit);
-        tax += inT4 * 0.20;
-        remaining -= inT4;
-      }
-
-      if (remaining > 0) {
-        tax += remaining * 0.30;
-      }
-
-      return Math.round(tax * 100) / 100;
-    };
-
-    // Tasas previsionales (SBS Noviembre 2026 + ONP parametrizada)
-    const PENSION_RATES: Record<string, { fondo: number; seguro: number; comision: number }> = {
-      ONP: { fondo: ONP_RATE, seguro: 0, comision: 0 },
-      INTEGRA: { fondo: 0.10, seguro: 0.0137, comision: 0.0155 },
-      PRIMA: { fondo: 0.10, seguro: 0.0137, comision: 0.0160 },
-      PROFUTURO: { fondo: 0.10, seguro: 0.0137, comision: 0.0169 },
-      HABITAT: { fondo: 0.10, seguro: 0.0137, comision: 0.0147 },
-    };
+    }
 
     // Obtener colaboradores activos
     const employees = await prisma.employee.findMany({
@@ -1518,21 +1639,41 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
       const overtimeAmount35 = Math.round(overtimeHours35 * valorHora * 1.35 * 100) / 100;
       const totalOvertimePay = Math.round((nightPay + overtimeAmount25 + overtimeAmount35) * 100) / 100;
 
-      // Remuneración Básica y Asignación Familiar (prorrateada si ingresó durante el periodo)
+      // Remuneración Básica, Asignación Familiar, Bonos, Comisiones y Movilidad supeditada a asistencia
       const periodBaseDays = isQuincenal ? 15 : 30;
       const hireRatio = baseDays < periodBaseDays ? (baseDays / periodBaseDays) : 1;
+      const attendanceRatio = periodBaseDays > 0 ? Math.min(1, Math.max(0, daysWorked / periodBaseDays)) : 0;
+      const empRegime = String(emp.regime || settings.regime || 'DL_728').toUpperCase();
+      const isAgrarian = empRegime === 'AGRARIO_LEY_31110' || empRegime.includes('AGRAR');
+
       const basic = Math.round(((isQuincenal ? emp.basicSalary / 2 : emp.basicSalary) * hireRatio) * 100) / 100;
       const fam = emp.hasFamilyAllowance
         ? Math.round((((isQuincenal ? ASIGNACION_FAMILIAR_VALOR / 2 : ASIGNACION_FAMILIAR_VALOR) * hireRatio)) * 100) / 100
         : 0;
+      const bonuses = Math.round(((Number((emp as any).fixedBonus) || 0) / (isQuincenal ? 2 : 1)) * hireRatio * 100) / 100;
+      const commissions = Math.round(((Number((emp as any).fixedCommission) || 0) / (isQuincenal ? 2 : 1)) * hireRatio * 100) / 100;
 
-      // Total Ingresos Brutos (PLAME 0601: Básico + Asignación Familiar + Horas Extras / Sobretiempo)
-      const gross = Math.round((basic + fam + totalOvertimePay) * 100) / 100;
+      // Movilidad supeditada a asistencia (PLAME 0909): NO remunerativa, prorrateada según asistencia efectiva
+      const mobilityAllowance = Math.round(((Number((emp as any).mobilityAllowance) || 0) / (isQuincenal ? 2 : 1)) * attendanceRatio * 100) / 100;
 
-      // Base computable afecta para pensiones y aportes (descontando faltas y tardanzas)
-      const pensionBase = Math.max(0, gross - absenceDeduction - tardinessDeduction);
+      // Régimen Agrario (Ley N° 31110): BETA 30% RMV (no remunerativo) + CTS 9.72% / Grati 16.66% prorrateados
+      const agrarianBeta = isAgrarian
+        ? Math.round(((RMV * AGRARIAN_BETA_RATE) / (isQuincenal ? 2 : 1)) * attendanceRatio * 100) / 100
+        : 0;
+      const agrarianBenefits = (isAgrarian && (emp as any).agrarianDailyBenefits !== false)
+        ? Math.round((basic + fam) * (0.0972 + 0.1666) * 100) / 100
+        : 0;
 
-      // Cálculo de pensiones (SBS)
+      const nonRemunerativeTotal = Math.round((mobilityAllowance + agrarianBeta + agrarianBenefits) * 100) / 100;
+      const remunerativeGross = Math.round((basic + fam + totalOvertimePay + bonuses + commissions) * 100) / 100;
+
+      // Total Ingresos Brutos Devengados (Remunerativos + No Remunerativos / Beneficios prorrateados)
+      const gross = Math.round((remunerativeGross + nonRemunerativeTotal) * 100) / 100;
+
+      // Base computable afecta para pensiones, EsSalud, SCTR y Vida Ley (excluye conceptos no remunerativos)
+      const pensionBase = Math.max(0, Math.round((remunerativeGross - absenceDeduction - tardinessDeduction) * 100) / 100);
+
+      // Cálculo de pensiones (SBS parametrizado)
       const pRates = PENSION_RATES[emp.pensionSystem] || PENSION_RATES.ONP;
       let onpDed = 0;
       let afpFund = 0;
@@ -1549,20 +1690,20 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
 
       const totalPension = Math.round((onpDed + afpFund + afpSec + afpCom) * 100) / 100;
 
-      // Proyección Renta 5ta Categoría
-      const monthlyHabitual = emp.basicSalary + (emp.hasFamilyAllowance ? ASIGNACION_FAMILIAR_VALOR : 0);
-      const annualProjected = monthlyHabitual * 14.18;
-      const deduction7UIT = 7 * UIT_2026;
-      let tax5th = 0;
-
-      if (annualProjected > deduction7UIT) {
-        const taxable = annualProjected - deduction7UIT;
-        const annualTax = calculateProgressiveTax5thAnnual(taxable);
-        const monthlyTax = annualTax / 12;
-        tax5th = isQuincenal
-          ? Math.round((monthlyTax / 2) * 100) / 100
-          : Math.round(monthlyTax * 100) / 100;
-      }
+      // Proyección Renta 5ta Categoría (Art. 40 Regl. LIR + acumulado anual real + régimen laboral)
+      const monthlyHabitual = emp.basicSalary
+        + (emp.hasFamilyAllowance ? ASIGNACION_FAMILIAR_VALOR : 0)
+        + (Number((emp as any).fixedBonus) || 0)
+        + (Number((emp as any).fixedCommission) || 0);
+      const tax5th = computeTax5thCategoryMonthly({
+        emp,
+        year,
+        month,
+        monthlyHabitual,
+        uit: UIT_2026,
+        isQuincenal,
+        priorMonthsData: priorByEmployee.get(emp.id) || new Map(),
+      });
 
       // Cruce con Adelantos de Sueldo y Vales pendientes de amortizar
       const empAdvances = pendingAdvances.filter((a: any) => a.employeeId === emp.id);
@@ -1581,10 +1722,20 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
       ) / 100;
       const net = Math.round((gross - empTotalDeductions) * 100) / 100;
 
-      // Aporte Empleador EsSalud (parametrizado desde Configuración, piso RMV vigente)
-      const minEssaludBase = isQuincenal ? (RMV / 2) : RMV;
-      const essaludBase = Math.max(pensionBase, minEssaludBase);
-      const essalud = Math.round(essaludBase * ESSALUD_RATE * 100) / 100;
+      // Aportes Empleador (EsSalud / EPS 6.75% + 2.25% / EsSalud Agrario + SCTR + Seguro Vida Ley obligatorio 1er día)
+      const minHealthBase = isQuincenal ? (RMV / 2) : RMV;
+      const {
+        essaludContribution: essalud,
+        epsContribution,
+        sctrContribution,
+        vidaLeyContribution,
+      } = computeEmployerContributions({
+        emp,
+        settings,
+        computableBase: pensionBase,
+        minHealthBase,
+        isAgrarian,
+      });
 
       totalGross = Math.round((totalGross + gross) * 100) / 100;
       totalDeductions = Math.round((totalDeductions + empTotalDeductions) * 100) / 100;
@@ -1604,7 +1755,12 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
           overtimeAmount25: overtimeAmount25,
           overtimeHours35: overtimeHours35,
           overtimeAmount35: overtimeAmount35,
-          bonuses: 0.0,
+          bonuses,
+          commissions,
+          mobilityAllowance,
+          agrarianBeta,
+          agrarianBenefits,
+          nonRemunerativeTotal,
           grossSalary: gross,
           onpDeduction: onpDed,
           afpFundDeduction: afpFund,
@@ -1625,6 +1781,9 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
           totalDeductions: empTotalDeductions,
           netSalary: net,
           essaludContribution: essalud,
+          epsContribution,
+          sctrContribution,
+          vidaLeyContribution,
         },
       });
 
@@ -1985,6 +2144,11 @@ router.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp
             overtimeHours35: 0,
             overtimeAmount35: 0,
             bonuses: 0,
+            commissions: 0,
+            mobilityAllowance: 0,
+            agrarianBeta: 0,
+            agrarianBenefits: 0,
+            nonRemunerativeTotal: 0,
             grossSalary: 0,
             onpDeduction: 0,
             afpFundDeduction: 0,
@@ -2000,6 +2164,9 @@ router.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp
             totalDeductions: 0,
             netSalary: 0,
             essaludContribution: 0,
+            epsContribution: 0,
+            sctrContribution: 0,
+            vidaLeyContribution: 0,
             daysWorked: 0,
             daysUnworked: 0,
             daysSubsidized: 0,
@@ -2018,6 +2185,11 @@ router.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp
         item.overtimeHours35 = Math.round((item.overtimeHours35 + (det.overtimeHours35 || 0)) * 100) / 100;
         item.overtimeAmount35 = Math.round((item.overtimeAmount35 + (det.overtimeAmount35 || 0)) * 100) / 100;
         item.bonuses = Math.round((item.bonuses + (Number(det.bonuses) || 0)) * 100) / 100;
+        item.commissions = Math.round((item.commissions + (Number((det as any).commissions) || 0)) * 100) / 100;
+        item.mobilityAllowance = Math.round((item.mobilityAllowance + (Number((det as any).mobilityAllowance) || 0)) * 100) / 100;
+        item.agrarianBeta = Math.round((item.agrarianBeta + (Number((det as any).agrarianBeta) || 0)) * 100) / 100;
+        item.agrarianBenefits = Math.round((item.agrarianBenefits + (Number((det as any).agrarianBenefits) || 0)) * 100) / 100;
+        item.nonRemunerativeTotal = Math.round((item.nonRemunerativeTotal + (Number((det as any).nonRemunerativeTotal) || 0)) * 100) / 100;
         item.grossSalary = Math.round((item.grossSalary + (det.grossSalary || 0)) * 100) / 100;
 
         item.onpDeduction = Math.round((item.onpDeduction + (det.onpDeduction || 0)) * 100) / 100;
@@ -2034,6 +2206,9 @@ router.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp
         item.totalDeductions = Math.round((item.totalDeductions + (det.totalDeductions || 0)) * 100) / 100;
         item.netSalary = Math.round((item.netSalary + (det.netSalary || 0)) * 100) / 100;
         item.essaludContribution = Math.round((item.essaludContribution + (det.essaludContribution || 0)) * 100) / 100;
+        item.epsContribution = Math.round((item.epsContribution + (Number((det as any).epsContribution) || 0)) * 100) / 100;
+        item.sctrContribution = Math.round((item.sctrContribution + (Number((det as any).sctrContribution) || 0)) * 100) / 100;
+        item.vidaLeyContribution = Math.round((item.vidaLeyContribution + (Number((det as any).vidaLeyContribution) || 0)) * 100) / 100;
 
         item.daysWorked += (det.daysWorked || 15);
         item.daysUnworked += (det.daysUnworked || 0);
@@ -2056,7 +2231,7 @@ router.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp
       item.normalHoursInt += extraH;
       item.normalMinutesInt = item.normalMinutesInt % 60;
       item.normalHours = `${item.normalHoursInt}:${String(item.normalMinutesInt).padStart(2, '0')}`;
-      item.insurableRemuneration = Math.max(0, Math.round((item.grossSalary - item.tardinessDeduction - item.absenceDeduction) * 100) / 100);
+      item.insurableRemuneration = Math.max(0, Math.round((item.grossSalary - item.nonRemunerativeTotal - item.tardinessDeduction - item.absenceDeduction) * 100) / 100);
       return item;
     });
 
@@ -2094,17 +2269,9 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
     const emp = existing.employee;
     const isQuincenal = existing.payrollPeriod.periodCode.includes('-Q');
     const RMV = Number(settings.rmv) || 1230.0;
-    const ESSALUD_RATE = (Number(settings.essaludPct) || 9.0) / 100;
-    const ONP_RATE = (Number(settings.onpPct) || 13.0) / 100;
-    const PENSION_RATES: Record<string, { fondo: number; seguro: number; comision: number }> = {
-      ONP: { fondo: ONP_RATE, seguro: 0, comision: 0 },
-      INTEGRA: { fondo: 0.10, seguro: 0.0137, comision: 0.0155 },
-      PRIMA: { fondo: 0.10, seguro: 0.0137, comision: 0.0160 },
-      PROFUTURO: { fondo: 0.10, seguro: 0.0137, comision: 0.0169 },
-      HABITAT: { fondo: 0.10, seguro: 0.0137, comision: 0.0147 },
-    };
+    const PENSION_RATES = getPensionRatesDecimalMap(settings);
 
-    // 1. Ingresos
+    // 1. Ingresos (Remunerativos vs No Remunerativos)
     const basicSalary = typeof body.basicSalary === 'number' ? Math.max(0, Math.round(body.basicSalary * 100) / 100) : existing.basicSalary;
     const familyAllowance = typeof body.familyAllowance === 'number' ? Math.max(0, Math.round(body.familyAllowance * 100) / 100) : existing.familyAllowance;
     const overtimeHours25 = typeof body.overtimeHours25 === 'number' ? Math.max(0, body.overtimeHours25) : (existing.overtimeHours25 || 0);
@@ -2112,8 +2279,14 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
     const overtimeHours35 = typeof body.overtimeHours35 === 'number' ? Math.max(0, body.overtimeHours35) : (existing.overtimeHours35 || 0);
     const overtimeAmount35 = typeof body.overtimeAmount35 === 'number' ? Math.max(0, Math.round(body.overtimeAmount35 * 100) / 100) : (existing.overtimeAmount35 || 0);
     const bonuses = typeof body.bonuses === 'number' ? Math.max(0, Math.round(body.bonuses * 100) / 100) : (existing.bonuses || 0);
+    const commissions = typeof body.commissions === 'number' ? Math.max(0, Math.round(body.commissions * 100) / 100) : ((existing as any).commissions || 0);
+    const mobilityAllowance = typeof body.mobilityAllowance === 'number' ? Math.max(0, Math.round(body.mobilityAllowance * 100) / 100) : ((existing as any).mobilityAllowance || 0);
+    const agrarianBeta = typeof body.agrarianBeta === 'number' ? Math.max(0, Math.round(body.agrarianBeta * 100) / 100) : ((existing as any).agrarianBeta || 0);
+    const agrarianBenefits = typeof body.agrarianBenefits === 'number' ? Math.max(0, Math.round(body.agrarianBenefits * 100) / 100) : ((existing as any).agrarianBenefits || 0);
 
-    const grossSalary = Math.round((basicSalary + familyAllowance + overtimeAmount25 + overtimeAmount35 + bonuses) * 100) / 100;
+    const nonRemunerativeTotal = Math.round((mobilityAllowance + agrarianBeta + agrarianBenefits) * 100) / 100;
+    const remunerativeGross = Math.round((basicSalary + familyAllowance + overtimeAmount25 + overtimeAmount35 + bonuses + commissions) * 100) / 100;
+    const grossSalary = Math.round((remunerativeGross + nonRemunerativeTotal) * 100) / 100;
 
     // 2. Descuentos laborales
     const daysUnworked = typeof body.daysUnworked === 'number' ? Math.max(0, body.daysUnworked) : (existing.daysUnworked || 0);
@@ -2125,8 +2298,8 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
     const otherDeductions = typeof body.otherDeductions === 'number' ? Math.max(0, Math.round(body.otherDeductions * 100) / 100) : (existing.otherDeductions || 0);
     const incomeTax5thCategory = typeof body.incomeTax5thCategory === 'number' ? Math.max(0, Math.round(body.incomeTax5thCategory * 100) / 100) : (existing.incomeTax5thCategory || 0);
 
-    // 3. Aportes Previsionales del Trabajador (ONP / AFP)
-    const pensionBase = Math.max(0, grossSalary - absenceDeduction - tardinessDeduction);
+    // 3. Aportes Previsionales del Trabajador (ONP / AFP) solo sobre base remunerativa afecta
+    const pensionBase = Math.max(0, Math.round((remunerativeGross - absenceDeduction - tardinessDeduction) * 100) / 100);
     const pRates = PENSION_RATES[emp.pensionSystem] || PENSION_RATES.ONP;
     let onpDed = 0;
     let afpFund = 0;
@@ -2146,10 +2319,22 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
     const totalDeductions = Math.round((totalPensionDeduction + incomeTax5thCategory + absenceDeduction + tardinessDeduction + advancesDeduction + valesDeduction + otherDeductions) * 100) / 100;
     const netSalary = Math.max(0, Math.round((grossSalary - totalDeductions) * 100) / 100);
 
-    // 4. Aportaciones del Empleador (EsSalud patronal según Configuración)
-    const minEssaludBase = isQuincenal ? (RMV / 2) : RMV;
-    const essaludBase = Math.max(pensionBase, minEssaludBase);
-    const essaludContribution = Math.round(essaludBase * ESSALUD_RATE * 100) / 100;
+    // 4. Aportaciones del Empleador (EsSalud / EPS / Agrario / SCTR / Vida Ley)
+    const empRegime = String(emp.regime || settings.regime || 'DL_728').toUpperCase();
+    const isAgrarian = empRegime === 'AGRARIO_LEY_31110' || empRegime.includes('AGRAR');
+    const minHealthBase = isQuincenal ? (RMV / 2) : RMV;
+    const {
+      essaludContribution,
+      epsContribution,
+      sctrContribution,
+      vidaLeyContribution,
+    } = computeEmployerContributions({
+      emp,
+      settings,
+      computableBase: pensionBase,
+      minHealthBase,
+      isAgrarian,
+    });
 
     const updated = await prisma.payrollDetail.update({
       where: { id },
@@ -2161,6 +2346,11 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
         overtimeHours35,
         overtimeAmount35,
         bonuses,
+        commissions,
+        mobilityAllowance,
+        agrarianBeta,
+        agrarianBenefits,
+        nonRemunerativeTotal,
         grossSalary,
         daysUnworked,
         absenceDeduction,
@@ -2178,6 +2368,9 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
         totalDeductions,
         netSalary,
         essaludContribution,
+        epsContribution,
+        sctrContribution,
+        vidaLeyContribution,
       },
       include: {
         employee: true,

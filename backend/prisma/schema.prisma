@@ -180,22 +180,27 @@ model Employee {
   hasFamilyAllowance  Boolean  @default(false) // Asignación Familiar 10% RMV
 
   // Vínculo Laboral y Régimen
-  regime              String   @default("DL_728") // DL_728 (General), REMYPE_MICRO, REMYPE_PEQUENA
-  position            String   // Cargo / Ocupación
-  department          String?  // Área / Centro de Costos
-  contractType        String   @default("01") // 01=Indeterminado, 02=Modalidad
-  hireDate            DateTime @default(now())
-  terminationDate     DateTime? // Fecha de Cese / Baja (T-Registro)
-  terminationReason   String?   // Motivo de Cese / Baja (T-Registro SUNAT)
-  basicSalary         Float    @default(1230.0) // Sueldo Básico
-  status              String   @default("ACTIVE") // ACTIVE, SUSPENDED, TERMINATED, ON_LEAVE
+  regime                  String   @default("DL_728") // DL_728 (General), REMYPE_MICRO, REMYPE_PEQUENA, AGRARIO_LEY_31110
+  position                String   // Cargo / Ocupación
+  department              String?  // Área / Centro de Costos
+  contractType            String   @default("01") // 01=Indeterminado, 02=Modalidad
+  hireDate                DateTime @default(now())
+  terminationDate         DateTime? // Fecha de Cese / Baja (T-Registro)
+  terminationReason       String?   // Motivo de Cese / Baja (T-Registro SUNAT)
+  basicSalary             Float    @default(1230.0) // Sueldo Básico
+  fixedBonus              Float    @default(0.0) // Bonificación regular mensual afecta
+  fixedCommission         Float    @default(0.0) // Comisiones regulares mensuales afectas
+  mobilityAllowance       Float    @default(0.0) // Movilidad supeditada a asistencia (no remunerativa)
+  agrarianDailyBenefits   Boolean  @default(true) // En Régimen Agrario Ley 31110: prorratear CTS/Grati en remuneración diaria
+  status                  String   @default("ACTIVE") // ACTIVE, SUSPENDED, TERMINATED, ON_LEAVE
 
   // Previsión y Salud (SUNAT / SBS)
-  pensionSystem       String   @default("ONP") // ONP, INTEGRA, PROFUTURO, PRIMA, HABITAT
-  cuspp               String?  // Código Único AFP
-  afpCommissionType   String?  @default("MIXTA") // FLUJO, MIXTA
-  healthSystem        String   @default("ESSALUD") // ESSALUD (9%), EPS
-  hasLifeInsurance    Boolean  @default(true) // Seguro Vida Ley obligatorio
+  pensionSystem           String   @default("ONP") // ONP, INTEGRA, PROFUTURO, PRIMA, HABITAT
+  cuspp                   String?  // Código Único AFP
+  afpCommissionType       String?  @default("MIXTA") // FLUJO, MIXTA
+  healthSystem            String   @default("ESSALUD") // ESSALUD (9%), EPS (6.75% + 2.25%)
+  hasLifeInsurance        Boolean  @default(true) // Seguro Vida Ley obligatorio desde el primer día
+  hasSctr                 Boolean  @default(false) // SCTR Salud/Pensión por actividad de riesgo
 
   // Cuentas Bancarias para Telecrédito / Dispersión
   bankName            String?  // BCP, BBVA, INTERBANK, SCOTIABANK, NACION
@@ -486,7 +491,12 @@ model PayrollDetail {
   overtimeHours35        Float           @default(0.0)
   overtimeAmount35       Float           @default(0.0)
   bonuses                Float           @default(0.0)
-  grossSalary            Float           // Remuneración bruta afecta
+  commissions            Float           @default(0.0) // Comisiones (PLAME 0103)
+  mobilityAllowance      Float           @default(0.0) // Movilidad supeditada a asistencia (PLAME 0909 - No remun.)
+  agrarianBeta           Float           @default(0.0) // BETA 30% RMV Régimen Agrario Ley 31110 (No remun.)
+  agrarianBenefits       Float           @default(0.0) // CTS 9.72% + Grati 16.66% prorrateados (Ley 31110)
+  nonRemunerativeTotal   Float           @default(0.0) // Total conceptos no afectos a aportes/pensiones/5ta
+  grossSalary            Float           // Total devengado (Ingresos)
   
   // Descuentos de Ley
   onpDeduction           Float           @default(0.0) // 13%
@@ -512,8 +522,10 @@ model PayrollDetail {
   netSalary              Float           // Sueldo líquido a pagar
   
   // Aportes Empleador
-  essaludContribution    Float           @default(0.0) // 9%
-  sctrContribution       Float           @default(0.0)
+  essaludContribution    Float           @default(0.0) // 9% EsSalud (o 6.75% con EPS / tasa Agraria)
+  epsContribution        Float           @default(0.0) // 2.25% crédito EPS
+  sctrContribution       Float           @default(0.0) // SCTR por actividad de riesgo
+  vidaLeyContribution    Float           @default(0.0) // Seguro Vida Ley D.U. 044-2019 desde 1er día
   
   // Relaciones con los comprobantes amortizados
   deductedAdvances       SalaryAdvance[]

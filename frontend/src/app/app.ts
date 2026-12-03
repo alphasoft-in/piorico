@@ -791,8 +791,26 @@ export class App implements OnInit {
   editAsigFam = signal<number>(Number(localStorage.getItem('param_asigfam')) || 123.00);
   editUit = signal<number>(Number(localStorage.getItem('param_uit')) || 5500.00);
   editEssaludPct = signal<number>(Number(localStorage.getItem('param_essalud_pct')) || 9.00);
+  editEpsCreditPct = signal<number>(Number(localStorage.getItem('param_eps_credit_pct')) || 2.25);
+  editEssaludAgrarioPct = signal<number>(Number(localStorage.getItem('param_essalud_agrario_pct')) || 6.00);
+  editAgrarianBetaPct = signal<number>(Number(localStorage.getItem('param_agrarian_beta_pct')) || 30.00);
   editOnpPct = signal<number>(Number(localStorage.getItem('param_onp_pct')) || 13.00);
   editVidaLeyPct = signal<number>(Number(localStorage.getItem('param_vidaley_pct')) || 0.70);
+  editSctrPct = signal<number>(Number(localStorage.getItem('param_sctr_pct')) || 1.23);
+  readonly afpRateKeys: readonly ('INTEGRA' | 'PRIMA' | 'PROFUTURO' | 'HABITAT')[] = ['INTEGRA', 'PRIMA', 'PROFUTURO', 'HABITAT'];
+  editAfpRates = signal<Record<'INTEGRA' | 'PRIMA' | 'PROFUTURO' | 'HABITAT', { fondo: number; seguro: number; comision: number }>>({
+    INTEGRA: { fondo: 10.0, seguro: 1.37, comision: 1.55 },
+    PRIMA: { fondo: 10.0, seguro: 1.37, comision: 1.60 },
+    PROFUTURO: { fondo: 10.0, seguro: 1.37, comision: 1.69 },
+    HABITAT: { fondo: 10.0, seguro: 1.37, comision: 1.47 },
+  });
+  updateAfpRateField(key: 'INTEGRA' | 'PRIMA' | 'PROFUTURO' | 'HABITAT', field: 'fondo' | 'seguro' | 'comision', value: number): void {
+    const num = Number(value) || 0;
+    this.editAfpRates.update((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], [field]: num },
+    }));
+  }
   editWorkingDays = signal<number>(Number(localStorage.getItem('param_working_days')) || 30);
   editWeeklyHours = signal<number>(Number(localStorage.getItem('param_weekly_hours')) || 48);
 
@@ -1082,7 +1100,7 @@ export class App implements OnInit {
   tenantDashboardData = signal<TenantDashboardData | null>(null);
   tenantEmployees = signal<Employee[]>(this.initStoredEmployees());
   employeeSearchTerm = signal('');
-  employeeRegimeFilter = signal<'ALL' | 'DL_728' | 'REMYPE'>('ALL');
+  employeeRegimeFilter = signal<string>('ALL');
   employeeStatusFilter = signal<'ALL' | 'ACTIVE' | 'TERMINATED'>('ALL');
   editingEmployeeId = signal<string | null>(null);
 
@@ -4710,12 +4728,17 @@ export class App implements OnInit {
     regime: 'DL_728',
     contractType: '01',
     basicSalary: 1230.0,
+    fixedBonus: 0,
+    fixedCommission: 0,
+    mobilityAllowance: 0,
+    agrarianDailyBenefits: true,
     hasFamilyAllowance: false,
     pensionSystem: 'INTEGRA',
     afpCommissionType: 'MIXTA',
     cuspp: '',
     healthSystem: 'ESSALUD',
     hasLifeInsurance: true,
+    hasSctr: false,
     hireDate: '',
     bankName: 'BCP',
     bankAccountNumber: '',
@@ -5213,8 +5236,13 @@ export class App implements OnInit {
           if (s.asigFam !== undefined) { this.editAsigFam.set(Number(s.asigFam)); localStorage.setItem('param_asigfam', String(s.asigFam)); }
           if (s.uit !== undefined) { this.editUit.set(Number(s.uit)); localStorage.setItem('param_uit', String(s.uit)); }
           if (s.essaludPct !== undefined) { this.editEssaludPct.set(Number(s.essaludPct)); localStorage.setItem('param_essalud_pct', String(s.essaludPct)); }
+          if (s.epsCreditPct !== undefined) { this.editEpsCreditPct.set(Number(s.epsCreditPct)); localStorage.setItem('param_eps_credit_pct', String(s.epsCreditPct)); }
+          if (s.essaludAgrarioPct !== undefined) { this.editEssaludAgrarioPct.set(Number(s.essaludAgrarioPct)); localStorage.setItem('param_essalud_agrario_pct', String(s.essaludAgrarioPct)); }
+          if (s.agrarianBetaPct !== undefined) { this.editAgrarianBetaPct.set(Number(s.agrarianBetaPct)); localStorage.setItem('param_agrarian_beta_pct', String(s.agrarianBetaPct)); }
           if (s.onpPct !== undefined) { this.editOnpPct.set(Number(s.onpPct)); localStorage.setItem('param_onp_pct', String(s.onpPct)); }
           if (s.vidaLeyPct !== undefined) { this.editVidaLeyPct.set(Number(s.vidaLeyPct)); localStorage.setItem('param_vidaley_pct', String(s.vidaLeyPct)); }
+          if (s.sctrPct !== undefined) { this.editSctrPct.set(Number(s.sctrPct)); localStorage.setItem('param_sctr_pct', String(s.sctrPct)); }
+          if (s.afpRates && typeof s.afpRates === 'object') { this.editAfpRates.set(s.afpRates); }
           if (s.workingDays !== undefined) { this.editWorkingDays.set(Number(s.workingDays)); localStorage.setItem('param_working_days', String(s.workingDays)); }
           if (s.weeklyHours !== undefined) { this.editWeeklyHours.set(Number(s.weeklyHours)); localStorage.setItem('param_weekly_hours', String(s.weeklyHours)); }
 
@@ -5272,8 +5300,13 @@ export class App implements OnInit {
       asigFam: Number(this.editAsigFam()) || 123,
       uit: Number(this.editUit()) || 5500,
       essaludPct: Number(this.editEssaludPct()) || 9,
+      epsCreditPct: Number(this.editEpsCreditPct()) ?? 2.25,
+      essaludAgrarioPct: Number(this.editEssaludAgrarioPct()) || 6,
+      agrarianBetaPct: Number(this.editAgrarianBetaPct()) ?? 30,
       onpPct: Number(this.editOnpPct()) || 13,
-      vidaLeyPct: Number(this.editVidaLeyPct()) || 0.7,
+      vidaLeyPct: Number(this.editVidaLeyPct()) ?? 0.7,
+      sctrPct: Number(this.editSctrPct()) ?? 1.23,
+      afpRates: this.editAfpRates(),
       workingDays: Number(this.editWorkingDays()) || 30,
       weeklyHours: Number(this.editWeeklyHours()) || 48,
       graceMinutes: Number(this.editGraceMinutes()) || 10,
@@ -5350,8 +5383,12 @@ export class App implements OnInit {
     localStorage.setItem('param_asigfam', String(this.editAsigFam()));
     localStorage.setItem('param_uit', String(this.editUit()));
     localStorage.setItem('param_essalud_pct', String(this.editEssaludPct()));
+    localStorage.setItem('param_eps_credit_pct', String(this.editEpsCreditPct()));
+    localStorage.setItem('param_essalud_agrario_pct', String(this.editEssaludAgrarioPct()));
+    localStorage.setItem('param_agrarian_beta_pct', String(this.editAgrarianBetaPct()));
     localStorage.setItem('param_onp_pct', String(this.editOnpPct()));
     localStorage.setItem('param_vidaley_pct', String(this.editVidaLeyPct()));
+    localStorage.setItem('param_sctr_pct', String(this.editSctrPct()));
     localStorage.setItem('param_working_days', String(this.editWorkingDays()));
     localStorage.setItem('param_weekly_hours', String(this.editWeeklyHours()));
     this.syncAllSettingsToBackend('Parámetros de planilla y leyes laborales sincronizados en PostgreSQL.');
@@ -10529,13 +10566,33 @@ export class App implements OnInit {
     }
 
     // 3. Bonificaciones extraordinarias
-    if ((detail.bonuses || 0) > 0 && !customList.some(c => c.code === '0402')) {
+    if ((detail.bonuses || 0) > 0 && !customList.some(c => c.code === '0402' || c.code === '0313' || c.code === '0306')) {
       customList.push({
         id: 'cc_bono_' + detail.id,
         code: '0402',
         name: 'BONIFICACIONES EXTRAORDINARIAS',
         category: 'INGRESO',
         amount: detail.bonuses || 0
+      });
+    }
+
+    // 3b. Comisiones y Movilidad supeditada a asistencia desde ficha / cálculo
+    if ((detail.commissions || 0) > 0 && !customList.some(c => c.code === '0103')) {
+      customList.push({
+        id: 'cc_comm_' + detail.id,
+        code: '0103',
+        name: 'COMISIONES O DESTAJO',
+        category: 'INGRESO',
+        amount: detail.commissions || 0
+      });
+    }
+    if ((detail.mobilityAllowance || 0) > 0 && !customList.some(c => c.code === '0909')) {
+      customList.push({
+        id: 'cc_mob_' + detail.id,
+        code: '0909',
+        name: 'MOVILIDAD SUPEDITADA A ASISTENCIA (NO REM.)',
+        category: 'INGRESO',
+        amount: detail.mobilityAllowance || 0
       });
     }
 
@@ -10662,7 +10719,9 @@ export class App implements OnInit {
     const customList = this.customConceptsList();
     const ot25 = customList.find(c => c.code === '0105')?.amount || 0;
     const ot35 = (customList.find(c => c.code === '0107')?.amount || 0) + (customList.find(c => c.code === '0106')?.amount || 0);
-    const bon = customList.find(c => c.code === '0402' || c.code === '0313')?.amount || 0;
+    const bon = customList.filter(c => c.code === '0402' || c.code === '0313' || c.code === '0306').reduce((s, c) => s + (c.amount || 0), 0);
+    const commissions = customList.filter(c => c.code === '0103').reduce((s, c) => s + (c.amount || 0), 0);
+    const mobilityAllowance = customList.filter(c => c.code === '0909').reduce((s, c) => s + (c.amount || 0), 0);
     const absenceDed = customList.find(c => c.code === '0705')?.amount || 0;
     const tardinessDed = customList.find(c => c.code === '0704')?.amount || 0;
     const renta5ta = customList.find(c => c.code === '0605')?.amount || 0;
@@ -10679,6 +10738,8 @@ export class App implements OnInit {
       overtimeHours35: Number(this.conceptOvertimeHours35()) || 0,
       overtimeAmount35: ot35,
       bonuses: bon,
+      commissions,
+      mobilityAllowance,
       daysUnworked: Number(this.conceptDaysUnworked()) || 0,
       absenceDeduction: absenceDed,
       tardinessMinutes: Number(this.conceptTardinessMinutes()) || 0,
@@ -11046,6 +11107,14 @@ export class App implements OnInit {
     return `${texto.trim()} CON ${centavosStr}`;
   }
 
+  getRegimeBadgeLabel(regime?: string | null): string {
+    const r = String(regime || 'DL_728').toUpperCase();
+    if (r === 'REMYPE_MICRO') return 'REMYPE Microempresa';
+    if (r === 'REMYPE_PEQUENA' || r === 'REMYPE') return 'REMYPE Pequeña Empresa';
+    if (r === 'AGRARIO_LEY_31110' || r.includes('AGRAR')) return 'Régimen Agrario (Ley N° 31110)';
+    return 'Régimen General (D.L. 728)';
+  }
+
   private generateOfficialPayslipHtml(payslip: PayrollDetail, tenant: any): string {
     const fn = (v: number) => (v || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const emp = payslip.employee;
@@ -11092,7 +11161,7 @@ export class App implements OnInit {
     const empDoc = emp?.documentNumber || '45829103';
     const rawPos = emp?.position || '';
     const empPos = (!rawPos || rawPos === 'Empresa') ? 'Colaborador Operativo' : rawPos;
-    const empRegime = emp?.regime === 'DL_728' ? 'D.L. 728 General' : 'MYPE (D.L. 1086)';
+    const empRegime = this.getRegimeBadgeLabel(emp?.regime);
     const isONP = emp?.pensionSystem === 'ONP';
     const empPension = `${emp?.pensionSystem || 'PRIMA'}${emp?.afpCommissionType ? ' (' + (emp.afpCommissionType === 'MIXTA' ? 'Comisión Mixta' : 'Flujo') + ')' : ''}`;
     const cusppText = isONP ? 'No aplica (SNP/ONP)' : (emp?.cuspp?.trim() ? emp.cuspp.trim() : 'Pendiente T-Registro');
@@ -11129,6 +11198,18 @@ export class App implements OnInit {
     }
     if (!hasCustom0402 && (payslip.bonuses || 0) > 0) {
       incomeItems.push({ code: '0402', desc: 'Bonificaciones / Incentivos', amount: payslip.bonuses || 0 });
+    }
+    if ((payslip.commissions || 0) > 0 && !customConcepts.some(c => c.code === '0103')) {
+      incomeItems.push({ code: '0103', desc: 'Comisiones o Destajo', amount: payslip.commissions || 0 });
+    }
+    if ((payslip.mobilityAllowance || 0) > 0 && !customConcepts.some(c => c.code === '0909')) {
+      incomeItems.push({ code: '0909', desc: 'Movilidad Supeditada a Asistencia (No Rem.)', amount: payslip.mobilityAllowance || 0 });
+    }
+    if ((payslip.agrarianBeta || 0) > 0) {
+      incomeItems.push({ code: '0314', desc: 'BETA Agrario 30% RMV (Ley N° 31110 - No Rem.)', amount: payslip.agrarianBeta || 0 });
+    }
+    if ((payslip.agrarianBenefits || 0) > 0) {
+      incomeItems.push({ code: '0408', desc: 'CTS (9.72%) + Gratif. (16.66%) Prorrateadas Ley 31110', amount: payslip.agrarianBenefits || 0 });
     }
 
     const deductionItems: { code: string; desc: string; amount: number }[] = [];
@@ -11568,9 +11649,12 @@ export class App implements OnInit {
     <table class="patronal-table">
       <tr>
         <td style="width: 45px; text-align: center; font-family: monospace;">0804</td>
-        <td><strong>EsSalud Regular (9.00%)</strong> &bull; Aporte patronal de salud de cargo de la empresa (No se descuenta al trabajador)</td>
+        <td><strong>${empHealth === 'EPS' ? 'EsSalud con Crédito EPS (6.75%)' : (emp?.regime === 'AGRARIO_LEY_31110' ? 'EsSalud Agrario (Ley 31110)' : 'EsSalud Regular (9.00%)')}</strong> &bull; Aporte patronal de salud de cargo de la empresa</td>
         <td class="amt">S/ ${fn(payslip.essaludContribution)}</td>
       </tr>
+      ${(payslip.epsContribution || 0) > 0 ? `<tr><td style="width: 45px; text-align: center; font-family: monospace;">0806</td><td><strong>EPS — Entidad Prestadora de Salud (2.25%)</strong></td><td class="amt">S/ ${fn(payslip.epsContribution || 0)}</td></tr>` : ''}
+      ${(payslip.sctrContribution || 0) > 0 ? `<tr><td style="width: 45px; text-align: center; font-family: monospace;">0805</td><td><strong>SCTR Salud / Pensión (Actividad de Riesgo)</strong></td><td class="amt">S/ ${fn(payslip.sctrContribution || 0)}</td></tr>` : ''}
+      ${(payslip.vidaLeyContribution || 0) > 0 ? `<tr><td style="width: 45px; text-align: center; font-family: monospace;">0810</td><td><strong>Seguro Vida Ley (D.U. 044-2019 — Desde 1er día)</strong></td><td class="amt">S/ ${fn(payslip.vidaLeyContribution || 0)}</td></tr>` : ''}
     </table>
 
     <!-- 5. Resumen Neto a Pagar -->
@@ -11649,12 +11733,17 @@ export class App implements OnInit {
       regime: 'DL_728',
       contractType: '01',
       basicSalary: 1230.0,
+      fixedBonus: 0,
+      fixedCommission: 0,
+      mobilityAllowance: 0,
+      agrarianDailyBenefits: true,
       hasFamilyAllowance: false,
       pensionSystem: 'INTEGRA',
       afpCommissionType: 'MIXTA',
       cuspp: '',
       healthSystem: 'ESSALUD',
       hasLifeInsurance: true,
+      hasSctr: false,
       hireDate: getLocalTodayDateStr(),
       bankName: 'BCP',
       bankAccountNumber: '',
@@ -11709,12 +11798,17 @@ export class App implements OnInit {
       regime: emp.regime || 'DL_728',
       contractType: emp.contractType || '01',
       basicSalary: emp.basicSalary || 1230.0,
+      fixedBonus: emp.fixedBonus || 0,
+      fixedCommission: emp.fixedCommission || 0,
+      mobilityAllowance: emp.mobilityAllowance || 0,
+      agrarianDailyBenefits: emp.agrarianDailyBenefits !== false,
       hasFamilyAllowance: !!emp.hasFamilyAllowance,
       pensionSystem: emp.pensionSystem || 'ONP',
       afpCommissionType: emp.afpCommissionType || 'MIXTA',
       cuspp: emp.cuspp || '',
       healthSystem: emp.healthSystem || 'ESSALUD',
       hasLifeInsurance: emp.hasLifeInsurance !== false,
+      hasSctr: !!emp.hasSctr,
       hireDate: formattedHireDate,
       bankName: emp.bankName || 'BCP',
       bankAccountNumber: emp.bankAccountNumber || '',

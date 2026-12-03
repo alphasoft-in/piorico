@@ -1,5 +1,5 @@
 import { prisma } from '../../lib/prisma.js';
-import { TenantOperationalSettings } from '../../lib/system-config.js';
+import { TenantOperationalSettings, getPensionRatesDecimalMap } from '../../lib/system-config.js';
 
 export type BenefitRunType = 'CTS' | 'GRATIFICATION';
 
@@ -108,13 +108,6 @@ export interface VacationKardexRow {
   tripleRisk: boolean;
 }
 
-const AFP_FLOW_COMMISSIONS: Record<string, number> = {
-  INTEGRA: 0.0155,
-  PRIMA: 0.0160,
-  PROFUTURO: 0.0169,
-  HABITAT: 0.0147,
-};
-
 export class BenefitsService {
   private static parseUtcDateOnly(d: Date | string | null | undefined, fallbackIso = '2026-01-01'): Date {
     if (!d) {
@@ -149,10 +142,14 @@ export class BenefitsService {
     return Math.round((val || 0) * 100) / 100;
   }
 
-  private static getRegimeConfig(regimeRaw?: string | null): {
+  private static getRegimeConfig(
+    regimeRaw?: string | null,
+    agrarianDailyBenefits = true
+  ): {
     ctsGratiFactor: number;
     vacationsDaysPerYear: number;
     regimeLabel: string;
+    isAgrarianDaily?: boolean;
   } {
     const r = String(regimeRaw || 'DL_728').toUpperCase();
     if (r === 'REMYPE_MICRO') {
@@ -162,11 +159,19 @@ export class BenefitsService {
         regimeLabel: 'REMYPE Microempresa',
       };
     }
-    if (r === 'REMYPE_PEQUENA') {
+    if (r === 'REMYPE_PEQUENA' || r === 'REMYPE') {
       return {
         ctsGratiFactor: 0.5,
         vacationsDaysPerYear: 15,
         regimeLabel: 'REMYPE Pequeña Empresa',
+      };
+    }
+    if (r === 'AGRARIO_LEY_31110' || r.includes('AGRAR')) {
+      return {
+        ctsGratiFactor: agrarianDailyBenefits ? 0 : 1.0,
+        vacationsDaysPerYear: 30,
+        regimeLabel: 'Régimen Agrario (Ley N° 31110)',
+        isAgrarianDaily: agrarianDailyBenefits,
       };
     }
     return {
@@ -179,15 +184,17 @@ export class BenefitsService {
   private static getPensionRate(
     pensionSystemRaw: string | null | undefined,
     afpCommissionTypeRaw: string | null | undefined,
-    onpPct: number
+    settings: Pick<TenantOperationalSettings, 'onpPct' | 'afpRates'>
   ): number {
+    const rates = getPensionRatesDecimalMap(settings);
     const system = String(pensionSystemRaw || 'ONP').toUpperCase();
     if (system === 'ONP') {
-      return (Number(onpPct) || 13) / 100;
+      return rates.ONP.fondo;
     }
+    const afp = rates[system] || rates.INTEGRA;
     const commType = String(afpCommissionTypeRaw || 'MIXTA').toUpperCase();
-    const comm = commType === 'FLUJO' ? (AFP_FLOW_COMMISSIONS[system] || 0.0155) : 0;
-    return Math.round((0.10 + 0.0137 + comm) * 10000) / 10000;
+    const comm = commType === 'FLUJO' ? afp.comision : 0;
+    return Math.round((afp.fondo + afp.seguro + comm) * 10000) / 10000;
   }
 
   private static computeCalendarMonthsAndDays(start: Date, end: Date): { months: number; days: number } {
@@ -329,7 +336,7 @@ export class BenefitsService {
     const rows: BenefitEmployeeRow[] = [];
     for (const emp of employees) {
       const hire = this.parseUtcDateOnly(emp.hireDate);
-      const { ctsGratiFactor, regimeLabel } = this.getRegimeConfig(emp.regime);
+      const { ctsGratiFactor, regimeLabel, isAgrarianDaily } = this.getRegimeConfig(emp.regime, (emp as any).agrarianDailyBenefits !== false);
       const basicSalary = Number(emp.basicSalary) || rmv;
       const familyAllowance = emp.hasFamilyAllowance ? asigFamUnit : 0;
       const principalMonthly = this.round2(basicSalary + familyAllowance);
@@ -385,7 +392,10 @@ export class BenefitsService {
       // D.S. 004-97-TR Art. 3: menos de 1 mes al cierre del semestre no genera depósito aún
       let eligible = effectiveTotalDays >= 30 && ctsGratiFactor > 0;
       let observation = '';
-      if (ctsGratiFactor === 0) {
+      if (isAgrarianDaily) {
+        eligible = false;
+        observation = 'Incluido prorrateado en planilla/remuneración diaria (Ley N° 31110)';
+      } else if (ctsGratiFactor === 0) {
         eligible = false;
         observation = 'Exonerado por Régimen REMYPE Microempresa';
       } else if (effectiveTotalDays < 30) {
@@ -504,7 +514,7 @@ export class BenefitsService {
     const rows: BenefitEmployeeRow[] = [];
     for (const emp of employees) {
       const hire = this.parseUtcDateOnly(emp.hireDate);
-      const { ctsGratiFactor, regimeLabel } = this.getRegimeConfig(emp.regime);
+      const { ctsGratiFactor, regimeLabel, isAgrarianDaily } = this.getRegimeConfig(emp.regime, (emp as any).agrarianDailyBenefits !== false);
       const basicSalary = Number(emp.basicSalary) || rmv;
       const familyAllowance = emp.hasFamilyAllowance ? asigFamUnit : 0;
       const principalMonthly = this.round2(basicSalary + familyAllowance);
@@ -530,7 +540,9 @@ export class BenefitsService {
       const netToPay = this.round2(grossAmount + bonusAmount);
 
       let observation = '';
-      if (ctsGratiFactor === 0) {
+      if (isAgrarianDaily) {
+        observation = 'Incluido prorrateado en planilla/remuneración diaria (Ley N° 31110)';
+      } else if (ctsGratiFactor === 0) {
         observation = 'Exonerado por Régimen REMYPE Microempresa';
       } else if (fullMonths < 1) {
         observation = 'Sin mes calendario completo en el semestre';
@@ -632,7 +644,7 @@ export class BenefitsService {
       const familyAllowance = emp.hasFamilyAllowance ? asigFamUnit : 0;
       const principalMonthly = this.round2(basicSalary + familyAllowance);
       const dailyRate = this.round2(principalMonthly / 30);
-      const pensionRate = this.getPensionRate(emp.pensionSystem, emp.afpCommissionType, onpPct);
+      const pensionRate = this.getPensionRate(emp.pensionSystem, emp.afpCommissionType, settings);
 
       // Años completos de servicio + meses/días truncos desde último aniversario
       let years = todayUtc.getUTCFullYear() - hire.getUTCFullYear();
@@ -758,7 +770,7 @@ export class BenefitsService {
     const principalMonthly = this.round2(basicSalary + (emp.hasFamilyAllowance ? asigFamUnit : 0));
     const dailyRate = this.round2(principalMonthly / 30);
     const grossAmount = this.round2(dailyRate * daysCount);
-    const pensionRate = this.getPensionRate(emp.pensionSystem, emp.afpCommissionType, onpPct);
+    const pensionRate = this.getPensionRate(emp.pensionSystem, emp.afpCommissionType, settings);
     const pensionDeduction = this.round2(grossAmount * pensionRate);
     const netToPay = this.round2(grossAmount - pensionDeduction);
     const essaludEmployer = this.round2(Math.max(grossAmount, rmv * (daysCount / 30)) * (essaludPct / 100));
