@@ -35,6 +35,7 @@ import {
   ensureAndGetWarehouse,
   computeStockStatus,
   getDailyControlWithWarehouse,
+  getAllControlRecordsFromDb,
   VALID_REST_DAYS,
 } from '../../lib/operations-db.js';
 import { createAuditMiddleware, queryAuditLogs } from '../../lib/audit-trail.js';
@@ -4497,6 +4498,23 @@ router.post('/warehouse/movements', requireModuleAccess('warehouse', 'TOTAL'), a
 
 // ==================== MÓDULO DE CONTROL OPERATIVO (PARRILLAS, COCINA, BAR -> PostgreSQL + Cruce Almacén) ====================
 
+// GET /api/v1/tenant/control-records (Listar todos los registros de control operativo reales desde PostgreSQL)
+router.get('/control-records', requireModuleAccess('closing', 'READ'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const records = await getAllControlRecordsFromDb(tenantId);
+    res.json({ success: true, data: records });
+  } catch (error: any) {
+    console.error('Error al listar registros de control operativo:', error);
+    res.status(500).json({ success: false, message: 'Error al consultar registros de control.' });
+  }
+});
+
 // GET /api/v1/tenant/control/:category (Obtener hoja de control por fecha y categoría + despachos de almacén)
 router.get('/control/:category', requireModuleAccess('closing', 'READ'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -4567,7 +4585,11 @@ router.post('/control/:category/save', requireModuleAccess('closing', 'TOTAL'), 
     });
 
     const itemsList = Array.isArray(items) ? items : [];
-    if (itemsList.length > 0) {
+    if (itemsList.length === 0) {
+      await prisma.dailyShiftControl.delete({
+        where: { id: controlHeader.id },
+      });
+    } else {
       await prisma.dailyShiftControlItem.createMany({
         data: itemsList.map((it: any) => ({
           controlId: controlHeader.id,
@@ -4579,7 +4601,7 @@ router.post('/control/:category/save', requireModuleAccess('closing', 'TOTAL'), 
           salesShop: Number(it.salesStore) || 0,
           salesDelivery: Number(it.salesDelivery) || 0,
           salesTotal: Number(it.totalSales) || 0,
-          reportedLoss: 0,
+          reportedLoss: Number(it.physicalLoss) || 0,
           finalStock: Number(it.finalStock) || 0,
           calculatedStock: Number(it.realConsumption) || 0,
           difference: Number(it.difference) || 0,

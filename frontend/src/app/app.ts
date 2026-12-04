@@ -2291,13 +2291,8 @@ export class App implements OnInit {
   initStoredControlRecords(): ControlRecord[] {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        const raw = localStorage.getItem('piorico_control_records');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
-          }
-        }
+        // Limpiar caché heredada pre-producción para que PostgreSQL sea la única fuente de verdad
+        localStorage.removeItem('piorico_control_records');
       }
     } catch (_) { }
     return [];
@@ -2442,6 +2437,29 @@ export class App implements OnInit {
       nightTotalReal: nightReal,
       dayTotalAmount: dayAmount,
       nightTotalAmount: nightAmount
+    };
+  });
+
+  controlSummaryByCategory = computed(() => {
+    const date = this.controlDate();
+    const all = this.controlRecords().filter(r => r.date === date);
+    const summarize = (cat: 'parrillas' | 'cocina' | 'bar') => {
+      const list = all.filter(r => r.category === cat);
+      return {
+        count: list.length,
+        fullDayReal: list.reduce((s, r) => s + (Number(r.realConsumption) || 0), 0),
+        fullDaySales: list.reduce((s, r) => s + (Number(r.totalSales) || 0), 0),
+        fullDaySalesStore: list.reduce((s, r) => s + (Number(r.salesStore) || 0), 0),
+        fullDaySalesDelivery: list.reduce((s, r) => s + (Number(r.salesDelivery) || 0), 0),
+        totalProduction: list.reduce((s, r) => s + (Number(r.production) || 0), 0),
+        fullDayDifference: list.reduce((s, r) => s + (Number(r.difference) || 0), 0),
+        fullDayAmount: list.reduce((s, r) => s + (Number(r.salesAmount) || 0), 0),
+      };
+    };
+    return {
+      parrillas: summarize('parrillas'),
+      cocina: summarize('cocina'),
+      bar: summarize('bar'),
     };
   });
 
@@ -2881,7 +2899,7 @@ export class App implements OnInit {
       this.modalPhysicalLoss.set(0);
     } else {
       this.modalFinalStock.set(record.finalStock);
-      this.modalPhysicalLoss.set(Math.max(0, record.difference || 0));
+      this.modalPhysicalLoss.set(Number(record.physicalLoss ?? Math.max(0, record.difference || 0)) || 0);
     }
 
     this.modalSalesStore.set(record.salesStore);
@@ -2945,6 +2963,7 @@ export class App implements OnInit {
       salesDelivery: Number(this.modalSalesDelivery()) || 0,
       totalSales: this.modalTotalSales(),
       salesAmount: Number(this.modalSalesAmount()) || 0,
+      physicalLoss: Number(this.modalPhysicalLoss()) || 0,
       difference: this.modalDifference(),
       notes: this.modalNotes().trim(),
       supervisor: this.modalSupervisor().trim() || this.controlSupervisor() || 'Responsable de Turno',
@@ -2987,6 +3006,7 @@ export class App implements OnInit {
     }
 
     // Cascada de actualización hacia el turno siguiente si ya existe:
+    let cascadedNextDate: string | null = null;
     if (newRecord.shift === 'DAY') {
       // Si se guardó Día, actualizar el Saldo Inicial del Turno Noche de la misma fecha
       const nightIdx = records.findIndex(r => r.category === tab && r.date === newRecord.date && r.shift === 'NIGHT' && r.productName === newRecord.productName);
@@ -3021,13 +3041,17 @@ export class App implements OnInit {
           realConsumption: newCons,
           difference: newCons - dayRec.totalSales
         };
+        cascadedNextDate = nextDate;
       }
     }
 
     this.controlRecords.set(records);
-    localStorage.setItem('piorico_control_records', JSON.stringify(records));
+    try { localStorage.setItem('piorico_control_records_v2', JSON.stringify(records)); } catch (_) { }
 
-    this.saveControlRecordsToBackend();
+    this.saveControlRecordsToBackend(tab, newRecord.date);
+    if (cascadedNextDate) {
+      this.saveControlRecordsToBackend(tab, cascadedNextDate);
+    }
     this.showToast(`Registro guardado para '${name}' (${newRecord.shift === 'DAY' ? 'Día' : 'Noche'}).`);
 
     if (stayInModal) {
@@ -3069,16 +3093,17 @@ export class App implements OnInit {
   deleteControlRecord(id: string): void {
     const records = this.controlRecords().filter(r => r.id !== id);
     this.controlRecords.set(records);
-    localStorage.setItem('piorico_control_records', JSON.stringify(records));
+    try { localStorage.setItem('piorico_control_records_v2', JSON.stringify(records)); } catch (_) { }
     this.saveControlRecordsToBackend();
     this.showToast('Registro eliminado con éxito.');
   }
 
-  saveControlRecordsToBackend(): void {
-    const tab = this.controlTab();
-    if (tab === 'resumen') return;
+  saveControlRecordsToBackend(targetTab?: 'parrillas' | 'cocina' | 'bar', targetDate?: string): void {
+    const currentTab = this.controlTab();
+    const tab = targetTab || (currentTab === 'resumen' ? undefined : currentTab);
+    if (!tab) return;
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
-    const date = this.controlDate();
+    const date = targetDate || this.controlDate();
     const currentRecords = this.controlRecords().filter(r => r.category === tab && r.date === date);
 
     this.isSavingControl.set(true);
@@ -3105,26 +3130,56 @@ export class App implements OnInit {
 
   loadControlData(): void {
     const tab = this.controlTab();
-    if (tab === 'resumen') return;
     const date = this.controlDate();
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
 
     this.isLoadingControl.set(true);
     this.warehouseDispatchesForControl.set([]);
+
+    // 1. Sincronización autoritativa completa desde PostgreSQL (todas las áreas y fechas)
+    this.tenantPanelService.getAllControlRecords(tenantId).subscribe({
+      next: (allRes) => {
+        if (allRes.success && Array.isArray(allRes.data)) {
+          this.controlRecords.set(allRes.data);
+          try {
+            localStorage.removeItem('piorico_control_records');
+            localStorage.setItem('piorico_control_records_v2', JSON.stringify(allRes.data));
+          } catch (_) { }
+          if (this.isControlModalOpen() && !this.editingRecordId()) {
+            this.loadPreviousShiftForModal(true);
+          }
+        }
+        if (tab === 'resumen') {
+          this.isLoadingControl.set(false);
+        }
+      },
+      error: () => {
+        if (tab === 'resumen') {
+          this.isLoadingControl.set(false);
+        }
+      }
+    });
+
+    if (tab === 'resumen') return;
+
+    // 2. Consultar hoja diaria y despachos de Almacén en tiempo real para la pestaña/fecha activa
     this.tenantPanelService.getControlData(tenantId, tab, date).subscribe({
       next: (res) => {
         this.isLoadingControl.set(false);
         if (res.success && res.warehouseDispatches && Array.isArray(res.warehouseDispatches)) {
           this.warehouseDispatchesForControl.set(res.warehouseDispatches);
         }
-        if (res.success && res.data && res.data.items && Array.isArray(res.data.items) && res.data.items.length > 0) {
-          const loaded: ControlRecord[] = res.data.items;
+        if (res.success) {
+          const loaded: ControlRecord[] = Array.isArray(res.data?.items) ? res.data.items : [];
           const otherRecords = this.controlRecords().filter(r => !(r.category === tab && r.date === date));
           const merged = [...otherRecords, ...loaded];
           this.controlRecords.set(merged);
-          localStorage.setItem('piorico_control_records', JSON.stringify(merged));
-          if (res.data.notes) this.controlNotes.set(res.data.notes);
-          if (res.data.supervisor) this.controlSupervisor.set(res.data.supervisor);
+          try {
+            localStorage.removeItem('piorico_control_records');
+            localStorage.setItem('piorico_control_records_v2', JSON.stringify(merged));
+          } catch (_) { }
+          if (res.data?.notes) this.controlNotes.set(res.data.notes);
+          if (res.data?.supervisor) this.controlSupervisor.set(res.data.supervisor);
         }
       },
       error: () => {
@@ -3197,7 +3252,7 @@ export class App implements OnInit {
 
     if (addedOrUpdated > 0) {
       this.controlRecords.set(records);
-      localStorage.setItem('piorico_control_records', JSON.stringify(records));
+      try { localStorage.setItem('piorico_control_records_v2', JSON.stringify(records)); } catch (_) { }
       this.saveControlRecordsToBackend();
       this.showToast(`Se sincronizaron ${addedOrUpdated} despachos de Almacén al Control Diario (${tab.toUpperCase()}).`, 'success');
     }
@@ -3259,7 +3314,7 @@ export class App implements OnInit {
     }
 
     this.controlRecords.set(allRecords);
-    localStorage.setItem('piorico_control_records', JSON.stringify(allRecords));
+    try { localStorage.setItem('piorico_control_records_v2', JSON.stringify(allRecords)); } catch (_) { }
     this.saveControlRecordsToBackend();
     this.showToast(`Se trasladaron los saldos de ${copiedCount} productos a Turno Noche.`);
   }
@@ -3936,19 +3991,26 @@ export class App implements OnInit {
   async exportControlToExcel(): Promise<void> {
     const tab = this.controlTab();
     const date = this.controlDate();
-    const records = this.currentControlRecords();
+    const records = tab === 'resumen'
+      ? this.controlRecords().filter(r => r.date === date).sort((a, b) => {
+          if (a.category !== b.category) return a.category.localeCompare(b.category);
+          if (a.productName !== b.productName) return a.productName.localeCompare(b.productName);
+          return a.shift === 'DAY' ? -1 : 1;
+        })
+      : this.currentControlRecords();
 
     if (records.length === 0) {
       this.showToast('No hay registros para exportar en esta fecha.');
       return;
     }
 
+    const areaLabel = tab === 'resumen' ? 'CUADRE GENERAL CONSOLIDADO' : tab.toUpperCase();
     const tenant = this.currentTenant();
     const wb = new Workbook();
     addStyledExcelSheet(wb, {
-      sheetName: `Control_${tab}`,
+      sheetName: tab === 'resumen' ? 'Cuadre_General' : `Control_${tab}`,
       companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
-      reportTitle: `REPORTE DE CONTROL OPERATIVO DIARIO — ÁREA: ${tab.toUpperCase()}`,
+      reportTitle: `REPORTE DE CONTROL OPERATIVO DIARIO — ÁREA: ${areaLabel}`,
       subtitle: `Fecha de jornada: ${date} | Registros evaluados: ${records.length}`,
       accentColorArgb: 'FF1E3A8A',
       footerLabel: `TOTALES (${records.length} ítems)`,
@@ -3966,7 +4028,7 @@ export class App implements OnInit {
         { header: 'VENTA TIENDA', format: 'decimal', minWidth: 14, sumInFooter: true },
         { header: 'VENTA DELIVERY', format: 'decimal', minWidth: 15, sumInFooter: true },
         { header: 'VENTAS TOTALES', format: 'decimal', minWidth: 15, sumInFooter: true },
-        { header: 'DIF. / MERMA', format: 'decimal', minWidth: 13, sumInFooter: true },
+        { header: 'MERMA / DIF.', format: 'decimal', minWidth: 13, sumInFooter: true },
         { header: 'SUPERVISOR', format: 'text', minWidth: 20 },
         { header: 'OBSERVACIONES', format: 'text', minWidth: 26, wrapText: true },
       ],
@@ -3990,8 +4052,9 @@ export class App implements OnInit {
       ]),
     });
 
-    await downloadExcelWorkbook(wb, `Control_${tab}_${date}.xlsx`);
-    this.showToast(`Archivo Excel corporativo descargado para Control de ${tab}.`);
+    const fileSuffix = tab === 'resumen' ? 'Cuadre_General' : `Control_${tab}`;
+    await downloadExcelWorkbook(wb, `${fileSuffix}_${date}.xlsx`);
+    this.showToast(`Archivo Excel corporativo descargado para ${tab === 'resumen' ? 'Cuadre General' : 'Control de ' + tab}.`);
   }
 
   // ==================== MÉTODOS DEL MÓDULO DE ALMACÉN E INVENTARIO ====================

@@ -7083,8 +7083,9 @@
                 </svg>
                 <span>Registrar Cuadre</span>
               </button>
+              }
 
-              <!-- Exportar Excel -->
+              <!-- Exportar Excel (siempre visible, incluye Cuadre General consolidado) -->
               <button type="button" (click)="exportControlToExcel()"
                 class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 font-normal rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5 shadow-2xs">
                 <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -7092,6 +7093,15 @@
                     d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
                 <span>Excel (.xlsx)</span>
+              </button>
+              @if (controlTab() === 'resumen') {
+              <button type="button" (click)="loadControlData()"
+                class="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-normal rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5 shadow-2xs">
+                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Sincronizar BD</span>
               </button>
               }
             </div>
@@ -7148,7 +7158,7 @@
                 </span>
               </button>
 
-              <button type="button" (click)="controlTab.set('resumen')"
+              <button type="button" (click)="controlTab.set('resumen'); controlPage.set(1); loadControlData()"
                 [class]="controlTab() === 'resumen'
                     ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer'
                     : 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5 transition cursor-pointer'">
@@ -7719,28 +7729,28 @@
                 <div class="p-4 rounded-xl border border-orange-200 bg-orange-50/40 space-y-3">
                   <div class="flex items-center justify-between pb-2 border-b border-orange-100">
                     <span class="font-bold text-orange-950 text-sm">Control Parrillas</span>
-                    <span class="text-xs font-mono font-bold text-orange-700">{{ categoryRecordCount('parrillas') }}
+                    <span class="text-xs font-mono font-bold text-orange-700">{{ controlSummaryByCategory().parrillas.count }}
                       registros</span>
                   </div>
                   <div class="space-y-1 text-xs text-slate-700">
                     <div class="flex justify-between">
-                      <span>Ítems con movimiento:</span>
-                      <span class="font-bold">{{ categoryRecordCount('parrillas') }}</span>
+                      <span>Llegadas / Producción:</span>
+                      <span class="font-bold">{{ controlSummaryByCategory().parrillas.totalProduction }} porc.</span>
                     </div>
                     <div class="flex justify-between">
                       <span>Consumo Real Total:</span>
-                      <span class="font-bold text-slate-900">{{ controlTotals().fullDayReal }} porc.</span>
+                      <span class="font-bold text-slate-900">{{ controlSummaryByCategory().parrillas.fullDayReal }} porc.</span>
                     </div>
                     <div class="flex justify-between">
                       <span>Ventas Tienda + Deliv:</span>
-                      <span class="font-bold text-slate-900">{{ controlTotals().fullDaySales }} porc.</span>
+                      <span class="font-bold text-slate-900">{{ controlSummaryByCategory().parrillas.fullDaySales }} porc.</span>
                     </div>
                     <div
                       class="flex justify-between pt-2 border-t border-orange-200 text-xs font-medium text-slate-800">
                       <span>Merma Reportada:</span>
                       <span
-                        [class]="controlTotals().fullDayDifference > 0 ? 'text-amber-800 font-bold' : 'text-slate-500'">
-                        {{ controlTotals().fullDayDifference > 0 ? '-' + controlTotals().fullDayDifference + ' porc.' :
+                        [class]="controlSummaryByCategory().parrillas.fullDayDifference > 0 ? 'text-amber-800 font-bold' : 'text-slate-500'">
+                        {{ controlSummaryByCategory().parrillas.fullDayDifference > 0 ? '-' + controlSummaryByCategory().parrillas.fullDayDifference + ' porc.' :
                         '0 porc.' }}
                       </span>
                     </div>
@@ -7751,21 +7761,30 @@
                 <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
                   <div class="flex items-center justify-between pb-2 border-b border-amber-100">
                     <span class="font-bold text-amber-950 text-sm">Control Cocina</span>
-                    <span class="text-xs font-mono font-bold text-amber-700">{{ categoryRecordCount('cocina') }}
+                    <span class="text-xs font-mono font-bold text-amber-700">{{ controlSummaryByCategory().cocina.count }}
                       registros</span>
                   </div>
                   <div class="space-y-1 text-xs text-slate-700">
                     <div class="flex justify-between">
-                      <span>Pollo y Acompañamientos:</span>
-                      <span class="font-bold">{{ categoryRecordCount('cocina') }} productos</span>
+                      <span>Llegadas / Producción:</span>
+                      <span class="font-bold">{{ controlSummaryByCategory().cocina.totalProduction }} porc.</span>
                     </div>
                     <div class="flex justify-between">
-                      <span>Estado de Cocina:</span>
-                      <span class="font-bold text-emerald-700">Operativo</span>
+                      <span>Consumo Real Total:</span>
+                      <span class="font-bold text-slate-900">{{ controlSummaryByCategory().cocina.fullDayReal }} porc.</span>
                     </div>
                     <div class="flex justify-between">
-                      <span>Jornadas Cubiertas:</span>
-                      <span class="font-bold text-slate-900">Día y Noche</span>
+                      <span>Ventas Tienda + Deliv:</span>
+                      <span class="font-bold text-slate-900">{{ controlSummaryByCategory().cocina.fullDaySales }} porc.</span>
+                    </div>
+                    <div
+                      class="flex justify-between pt-2 border-t border-amber-200 text-xs font-medium text-slate-800">
+                      <span>Merma Reportada:</span>
+                      <span
+                        [class]="controlSummaryByCategory().cocina.fullDayDifference > 0 ? 'text-amber-800 font-bold' : 'text-slate-500'">
+                        {{ controlSummaryByCategory().cocina.fullDayDifference > 0 ? '-' + controlSummaryByCategory().cocina.fullDayDifference + ' porc.' :
+                        '0 porc.' }}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -7774,21 +7793,30 @@
                 <div class="p-4 rounded-xl border border-blue-200 bg-blue-50/40 space-y-3">
                   <div class="flex items-center justify-between pb-2 border-b border-blue-100">
                     <span class="font-bold text-blue-950 text-sm">Control Bar & Bebidas</span>
-                    <span class="text-xs font-mono font-bold text-blue-700">{{ categoryRecordCount('bar') }}
+                    <span class="text-xs font-mono font-bold text-blue-700">{{ controlSummaryByCategory().bar.count }}
                       registros</span>
                   </div>
                   <div class="space-y-1 text-xs text-slate-700">
                     <div class="flex justify-between">
-                      <span>Bebidas y Licores:</span>
-                      <span class="font-bold">{{ categoryRecordCount('bar') }} productos</span>
+                      <span>Llegadas / Producción:</span>
+                      <span class="font-bold">{{ controlSummaryByCategory().bar.totalProduction }} unid.</span>
                     </div>
                     <div class="flex justify-between">
-                      <span>Control de Botellas:</span>
-                      <span class="font-bold text-emerald-700">Inventariado</span>
+                      <span>Consumo Real Total:</span>
+                      <span class="font-bold text-slate-900">{{ controlSummaryByCategory().bar.fullDayReal }} unid.</span>
                     </div>
                     <div class="flex justify-between">
-                      <span>Punto de Venta:</span>
-                      <span class="font-bold text-slate-900">Salón Principal</span>
+                      <span>Ventas Tienda + Deliv:</span>
+                      <span class="font-bold text-slate-900">{{ controlSummaryByCategory().bar.fullDaySales }} unid.</span>
+                    </div>
+                    <div
+                      class="flex justify-between pt-2 border-t border-blue-200 text-xs font-medium text-slate-800">
+                      <span>Merma Reportada:</span>
+                      <span
+                        [class]="controlSummaryByCategory().bar.fullDayDifference > 0 ? 'text-amber-800 font-bold' : 'text-slate-500'">
+                        {{ controlSummaryByCategory().bar.fullDayDifference > 0 ? '-' + controlSummaryByCategory().bar.fullDayDifference + ' unid.' :
+                        '0 unid.' }}
+                      </span>
                     </div>
                   </div>
                 </div>

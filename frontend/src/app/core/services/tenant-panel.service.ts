@@ -419,6 +419,7 @@ export interface ControlRecord {
   salesDelivery: number;
   totalSales: number;
   salesAmount: number;
+  physicalLoss?: number;
   difference: number;
   notes?: string;
   supervisor?: string;
@@ -1406,6 +1407,13 @@ export class TenantPanelService {
   exportBackup(tenantId: string): Observable<{ success: boolean; data: any }> {
     return this.http.get<{ success: boolean; data: any }>(
       `${this.apiUrl}/backup/export`,
+      { headers: this.getHeaders(tenantId) }
+    );
+  }
+
+  getAllControlRecords(tenantId: string): Observable<{ success: boolean; data: ControlRecord[] }> {
+    return this.http.get<{ success: boolean; data: ControlRecord[] }>(
+      `${this.apiUrl}/control-records`,
       { headers: this.getHeaders(tenantId) }
     );
   }

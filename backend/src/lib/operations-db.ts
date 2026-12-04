@@ -524,6 +524,7 @@ export async function getDailyControlWithWarehouse(tenantId: string, category: s
         salesDelivery: it.salesDelivery,
         totalSales: it.salesTotal,
         salesAmount: extra.salesAmount ?? 0,
+        physicalLoss: it.reportedLoss ?? 0,
         difference: it.difference,
         notes: extra.textNotes ?? (it.notes && !it.notes.startsWith('{') ? it.notes : ''),
         supervisor: it.responsible || dbControl.supervisor || '',
@@ -552,34 +553,6 @@ export async function getDailyControlWithWarehouse(tenantId: string, category: s
     };
   }
 
-  // Fallback de lectura desde JSON históricos en disco
-  try {
-    const candidateDirs = [
-      path.join(process.cwd(), 'data', 'control', tenantId),
-      path.join(process.cwd(), 'backend', 'data', 'control', tenantId),
-    ];
-
-    for (const d of candidateDirs) {
-      const filePath = path.join(d, `${category.toLowerCase()}_${dateStr}.json`);
-      if (fs.existsSync(filePath)) {
-        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-        return {
-          data: parsed,
-          warehouseDispatches: warehouseDispatches.map((wd) => ({
-            id: wd.id,
-            itemName: wd.item?.name,
-            quantity: wd.quantity,
-            unit: wd.item?.unit,
-            responsible: wd.responsible,
-            documentNumber: wd.referenceDoc,
-          })),
-        };
-      }
-    }
-  } catch {
-    // Entorno serverless sin acceso a disco
-  }
-
   return {
     data: null,
     warehouseDispatches: warehouseDispatches.map((d) => ({
@@ -591,4 +564,50 @@ export async function getDailyControlWithWarehouse(tenantId: string, category: s
       documentNumber: d.referenceDoc,
     })),
   };
+}
+
+export async function getAllControlRecordsFromDb(tenantId: string) {
+  const controls = await prisma.dailyShiftControl.findMany({
+    where: { tenantId },
+    include: { items: { orderBy: { createdAt: 'asc' } } },
+    orderBy: { date: 'desc' },
+  });
+
+  const flat: any[] = [];
+  for (const ctrl of controls) {
+    const dateStr = ctrl.date.toISOString().split('T')[0];
+    const cat = ctrl.category.toLowerCase();
+    for (const it of ctrl.items) {
+      let extra: any = {};
+      try {
+        if (it.notes && it.notes.startsWith('{')) {
+          extra = JSON.parse(it.notes);
+        }
+      } catch {
+        extra = { textNotes: it.notes };
+      }
+      flat.push({
+        id: it.id,
+        category: cat,
+        date: dateStr,
+        productName: it.productName,
+        shift: it.shift === 'NIGHT' || it.shift === 'NOCHE' ? 'NIGHT' : 'DAY',
+        initialStock: it.initialStock,
+        production: it.incomingQty,
+        totalStock: it.totalAvailable,
+        finalStock: it.finalStock,
+        realConsumption: it.calculatedStock,
+        salesStore: it.salesShop,
+        salesDelivery: it.salesDelivery,
+        totalSales: it.salesTotal,
+        salesAmount: extra.salesAmount ?? 0,
+        physicalLoss: it.reportedLoss ?? 0,
+        difference: it.difference,
+        notes: extra.textNotes ?? (it.notes && !it.notes.startsWith('{') ? it.notes : ''),
+        supervisor: it.responsible || ctrl.supervisor || '',
+        createdAt: it.createdAt.toISOString(),
+      });
+    }
+  }
+  return flat;
 }
