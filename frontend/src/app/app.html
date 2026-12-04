@@ -1902,7 +1902,6 @@
               </div>
 
               <!-- Controles de Página -->
-              @if (dashboardEmployeeTotalPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevDashboardEmployeePage()" [disabled]="dashboardEmployeePage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -1933,7 +1932,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
             }
           </div>
@@ -2300,7 +2298,6 @@
               </div>
 
               <!-- Controles de Página -->
-              @if (employeeTotalPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevEmployeePage()" [disabled]="employeePage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -2330,7 +2327,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
             }
           </div>
@@ -3483,7 +3479,6 @@
                 {{ vacationKardexPaginationInfo().total === 1 ? 'colaborador' : 'colaboradores' }}
               </div>
 
-              @if (totalVacationKardexPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevVacationKardexPage()" [disabled]="safeVacationKardexPage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -3514,7 +3509,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
             }
           </div>
@@ -3584,7 +3578,6 @@
                 {{ vacationRecordsPaginationInfo().total === 1 ? 'registro' : 'registros' }}
               </div>
 
-              @if (totalVacationRecordsPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevVacationRecordsPage()" [disabled]="safeVacationRecordsPage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -3615,7 +3608,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
           </div>
           }
@@ -6728,7 +6720,6 @@
               </div>
 
               <!-- Controles de Página -->
-              @if (warehouseTotalPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevWarehousePage()" [disabled]="warehousePage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -6759,7 +6750,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
             }
           </div>
@@ -6885,7 +6875,6 @@
               </div>
 
               <!-- Controles de Página -->
-              @if (warehouseMovementTotalPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevWarehouseMovementPage()" [disabled]="warehouseMovementPage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -6916,7 +6905,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
             }
           </div>
@@ -7001,7 +6989,6 @@
               </div>
 
               <!-- Controles de Página -->
-              @if (warehouseSupplierTotalPages() > 1) {
               <div class="flex items-center gap-1.5">
                 <button type="button" (click)="prevWarehouseSupplierPage()" [disabled]="warehouseSupplierPage() <= 1"
                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
@@ -7032,7 +7019,6 @@
                   </svg>
                 </button>
               </div>
-              }
             </div>
             }
           </div>
