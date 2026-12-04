@@ -33,10 +33,10 @@ export class AlertService {
       confirmButtonText: 'Aceptar',
       confirmButtonColor: '#2563eb', // blue-600
       customClass: {
-        popup: 'rounded-3xl p-6 shadow-2xl border border-slate-100 font-sans text-center',
-        title: 'text-base sm:text-lg font-bold text-slate-800 text-center',
+        popup: 'rounded-2xl p-6 shadow-xl border border-slate-200/90 font-sans text-center',
+        title: 'text-base font-semibold text-slate-800 text-center',
         htmlContainer: 'text-xs text-slate-600 text-center',
-        confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-md transition hover:opacity-95'
+        confirmButton: 'px-4 py-2 rounded-lg font-medium text-xs tracking-wide shadow-xs transition hover:opacity-95'
       }
     });
   }
@@ -52,10 +52,10 @@ export class AlertService {
       confirmButtonText: 'Entendido',
       confirmButtonColor: '#e11d48', // rose-600
       customClass: {
-        popup: 'rounded-3xl p-6 shadow-2xl border border-rose-100 font-sans text-center',
-        title: 'text-base sm:text-lg font-bold text-rose-950 text-center',
+        popup: 'rounded-2xl p-6 shadow-xl border border-rose-200/80 font-sans text-center',
+        title: 'text-base font-semibold text-rose-950 text-center',
         htmlContainer: 'text-xs text-slate-600 text-center',
-        confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-md transition hover:opacity-95'
+        confirmButton: 'px-4 py-2 rounded-lg font-medium text-xs tracking-wide shadow-xs transition hover:opacity-95'
       }
     });
   }
@@ -71,10 +71,10 @@ export class AlertService {
       confirmButtonText: 'De acuerdo',
       confirmButtonColor: '#f59e0b', // amber-500
       customClass: {
-        popup: 'rounded-3xl p-6 shadow-2xl border border-amber-100 font-sans text-center',
-        title: 'text-base sm:text-lg font-bold text-amber-950 text-center',
+        popup: 'rounded-2xl p-6 shadow-xl border border-amber-200/80 font-sans text-center',
+        title: 'text-base font-semibold text-amber-950 text-center',
         htmlContainer: 'text-xs text-slate-600 text-center',
-        confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-md transition hover:opacity-95'
+        confirmButton: 'px-4 py-2 rounded-lg font-medium text-xs tracking-wide shadow-xs transition hover:opacity-95'
       }
     });
   }
@@ -90,10 +90,10 @@ export class AlertService {
       confirmButtonText: 'Aceptar',
       confirmButtonColor: '#0284c7', // sky-600
       customClass: {
-        popup: 'rounded-3xl p-6 shadow-2xl border border-sky-100 font-sans text-center',
-        title: 'text-base sm:text-lg font-bold text-sky-950 text-center',
+        popup: 'rounded-2xl p-6 shadow-xl border border-slate-200/90 font-sans text-center',
+        title: 'text-base font-semibold text-slate-800 text-center',
         htmlContainer: 'text-xs text-slate-600 text-center',
-        confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-md transition hover:opacity-95'
+        confirmButton: 'px-4 py-2 rounded-lg font-medium text-xs tracking-wide shadow-xs transition hover:opacity-95'
       }
     });
   }
@@ -121,11 +121,11 @@ export class AlertService {
       cancelButtonColor: '#64748b',
       reverseButtons: true,
       customClass: {
-        popup: 'rounded-3xl p-6 shadow-2xl border border-slate-100 font-sans text-center',
-        title: 'text-base font-bold text-slate-800 text-center',
+        popup: 'rounded-2xl p-6 shadow-xl border border-slate-200/90 font-sans text-center',
+        title: 'text-base font-semibold text-slate-800 text-center',
         htmlContainer: 'text-xs text-slate-600 text-center',
-        confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-md transition hover:opacity-95',
-        cancelButton: 'px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide bg-slate-100 text-slate-700 hover:bg-slate-200 transition'
+        confirmButton: 'px-4 py-2 rounded-lg font-medium text-xs tracking-wide shadow-xs transition hover:opacity-95',
+        cancelButton: 'px-4 py-2 rounded-lg font-medium text-xs tracking-wide bg-slate-100 text-slate-700 hover:bg-slate-200 transition'
       }
     });
 
