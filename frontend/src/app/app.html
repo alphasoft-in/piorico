@@ -17400,31 +17400,32 @@
 
   <!-- Modal de Registro y Cuadre de Control Operativo -->
   @if (isControlModalOpen()) {
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade">
+  <div class="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/50 backdrop-blur-xs animate-fade">
     <div
-      class="w-full max-w-2xl bg-white border border-slate-200/90 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      class="w-full max-w-2xl bg-white border border-slate-200/90 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
 
       <!-- Encabezado del Modal -->
-      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-xl flex items-center justify-center shadow-2xs"
-            [class]="controlTab() === 'parrillas' ? 'bg-orange-100/70 text-orange-600' : controlTab() === 'cocina' ? 'bg-amber-100/70 text-amber-600' : 'bg-blue-100/70 text-blue-600'">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-            </svg>
-          </div>
+      <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-6 h-6 shrink-0"
+            [class]="controlTab() === 'parrillas' ? 'text-orange-600' : controlTab() === 'cocina' ? 'text-amber-600' : 'text-blue-600'"
+            fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            <path d="m9 14 2 2 4-4" />
+          </svg>
           <div>
             <div class="flex items-center gap-2">
-              <h3 class="font-medium text-slate-800 text-sm tracking-tight">
+              <h3 class="font-semibold text-slate-800 text-sm tracking-tight">
                 {{ editingRecordId() ? 'Editar Cuadre Operativo' : 'Nuevo Registro de Cuadre' }}
               </h3>
-              <span class="text-[10px] uppercase font-normal px-2 py-0.5 rounded-md"
+              <span class="text-[10px] uppercase font-medium px-2 py-0.5 rounded-md"
                 [class]="controlTab() === 'parrillas' ? 'bg-orange-100/80 text-orange-800' : controlTab() === 'cocina' ? 'bg-amber-100/80 text-amber-800' : 'bg-blue-100/80 text-blue-800'">
                 {{ controlTab() }}
               </span>
             </div>
-            <p class="text-[11px] text-slate-400 mt-0.5">
+            <p class="text-[11px] text-slate-400">
               Fecha: {{ formatControlDateDisplay() }} • Registro de inventario y cuadre físico de ventas
             </p>
           </div>
@@ -17436,18 +17437,18 @@
         </button>
       </div>
 
-      <!-- Formulario scrolleable -->
-      <div class="p-5 overflow-y-auto space-y-3.5 flex-1">
+      <!-- Formulario compacto -->
+      <div class="px-5 py-3.5 overflow-y-auto space-y-2.5 flex-1">
 
         <!-- 1. Selección de Producto y Turno -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 
           <!-- Producto -->
           <div>
-            <label class="block text-[11px] font-normal text-slate-500 mb-1">Producto / Insumo *</label>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Producto / Insumo *</label>
             <div class="relative">
               <select [ngModel]="modalProductName()" (ngModelChange)="onModalProductChange($event)"
-                class="w-full appearance-none pl-3 pr-9 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-normal text-slate-700 focus:bg-white focus:border-blue-600 outline-none transition cursor-pointer">
+                class="w-full appearance-none pl-3 pr-8 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-normal text-slate-700 focus:bg-white focus:border-blue-600 outline-none transition cursor-pointer">
                 @for (p of currentModalCatalog(); track p) {
                 <option [value]="p">{{ p }}</option>
                 }
@@ -17465,19 +17466,19 @@
               <input type="text" [ngModel]="modalCustomProductName()"
                 (ngModelChange)="modalCustomProductName.set($event); onModalProductChange('OTRO')"
                 placeholder="Nombre del producto personalizado..."
-                class="w-full px-3 py-1.5 bg-white border border-blue-400 rounded-xl text-xs font-normal text-slate-700 outline-none">
+                class="w-full px-3 py-1 bg-white border border-blue-400 rounded-xl text-xs font-normal text-slate-700 outline-none">
             </div>
             }
           </div>
 
           <!-- Turno -->
           <div>
-            <label class="block text-[11px] font-normal text-slate-500 mb-1">Turno Operativo *</label>
-            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Turno Operativo *</label>
+            <div class="flex items-center gap-1.5 bg-slate-100 p-0.5 rounded-xl">
               <button type="button" (click)="setModalShift('DAY')"
                 [disabled]="!editingRecordId() && isDayShiftAlreadyRegistered()"
                 [class]="modalShift() === 'DAY'
-                            ? 'flex-1 py-1.5 px-2.5 rounded-lg font-normal text-xs bg-amber-500 text-white shadow-2xs transition flex items-center justify-center gap-1.5'
+                            ? 'flex-1 py-1.5 px-2.5 rounded-lg font-medium text-xs bg-amber-500 text-white shadow-2xs transition flex items-center justify-center gap-1.5'
                             : (!editingRecordId() && isDayShiftAlreadyRegistered()
                               ? 'flex-1 py-1.5 px-2.5 rounded-lg font-normal text-xs text-slate-400 bg-slate-200/50 cursor-not-allowed transition flex items-center justify-center gap-1.5'
                               : 'flex-1 py-1.5 px-2.5 rounded-lg font-normal text-xs text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5')">
@@ -17490,7 +17491,7 @@
               </button>
               <button type="button" (click)="setModalShift('NIGHT')"
                 [class]="modalShift() === 'NIGHT'
-                            ? 'flex-1 py-1.5 px-2.5 rounded-lg font-normal text-xs bg-indigo-600 text-white shadow-2xs transition flex items-center justify-center gap-1.5'
+                            ? 'flex-1 py-1.5 px-2.5 rounded-lg font-medium text-xs bg-indigo-600 text-white shadow-2xs transition flex items-center justify-center gap-1.5'
                             : 'flex-1 py-1.5 px-2.5 rounded-lg font-normal text-xs text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5'">
                 <svg class="w-3.5 h-3.5" [class]="modalShift() === 'NIGHT' ? 'text-white' : 'text-slate-400'"
                   fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -17503,12 +17504,12 @@
 
             @if (areBothShiftsRegistered()) {
             <div
-              class="mt-2 p-2 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 text-[11px] flex items-center gap-2">
-              <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              class="mt-1.5 px-2.5 py-1 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 text-[10px] flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
-              <span>Turnos Día y Noche registrados para hoy. Edite desde la tabla si requiere ajustes.</span>
+              <span>Ambos turnos registrados hoy. Edite desde la tabla si requiere ajustes.</span>
             </div>
             }
           </div>
@@ -17516,9 +17517,9 @@
         </div>
 
         <!-- 2. Disponibilidad de Stock (Paso 1) -->
-        <div class="p-3.5 rounded-xl border bg-slate-50/70 border-slate-200/90 space-y-2">
+        <div class="px-3 py-2 rounded-xl border bg-slate-50/70 border-slate-200/90 space-y-1.5">
           <div class="flex items-center justify-between pb-1 border-b border-slate-200/70">
-            <span class="text-xs font-medium text-slate-700 flex items-center gap-1.5">
+            <span class="text-[11px] font-medium text-slate-700 flex items-center gap-1.5">
               <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -17527,37 +17528,37 @@
             </span>
           </div>
 
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-3 gap-2.5">
             <div>
-              <div class="flex items-center justify-center gap-1 mb-1">
+              <div class="flex items-center justify-center gap-1 mb-0.5">
                 <label class="block text-[10px] font-normal text-slate-500 text-center"
                   title="Saldo inicial del turno">Saldo Inicial</label>
                 @if (previousShiftInfo() && modalShift() === 'NIGHT') {
                 <span class="text-[9px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1 rounded font-medium"
-                  title="Arrastrado automáticamente del cierre de Turno Día">🔒 Cierre Día</span>
+                  title="Arrastrado automáticamente del cierre de Turno Día">Cierre Día</span>
                 }
               </div>
               <input type="number" [ngModel]="modalInitialStock()"
                 (ngModelChange)="modalInitialStock.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
                 [disabled]="previousShiftInfo() !== null && modalShift() === 'NIGHT' && !editingRecordId()"
                 [class]="previousShiftInfo() !== null && modalShift() === 'NIGHT' && !editingRecordId()
-                            ? 'w-full px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-mono font-normal text-slate-500 text-center outline-none cursor-not-allowed'
-                            : 'w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600'">
+                            ? 'w-full px-2 py-1 bg-slate-100 border border-slate-200 rounded-lg text-xs font-mono font-normal text-slate-500 text-center outline-none cursor-not-allowed'
+                            : 'w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600'">
             </div>
 
             <div>
-              <label class="block text-[10px] font-normal text-slate-500 mb-1 text-center"
+              <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center"
                 title="Llegadas o producción en el turno">Llegadas / Producción</label>
               <input type="number" [ngModel]="modalProduction()"
                 (ngModelChange)="modalProduction.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
-                class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
+                class="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
             </div>
 
             <div>
-              <label class="block text-[10px] font-normal text-slate-500 mb-1 text-center"
+              <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center"
                 title="Total disponible = Saldo Inicial + Llegadas">Total Disponible</label>
               <div
-                class="px-2 py-1.5 bg-blue-50/60 border border-blue-200/70 rounded-lg text-xs font-mono font-medium text-blue-800 text-center">
+                class="px-2 py-1 bg-blue-50/60 border border-blue-200/70 rounded-lg text-xs font-mono font-medium text-blue-800 text-center">
                 {{ modalTotalStock() }} porc.
               </div>
             </div>
@@ -17565,9 +17566,9 @@
         </div>
 
         <!-- 3. Ventas Registradas y Consumo Real (Paso 2) -->
-        <div class="p-3.5 bg-white rounded-xl border border-slate-200/90 space-y-2">
+        <div class="px-3 py-2 bg-white rounded-xl border border-slate-200/90 space-y-1.5">
           <div class="flex items-center justify-between pb-1 border-b border-slate-100">
-            <span class="text-xs font-medium text-slate-700 flex items-center gap-1.5">
+            <span class="text-[11px] font-medium text-slate-700 flex items-center gap-1.5">
               <svg class="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -17576,128 +17577,112 @@
             </span>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
-              <label class="block text-[10px] font-normal text-slate-500 mb-1 text-center">Venta Tienda (Salón)</label>
+              <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center">Venta Tienda (Salón)</label>
               <input type="number" [ngModel]="modalSalesStore()"
                 (ngModelChange)="modalSalesStore.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
-                class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
+                class="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
             </div>
 
             <div>
-              <label class="block text-[10px] font-normal text-slate-500 mb-1 text-center">Venta Delivery</label>
+              <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center">Venta Delivery</label>
               <input type="number" [ngModel]="modalSalesDelivery()"
                 (ngModelChange)="modalSalesDelivery.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
-                class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
+                class="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
             </div>
 
             <div>
-              <label class="block text-[10px] font-normal text-slate-500 mb-1 text-center"
+              <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center"
                 title="Consumo real = Salón + Delivery">Consumo Real (Ventas)</label>
               <div
-                class="px-2 py-1.5 bg-indigo-50/60 border border-indigo-200/70 rounded-lg text-xs font-mono font-medium text-indigo-800 text-center">
+                class="px-2 py-1 bg-indigo-50/60 border border-indigo-200/70 rounded-lg text-xs font-mono font-medium text-indigo-800 text-center">
                 {{ modalTotalSales() }} porc.
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 4. Cierre de Turno y Saldo Final Remanente (Paso 3) -->
-        <div class="p-3.5 bg-emerald-50/30 rounded-xl border border-emerald-200/80 space-y-2">
-          <div class="flex items-center justify-between pb-1 border-b border-emerald-200/50">
-            <span class="text-xs font-medium text-emerald-900 flex items-center gap-1.5">
-              <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              3. Cierre de Turno y Saldo Remanente en Cocina
-            </span>
+        <!-- 4. Cierre de Turno y Saldo Final Remanente (Paso 3 - Compacto) -->
+        <div
+          class="px-3 py-2 bg-emerald-50/35 rounded-xl border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div>
+              <div class="text-[11px] font-medium text-emerald-900">
+                3. Cierre y Saldo Remanente:
+                <span class="font-mono font-semibold text-emerald-700 text-sm ml-1">{{ modalFinalStock() }} porc.</span>
+              </div>
+              <div class="text-[10px] text-slate-500">
+                Disp. ({{ modalTotalStock() }}) - Consumo ({{ modalTotalSales() }}){{ modalPhysicalLoss() > 0 ? ' - Merma (' + modalPhysicalLoss() + ')' : '' }}
+              </div>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-            <!-- Saldo Final Calculado -->
-            <div class="bg-white p-2.5 rounded-lg border border-emerald-200 shadow-2xs">
-              <div class="text-[10px] font-normal text-slate-400 uppercase tracking-wider">Saldo Final en Stock</div>
-              <div class="flex items-baseline gap-2 mt-0.5">
-                <span class="text-xl font-medium font-mono text-emerald-700">{{ modalFinalStock() }}</span>
-                <span class="text-xs text-slate-500 font-normal">porciones restantes</span>
-              </div>
-              <div class="text-[10px] text-slate-400 mt-1">
-                Disp. ({{ modalTotalStock() }}) - Consumo ({{ modalTotalSales() }}) = {{ modalFinalStock() }} porc.
-              </div>
-            </div>
-
-            <!-- Merma Física Justificada (Opcional) -->
-            <div class="bg-white p-2.5 rounded-lg border border-slate-200 shadow-2xs">
-              <label class="block text-[10px] font-normal text-slate-500 mb-0.5">
-                Merma Física (Opcional)
-              </label>
-              <div class="flex items-center gap-2">
-                <input type="number" min="0" [ngModel]="modalPhysicalLoss()"
-                  (ngModelChange)="onPhysicalLossChange($event)" (wheel)="blurOnWheel($event)" placeholder="0"
-                  class="w-24 px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-amber-500">
-                <span class="text-[10px] text-slate-400">porc. quemadas / dañadas</span>
-              </div>
-              <div class="text-[9px] text-slate-400 mt-1">
-                Se descuenta del saldo que pasa al siguiente turno.
-              </div>
-            </div>
+          <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 shrink-0"
+            title="Se descuenta del saldo que pasa al siguiente turno">
+            <span class="text-[10px] font-medium text-slate-600 whitespace-nowrap">Merma Física (Opc.):</span>
+            <input type="number" min="0" [ngModel]="modalPhysicalLoss()"
+              (ngModelChange)="onPhysicalLossChange($event)" (wheel)="blurOnWheel($event)" placeholder="0"
+              class="w-16 px-1.5 py-0.5 bg-slate-50 border border-slate-300 rounded-md text-xs font-mono text-slate-700 text-center outline-none focus:bg-white focus:border-amber-500">
+            <span class="text-[10px] text-slate-400">porc.</span>
           </div>
         </div>
 
-        <!-- 4. Responsable del Turno (con input al costado si es OTRO) -->
-        <div>
-          <label class="block text-[10px] font-normal text-slate-500 mb-1">Supervisor o Responsable *</label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div class="relative" [class.sm:col-span-2]="modalSupervisorSelection() !== 'OTRO'">
-              <select [ngModel]="modalSupervisorSelection()" (ngModelChange)="onSupervisorSelectionChange($event)"
-                class="w-full appearance-none pl-3 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-normal text-slate-700 focus:bg-white focus:border-blue-600 outline-none transition cursor-pointer">
-                <optgroup label="Cargos Operativos">
-                  <option value="Responsable de Turno">Responsable de Turno</option>
-                  <option value="Administrador de Tienda">Administrador de Tienda</option>
-                  <option value="Jefe de Cocina / Parrillas">Jefe de Cocina / Parrillas</option>
-                </optgroup>
-                <optgroup label="Personal / Colaboradores Registrados">
-                  @for (sup of availableSupervisors(); track sup) {
-                  <option [value]="sup">{{ sup }}</option>
-                  }
-                </optgroup>
-                <option value="OTRO">+ Otro responsable (Personalizado)</option>
-              </select>
-              <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
+        <!-- 5. Responsable del Turno y Observaciones (compactos en 2 columnas) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 mb-1">Supervisor o Responsable *</label>
+            <div class="space-y-1.5">
+              <div class="relative">
+                <select [ngModel]="modalSupervisorSelection()" (ngModelChange)="onSupervisorSelectionChange($event)"
+                  class="w-full appearance-none pl-3 pr-8 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-normal text-slate-700 focus:bg-white focus:border-blue-600 outline-none transition cursor-pointer">
+                  <optgroup label="Cargos Operativos">
+                    <option value="Responsable de Turno">Responsable de Turno</option>
+                    <option value="Administrador de Tienda">Administrador de Tienda</option>
+                    <option value="Jefe de Cocina / Parrillas">Jefe de Cocina / Parrillas</option>
+                  </optgroup>
+                  <optgroup label="Personal / Colaboradores Registrados">
+                    @for (sup of availableSupervisors(); track sup) {
+                    <option [value]="sup">{{ sup }}</option>
+                    }
+                  </optgroup>
+                  <option value="OTRO">+ Otro responsable (Personalizado)</option>
+                </select>
+                <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
               </div>
-            </div>
 
-            @if (modalSupervisorSelection() === 'OTRO') {
-            <div>
+              @if (modalSupervisorSelection() === 'OTRO') {
               <input type="text" [ngModel]="modalCustomSupervisor()"
                 (input)="onCustomSupervisorInput($any($event.target).value)" placeholder="Nombre del responsable..."
-                class="w-full px-3 py-2 bg-white border border-blue-400 rounded-xl text-xs font-normal text-slate-700 outline-none focus:border-blue-600 shadow-2xs">
+                class="w-full px-3 py-1.5 bg-white border border-blue-400 rounded-xl text-xs font-normal text-slate-700 outline-none focus:border-blue-600 shadow-2xs">
+              }
             </div>
-            }
           </div>
-        </div>
 
-        <!-- 5. Observaciones ocupando todo el ancho abajo -->
-        <div>
-          <label class="block text-[10px] font-normal text-slate-500 mb-1">Observaciones o Justificación de Merma
-            (Opcional)</label>
-          <input type="text" [(ngModel)]="modalNotes"
-            placeholder="ej. Degustación de mesa, merma de cocción, muestra..."
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-normal text-slate-700 outline-none focus:bg-white focus:border-blue-600">
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 mb-1">Observaciones / Justificación (Opcional)</label>
+            <input type="text" [(ngModel)]="modalNotes"
+              placeholder="ej. Degustación, merma de cocción..."
+              class="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-normal text-slate-700 outline-none focus:bg-white focus:border-blue-600">
+          </div>
         </div>
 
       </div>
 
       <!-- Pie del Modal -->
-      <div class="px-5 py-3 border-t border-slate-200/80 flex items-center justify-between bg-slate-50/90">
+      <div class="px-5 py-2.5 border-t border-slate-200/80 flex items-center justify-between bg-slate-50/90">
         <div>
           @if (editingRecordId()) {
           <button type="button" (click)="deleteControlRecord(editingRecordId()!); closeControlModal()"
-            class="px-3.5 py-2 text-rose-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 hover:border-rose-300 rounded-xl text-xs font-normal transition cursor-pointer flex items-center gap-1.5 shadow-2xs">
+            class="px-3 py-1.5 text-rose-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 hover:border-rose-300 rounded-xl text-xs font-normal transition cursor-pointer flex items-center gap-1.5 shadow-2xs">
             <svg class="w-4 h-4 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                 d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -17707,17 +17692,17 @@
           }
         </div>
 
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2">
           <button type="button" (click)="closeControlModal()"
-            class="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-normal transition cursor-pointer shadow-2xs">
+            class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-normal transition cursor-pointer shadow-2xs">
             Cancelar
           </button>
 
           @if (!editingRecordId()) {
           <button type="button" (click)="saveControlRecord(true)" [disabled]="areBothShiftsRegistered()"
             [class]="areBothShiftsRegistered()
-                          ? 'px-4 py-2 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-xs font-normal cursor-not-allowed flex items-center gap-1.5'
-                          : 'px-4 py-2 bg-slate-100 hover:bg-slate-200/90 text-slate-800 border border-slate-300 rounded-xl text-xs font-normal transition cursor-pointer flex items-center gap-1.5 shadow-2xs'">
+                          ? 'px-3.5 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-xs font-normal cursor-not-allowed flex items-center gap-1.5'
+                          : 'px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200/90 text-slate-800 border border-slate-300 rounded-xl text-xs font-normal transition cursor-pointer flex items-center gap-1.5 shadow-2xs'">
             <span>Guardar y siguiente</span>
             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -17727,8 +17712,8 @@
 
           <button type="button" (click)="saveControlRecord(false)" [disabled]="areBothShiftsRegistered()"
             [class]="areBothShiftsRegistered()
-                        ? 'px-5 py-2 bg-slate-200 text-slate-400 rounded-xl text-xs font-normal cursor-not-allowed flex items-center gap-1.5'
-                        : 'px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-medium transition cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1.5'">
+                        ? 'px-4 py-1.5 bg-slate-200 text-slate-400 rounded-xl text-xs font-normal cursor-not-allowed flex items-center gap-1.5'
+                        : 'px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-medium transition cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1.5'">
             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
             </svg>
