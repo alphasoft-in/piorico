@@ -5230,6 +5230,7 @@ export class App implements OnInit {
     hasLifeInsurance: true,
     hasSctr: false,
     hireDate: '',
+    birthDate: '',
     bankName: 'BCP',
     bankAccountNumber: '',
     bankCci: '',
@@ -5242,6 +5243,63 @@ export class App implements OnInit {
     restDay: 'Domingo',
     rotationCycle: 'SEMANAL',
   };
+
+  upcomingEmployeeBirthdays = computed(() => {
+    const todayStr = getLocalTodayDateStr();
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const todayUtc = new Date(Date.UTC(ty, tm - 1, td));
+    const tomorrowUtc = new Date(todayUtc.getTime() + 86400000);
+    const todayMM = String(todayUtc.getUTCMonth() + 1).padStart(2, '0');
+    const todayDD = String(todayUtc.getUTCDate()).padStart(2, '0');
+    const tomorrowMM = String(tomorrowUtc.getUTCMonth() + 1).padStart(2, '0');
+    const tomorrowDD = String(tomorrowUtc.getUTCDate()).padStart(2, '0');
+    const monthNames = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+    const results: Array<{
+      employee: Employee;
+      displayName: string;
+      timing: 'TODAY' | 'TOMORROW';
+      badgeLabel: string;
+      dateLabel: string;
+    }> = [];
+
+    for (const emp of this.tenantEmployees()) {
+      if (emp.status !== 'ACTIVE' || !emp.birthDate) continue;
+      const raw = String(emp.birthDate).trim();
+      const match = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (!match) continue;
+      const bMonth = match[2];
+      const bDay = match[3];
+      const dateLabel = `${parseInt(bDay, 10).toString().padStart(2, '0')} ${monthNames[Math.max(0, parseInt(bMonth, 10) - 1)] || ''}`;
+
+      if (bMonth === todayMM && bDay === todayDD) {
+        results.push({
+          employee: emp,
+          displayName: this.formatEmployeeDisplayName(emp.fullName),
+          timing: 'TODAY',
+          badgeLabel: 'Hoy',
+          dateLabel,
+        });
+      } else if (bMonth === tomorrowMM && bDay === tomorrowDD) {
+        results.push({
+          employee: emp,
+          displayName: this.formatEmployeeDisplayName(emp.fullName),
+          timing: 'TOMORROW',
+          badgeLabel: 'Mañana',
+          dateLabel,
+        });
+      }
+    }
+
+    return results.sort((a, b) => {
+      if (a.timing !== b.timing) return a.timing === 'TODAY' ? -1 : 1;
+      return a.displayName.localeCompare(b.displayName);
+    });
+  });
+
+  hasMissingEmployeeBirthDates = computed(() =>
+    this.tenantEmployees().some((e) => e.status === 'ACTIVE' && !e.birthDate)
+  );
 
   filteredEmployees = computed(() => {
     let list = this.tenantEmployees();
@@ -12507,6 +12565,7 @@ export class App implements OnInit {
       hasLifeInsurance: true,
       hasSctr: false,
       hireDate: getLocalTodayDateStr(),
+      birthDate: '',
       bankName: 'BCP',
       bankAccountNumber: '',
       bankCci: '',
@@ -12545,6 +12604,20 @@ export class App implements OnInit {
         }
       }
     }
+    let formattedBirthDate = '';
+    if (emp.birthDate) {
+      if (typeof emp.birthDate === 'string' && emp.birthDate.includes('T')) {
+        formattedBirthDate = emp.birthDate.split('T')[0];
+      } else if (typeof emp.birthDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(emp.birthDate)) {
+        formattedBirthDate = emp.birthDate;
+      } else {
+        try {
+          formattedBirthDate = new Date(emp.birthDate).toISOString().split('T')[0];
+        } catch {
+          formattedBirthDate = '';
+        }
+      }
+    }
     const cleanPaternal = (emp.paternalSurname && emp.paternalSurname !== 'General' && emp.paternalSurname !== '-') ? emp.paternalSurname : '';
     const cleanMaternal = (emp.maternalSurname && emp.maternalSurname !== '-' && emp.maternalSurname !== 'General') ? emp.maternalSurname : '';
     const cleanPosition = (emp.position && emp.position !== 'Empresa') ? emp.position : 'Colaborador Operativo';
@@ -12575,6 +12648,7 @@ export class App implements OnInit {
       hasLifeInsurance: emp.hasLifeInsurance !== false,
       hasSctr: !!emp.hasSctr,
       hireDate: formattedHireDate,
+      birthDate: formattedBirthDate,
       bankName: emp.bankName || 'BCP',
       bankAccountNumber: emp.bankAccountNumber || '',
       bankCci: emp.bankCci || '',
@@ -13583,6 +13657,7 @@ export class App implements OnInit {
       firstName: this.newEmployee.firstName.trim(),
       paternalSurname: this.newEmployee.paternalSurname.trim(),
       maternalSurname: (this.newEmployee.maternalSurname || '').trim(),
+      birthDate: (this.newEmployee.birthDate && this.newEmployee.birthDate.trim() !== '' ? this.newEmployee.birthDate.trim() : null) as any,
       email: this.newEmployee.email && this.newEmployee.email.trim() !== '' ? this.newEmployee.email.trim() : undefined,
       phone: this.newEmployee.phone && this.newEmployee.phone.trim() !== '' ? this.newEmployee.phone.trim() : undefined,
       department: this.newEmployee.department && this.newEmployee.department.trim() !== '' ? this.newEmployee.department.trim() : 'Operaciones',
