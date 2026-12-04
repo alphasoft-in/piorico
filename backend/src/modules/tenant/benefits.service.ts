@@ -500,24 +500,37 @@ export class BenefitsService {
     const empMap = new Map(emps.map((e) => [e.id, e]));
     return runs.map((run) => {
       if (run.type !== 'CTS') return run;
+      const syncedRows = (run.status === 'CLOSED' ? run.rows : run.rows.filter((r) => empMap.has(r.employeeId))).map((r) => {
+        const emp = empMap.get(r.employeeId);
+        if (!emp) return r;
+        const ctsAcc = String((emp as any).ctsAccountNumber || '').trim();
+        const ctsCciVal = String((emp as any).ctsCci || '').trim();
+        return {
+          ...r,
+          bankName: emp.bankName || r.bankName,
+          bankAccountNumber: emp.bankAccountNumber || '',
+          bankCci: emp.bankCci || '',
+          ctsBankName: (emp as any).ctsBankName || emp.bankName || r.bankName || 'BCP',
+          ctsAccountNumber: ctsAcc,
+          ctsCci: ctsCciVal,
+          missingCtsAccount: (r.netToPay || 0) > 0 && !ctsAcc && !ctsCciVal,
+        };
+      });
+      if (run.status === 'CLOSED') {
+        return { ...run, rows: syncedRows };
+      }
+      const eligibleEmployees = syncedRows.filter((r) => r.eligible && r.netToPay > 0).length;
+      const totalNetToPay = this.round2(syncedRows.reduce((s, r) => s + (r.netToPay || 0), 0));
       return {
         ...run,
-        rows: run.rows.map((r) => {
-          const emp = empMap.get(r.employeeId);
-          if (!emp) return r;
-          const ctsAcc = String((emp as any).ctsAccountNumber || '').trim();
-          const ctsCciVal = String((emp as any).ctsCci || '').trim();
-          return {
-            ...r,
-            bankName: emp.bankName || r.bankName,
-            bankAccountNumber: emp.bankAccountNumber || '',
-            bankCci: emp.bankCci || '',
-            ctsBankName: (emp as any).ctsBankName || emp.bankName || r.bankName || 'BCP',
-            ctsAccountNumber: ctsAcc,
-            ctsCci: ctsCciVal,
-            missingCtsAccount: (r.netToPay || 0) > 0 && !ctsAcc && !ctsCciVal,
-          };
-        }),
+        totals: {
+          ...run.totals,
+          eligibleEmployees,
+          totalEmployees: syncedRows.length,
+          totalBaseGross: totalNetToPay,
+          totalNetToPay,
+        },
+        rows: syncedRows,
       };
     });
   }

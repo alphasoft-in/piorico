@@ -14159,6 +14159,7 @@ export class App implements OnInit {
         return !rawAcc && rawCci.length !== 20;
       })
       .map((det) => ({
+        employeeId: det.employee?.id || det.employeeId,
         dni: det.employee?.documentNumber || '—',
         fullName: det.employee?.fullName || 'Colaborador',
         amount: det.netSalary || 0,
@@ -14236,6 +14237,7 @@ export class App implements OnInit {
         return !rawAcc && rawCci.length !== 20;
       })
       .map((det) => ({
+        employeeId: det.employee?.id || det.employeeId,
         dni: det.employee?.documentNumber || '—',
         fullName: det.employee?.fullName || 'Colaborador',
         amount: det.netSalary || 0,
@@ -14564,62 +14566,43 @@ export class App implements OnInit {
       .replace(/"/g, '&quot;');
   }
 
+  blockingBankModal = signal<{
+    title: string;
+    subtitle: string;
+    amountHeader: string;
+    totalAmount: number;
+    items: { employeeId?: string; dni: string; fullName: string; amount: number }[];
+  } | null>(null);
+
+  closeBlockingBankModal(): void {
+    this.blockingBankModal.set(null);
+  }
+
+  completeMissingAccountFromModal(employeeId?: string): void {
+    if (!employeeId) return;
+    this.blockingBankModal.set(null);
+    this.openEmployeeBankFix(employeeId);
+  }
+
   private showMissingBankAccountsBlockingAlert(
     title: string,
     actionLabel: string,
-    items: { dni: string; fullName: string; amount: number; detail: string }[],
+    items: { employeeId?: string; dni: string; fullName: string; amount: number; detail?: string }[],
     amountHeader: string = 'Depósito'
   ): void {
-    const preview = items.slice(0, 6);
-    const listHtml = preview
-      .map(
-        (item) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid #f1f5f9;font-size:11.5px;">
-          <div style="display:flex;align-items:center;gap:8px;min-width:0;text-align:left;">
-            <span style="font-family:monospace;color:#64748b;font-size:10.5px;flex-shrink:0;">${this.escapeHtml(item.dni)}</span>
-            <span style="font-weight:500;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this.escapeHtml(item.fullName)}</span>
-          </div>
-          <span style="font-family:monospace;font-weight:600;color:#dc2626;white-space:nowrap;font-size:11px;">S/ ${item.amount.toFixed(2)}</span>
-        </div>`
-      )
-      .join('');
-    const extraCount = items.length - preview.length;
     const shortTitle = title.replace(/^Bloqueo Preventivo:\s*/i, '');
-    const html = `
-      <div style="text-align:left;font-size:12px;color:#475569;">
-        <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:12px;">
-          <div style="width:32px;height:32px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;">
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86l-7.1 12.26A2 2 0 004.92 19h14.16a2 2 0 001.73-2.88l-7.1-12.26a2 2 0 00-3.42 0z" />
-            </svg>
-          </div>
-          <div>
-            <div style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.25;">${this.escapeHtml(shortTitle)}</div>
-            <div style="font-size:11.5px;color:#64748b;margin-top:3px;line-height:1.35;">
-              Completa las cuentas de <strong>${items.length}</strong> colaborador(es) antes de ${this.escapeHtml(actionLabel)}.
-            </div>
-          </div>
-        </div>
-        <div style="border:1px solid #e2e8f0;border-radius:12px;background:#fff;overflow:hidden;">
-          <div style="display:flex;justify-content:space-between;padding:5px 10px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:10px;font-weight:600;text-transform:uppercase;color:#64748b;letter-spacing:0.04em;">
-            <span>Colaboradores pendientes</span>
-            <span>${this.escapeHtml(amountHeader)}</span>
-          </div>
-          ${listHtml}
-        </div>
-        ${extraCount > 0 ? `<div style="margin-top:6px;font-size:11px;color:#b91c1c;text-align:right;">+ ${extraCount} colaborador(es) adicional(es)</div>` : ''}
-      </div>
-    `;
-    this.alertService.fire({
-      html,
-      width: '450px',
-      confirmButtonText: 'Entendido',
-      confirmButtonColor: '#dc2626',
-      customClass: {
-        popup: 'rounded-2xl p-5 shadow-2xl border border-slate-200 font-sans',
-        htmlContainer: '!m-0 !p-0',
-        confirmButton: 'px-5 py-2 rounded-xl font-medium text-xs shadow-sm transition hover:opacity-95',
-      },
+    const totalAmount = items.reduce((s, it) => s + Number(it.amount || 0), 0);
+    this.blockingBankModal.set({
+      title: shortTitle,
+      subtitle: `Registra la cuenta bancaria o CCI antes de ${actionLabel} para evitar rechazos parciales del banco.`,
+      amountHeader,
+      totalAmount,
+      items: items.map((it) => ({
+        employeeId: it.employeeId,
+        dni: it.dni,
+        fullName: it.fullName,
+        amount: Number(it.amount || 0),
+      })),
     });
   }
 
@@ -14646,10 +14629,10 @@ export class App implements OnInit {
         'Bloqueo Preventivo: Faltan Cuentas CTS / CCI',
         'exportar el lote CTS para Telecrédito BCP',
         missing.map(r => ({
+          employeeId: r.employeeId,
           dni: r.documentNumber,
           fullName: r.fullName,
           amount: r.netToPay,
-          detail: 'Sin Cuenta CTS ni CCI registrado',
         })),
         'Depósito CTS'
       );
@@ -14707,10 +14690,10 @@ export class App implements OnInit {
         'Bloqueo Preventivo: No se Puede Cerrar el Lote CTS',
         'cerrar el lote CTS',
         missing.map(r => ({
+          employeeId: r.employeeId,
           dni: r.documentNumber,
           fullName: r.fullName,
           amount: r.netToPay,
-          detail: 'Sin Cuenta CTS ni CCI registrado',
         })),
         'Depósito CTS'
       );
@@ -14746,10 +14729,10 @@ export class App implements OnInit {
             'Bloqueo Preventivo: Faltan Cuentas CTS / CCI',
             'cerrar el lote CTS',
             err.error.missingAccounts.map((m: any) => ({
+              employeeId: m.employeeId,
               dni: m.documentNumber || '—',
               fullName: m.fullName || 'Colaborador',
               amount: Number(m.netToPay || 0),
-              detail: 'Sin Cuenta CTS ni CCI registrado',
             })),
             'Depósito CTS'
           );
@@ -14770,10 +14753,10 @@ export class App implements OnInit {
           'Bloqueo Preventivo: Faltan Cuentas CTS / CCI',
           'exportar el lote CTS a Excel',
           missing.map(r => ({
+            employeeId: r.employeeId,
             dni: r.documentNumber,
             fullName: r.fullName,
             amount: r.netToPay,
-            detail: 'Sin Cuenta CTS ni CCI registrado',
           })),
           'Depósito CTS'
         );

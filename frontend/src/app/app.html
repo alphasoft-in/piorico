@@ -17848,4 +17848,82 @@
   </div>
   }
 
+  <!-- ==================== MODAL: VALIDACIÓN DE CUENTAS BANCARIAS PENDIENTES ==================== -->
+  @if (blockingBankModal(); as modal) {
+  <div (click)="closeBlockingBankModal()"
+    class="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade">
+    <div (click)="$event.stopPropagation()"
+      class="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 9v2m0 4h.01M10.29 3.86l-7.1 12.26A2 2 0 004.92 19h14.16a2 2 0 001.73-2.88l-7.1-12.26a2 2 0 00-3.42 0z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900 leading-snug">{{ modal.title }}</h3>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">{{ modal.subtitle }}</p>
+          </div>
+        </div>
+        <button type="button" (click)="closeBlockingBankModal()"
+          class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer shrink-0">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Tabla Limpia -->
+      <div class="flex-1 overflow-y-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500 z-10">
+            <tr>
+              <th class="py-2.5 px-5 w-28">Documento</th>
+              <th class="py-2.5 px-3">Colaborador</th>
+              <th class="py-2.5 px-4 text-right whitespace-nowrap">{{ modal.amountHeader }}</th>
+              <th class="py-2.5 px-5 text-right w-28">Acción</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            @for (item of modal.items; track item.dni + item.fullName) {
+            <tr class="hover:bg-slate-50/70 transition">
+              <td class="py-2.5 px-5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{{ item.dni }}</td>
+              <td class="py-2.5 px-3 font-medium text-slate-800">{{ item.fullName }}</td>
+              <td class="py-2.5 px-4 text-right font-mono font-medium text-rose-600 whitespace-nowrap">
+                S/ {{ item.amount | number:'1.2-2' }}
+              </td>
+              <td class="py-2.5 px-5 text-right whitespace-nowrap">
+                @if (item.employeeId) {
+                <button type="button" (click)="completeMissingAccountFromModal(item.employeeId)"
+                  class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-medium text-[11px] rounded-lg border border-slate-200 shadow-2xs transition cursor-pointer">
+                  Completar
+                </button>
+                } @else {
+                <span class="text-[11px] text-slate-400">Pendiente</span>
+                }
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-5 py-3.5 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
+        <div class="text-xs text-slate-500">
+          <span class="font-medium text-slate-700">{{ modal.items.length }}</span> colaborador(es) pendiente(s) &bull;
+          <span class="font-mono font-medium text-slate-800">S/ {{ modal.totalAmount | number:'1.2-2' }}</span>
+        </div>
+        <button type="button" (click)="closeBlockingBankModal()"
+          class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs rounded-xl shadow-xs transition cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
 </div>
