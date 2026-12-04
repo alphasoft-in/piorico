@@ -2330,6 +2330,59 @@ export class App implements OnInit {
     });
   });
 
+  // Paginación de Control Operativo (10 por página)
+  controlPage = signal<number>(1);
+  controlPageSize = signal<number>(10);
+
+  controlTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.currentControlRecords().length / this.controlPageSize()))
+  );
+
+  safeControlPage = computed(() =>
+    Math.min(Math.max(1, this.controlPage()), this.controlTotalPages())
+  );
+
+  paginatedControlRecords = computed(() => {
+    const list = this.currentControlRecords();
+    const size = this.controlPageSize();
+    const page = this.safeControlPage();
+    const start = (page - 1) * size;
+    return list.slice(start, start + size);
+  });
+
+  controlPaginationInfo = computed(() => {
+    const total = this.currentControlRecords().length;
+    const size = this.controlPageSize();
+    const totalPages = this.controlTotalPages();
+    const page = this.safeControlPage();
+    const start = total === 0 ? 0 : (page - 1) * size + 1;
+    const end = Math.min(page * size, total);
+    return { start, end, total, page, totalPages };
+  });
+
+  controlPageNumbers = computed(() =>
+    Array.from({ length: this.controlTotalPages() }, (_, i) => i + 1)
+  );
+
+  setControlPage(page: number): void {
+    const max = this.controlTotalPages();
+    if (page >= 1 && page <= max) {
+      this.controlPage.set(page);
+    }
+  }
+
+  nextControlPage(): void {
+    if (this.safeControlPage() < this.controlTotalPages()) {
+      this.controlPage.set(this.safeControlPage() + 1);
+    }
+  }
+
+  prevControlPage(): void {
+    if (this.safeControlPage() > 1) {
+      this.controlPage.set(this.safeControlPage() - 1);
+    }
+  }
+
   // Conteo de registros para las pestañas
   categoryRecordCount(cat: 'parrillas' | 'cocina' | 'bar'): number {
     const date = this.controlDate();

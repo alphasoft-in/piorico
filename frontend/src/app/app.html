@@ -7059,7 +7059,7 @@
                   <span>Fecha:</span>
                 </span>
                 <input type="date" [ngModel]="controlDate()"
-                  (ngModelChange)="controlDate.set($event); loadControlData()"
+                  (ngModelChange)="controlDate.set($event); controlPage.set(1); loadControlData()"
                   class="text-xs font-medium text-slate-700 bg-transparent outline-none cursor-pointer">
               </div>
 
@@ -7103,7 +7103,7 @@
 
             <!-- Pestañas: Parrillas, Cocina, Bar, Resumen -->
             <div class="flex items-center gap-1 overflow-x-auto">
-              <button type="button" (click)="controlTab.set('parrillas'); loadControlData()"
+              <button type="button" (click)="controlTab.set('parrillas'); controlPage.set(1); loadControlData()"
                 [class]="controlTab() === 'parrillas'
                     ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer'
                     : 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5 transition cursor-pointer'">
@@ -7118,7 +7118,7 @@
                 </span>
               </button>
 
-              <button type="button" (click)="controlTab.set('cocina'); loadControlData()"
+              <button type="button" (click)="controlTab.set('cocina'); controlPage.set(1); loadControlData()"
                 [class]="controlTab() === 'cocina'
                     ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer'
                     : 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5 transition cursor-pointer'">
@@ -7133,7 +7133,7 @@
                 </span>
               </button>
 
-              <button type="button" (click)="controlTab.set('bar'); loadControlData()"
+              <button type="button" (click)="controlTab.set('bar'); controlPage.set(1); loadControlData()"
                 [class]="controlTab() === 'bar'
                     ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer'
                     : 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5 transition cursor-pointer'">
@@ -7163,19 +7163,19 @@
             <!-- Filtro de Turno Activo (Ambos, Día o Noche) -->
             @if (controlTab() !== 'resumen') {
             <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg shrink-0">
-              <button type="button" (click)="controlShiftView.set('ALL')"
+              <button type="button" (click)="controlShiftView.set('ALL'); controlPage.set(1)"
                 [class]="controlShiftView() === 'ALL'
                       ? 'px-2.5 py-1 rounded-md text-[10px] font-medium bg-white text-slate-800 shadow-2xs transition'
                       : 'px-2.5 py-1 rounded-md text-[10px] font-normal text-slate-500 hover:text-slate-800 transition'">
                 Ambos Turnos
               </button>
-              <button type="button" (click)="controlShiftView.set('DAY')"
+              <button type="button" (click)="controlShiftView.set('DAY'); controlPage.set(1)"
                 [class]="controlShiftView() === 'DAY'
                       ? 'px-2.5 py-1 rounded-md text-[10px] font-medium bg-white text-amber-700 shadow-2xs transition'
                       : 'px-2.5 py-1 rounded-md text-[10px] font-normal text-slate-500 hover:text-slate-800 transition'">
                 Turno Día
               </button>
-              <button type="button" (click)="controlShiftView.set('NIGHT')"
+              <button type="button" (click)="controlShiftView.set('NIGHT'); controlPage.set(1)"
                 [class]="controlShiftView() === 'NIGHT'
                       ? 'px-2.5 py-1 rounded-md text-[10px] font-medium bg-white text-indigo-700 shadow-2xs transition'
                       : 'px-2.5 py-1 rounded-md text-[10px] font-normal text-slate-500 hover:text-slate-800 transition'">
@@ -7189,19 +7189,21 @@
           @if (controlTab() !== 'resumen') {
           <div class="space-y-3">
 
-            <!-- 4 Tarjetas de Métricas de Cuadre del Día (Estilo Compacto y Ligero) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <!-- 4 Tarjetas de Métricas de Cuadre del Día (Estilo Resumen Empresa) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <!-- Métrica 1: Ventas Totales (Consumo Real) -->
-              <div class="p-2.5 bg-white border border-slate-200/90 rounded-xl shadow-xs">
-                <div class="flex items-center justify-between">
+              <div class="p-3 bg-white border border-slate-200/90 rounded-xl shadow-xs">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-400 text-[10px] font-medium uppercase tracking-wider">Ventas Totales
                     (Consumo)</span>
-                  <svg class="w-5 h-5 text-blue-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                      d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                  <svg class="w-7 h-7 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                    <path d="M3 6h18" />
+                    <path d="M16 10a4 4 0 0 1-8 0" />
                   </svg>
                 </div>
-                <div class="text-sm font-semibold text-slate-800 mt-0.5">
+                <div class="text-base font-medium text-slate-800 mt-0.5">
                   {{ controlTotals().fullDaySales }} <span class="text-[10px] font-normal text-slate-400">porc.</span>
                 </div>
                 <span class="text-[10px] text-slate-400 font-normal mt-0.5 block truncate">
@@ -7210,16 +7212,19 @@
               </div>
 
               <!-- Métrica 2: Llegadas / Producción del Día -->
-              <div class="p-2.5 bg-white border border-slate-200/90 rounded-xl shadow-xs">
-                <div class="flex items-center justify-between">
+              <div class="p-3 bg-white border border-slate-200/90 rounded-xl shadow-xs">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Llegadas /
                     Producción</span>
-                  <svg class="w-5 h-5 text-orange-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                      d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                  <svg class="w-7 h-7 text-orange-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+                    <path d="M12 22V12" />
+                    <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" />
+                    <path d="m7.5 4.27 9 5.15" />
                   </svg>
                 </div>
-                <div class="text-sm font-semibold text-slate-800 mt-0.5">
+                <div class="text-base font-medium text-slate-800 mt-0.5">
                   {{ controlTotals().totalProduction }} <span
                     class="text-[10px] font-normal text-slate-400">porc.</span>
                 </div>
@@ -7229,16 +7234,18 @@
               </div>
 
               <!-- Métrica 3: Canal de Despacho (Salón vs Delivery) -->
-              <div class="p-2.5 bg-white border border-slate-200/90 rounded-xl shadow-xs">
-                <div class="flex items-center justify-between">
+              <div class="p-3 bg-white border border-slate-200/90 rounded-xl shadow-xs">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Despachos por
                     Canal</span>
-                  <svg class="w-5 h-5 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                      d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                  <svg class="w-7 h-7 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="8" cy="21" r="1" />
+                    <circle cx="19" cy="21" r="1" />
+                    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
                   </svg>
                 </div>
-                <div class="text-sm font-semibold text-slate-800 mt-0.5">
+                <div class="text-base font-medium text-slate-800 mt-0.5">
                   {{ controlTotals().fullDaySalesStore }} <span
                     class="text-[10px] font-normal text-slate-400">sal</span> · {{ controlTotals().fullDaySalesDelivery
                   }} <span class="text-[10px] font-normal text-slate-400">del</span>
@@ -7249,18 +7256,20 @@
               </div>
 
               <!-- Métrica 4: Merma Reportada -->
-              <div class="p-2.5 bg-white border border-slate-200/90 rounded-xl shadow-xs">
-                <div class="flex items-center justify-between">
+              <div class="p-3 bg-white border border-slate-200/90 rounded-xl shadow-xs">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Merma Reportada</span>
-                  <svg class="w-5 h-5 shrink-0"
-                    [class]="controlTotals().fullDayDifference === 0 ? 'text-slate-300' : 'text-amber-500'" fill="none"
-                    viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  <svg class="w-7 h-7 shrink-0"
+                    [class]="controlTotals().fullDayDifference === 0 ? 'text-slate-400' : 'text-amber-500'" fill="none"
+                    viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                    <path d="M12 9v4" />
+                    <path d="M12 17h.01" />
                   </svg>
                 </div>
-                <div class="text-sm font-semibold mt-0.5"
-                  [class]="controlTotals().fullDayDifference === 0 ? 'text-slate-600' : 'text-amber-800'">
+                <div class="text-base font-medium mt-0.5"
+                  [class]="controlTotals().fullDayDifference === 0 ? 'text-slate-700' : 'text-amber-800'">
                   {{ controlTotals().fullDayDifference > 0 ? '-' + controlTotals().fullDayDifference : '0' }} <span
                     class="text-[10px] font-normal text-slate-400">porc.</span>
                 </div>
@@ -7307,7 +7316,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
-                <input type="text" [ngModel]="controlSearch()" (ngModelChange)="controlSearch.set($event)"
+                <input type="text" [ngModel]="controlSearch()" (ngModelChange)="controlSearch.set($event); controlPage.set(1)"
                   placeholder="Buscar en {{ controlTab().toUpperCase() }} (ej. Molleja, Filete, Brocheta...)"
                   class="w-full text-xs text-slate-800 placeholder-slate-400 bg-transparent outline-none font-normal">
               </div>
@@ -7373,9 +7382,9 @@
                   </thead>
 
                   <tbody class="divide-y divide-slate-100 text-slate-700 text-[11px]">
-                    @for (r of currentControlRecords(); track r.id; let idx = $index) {
+                    @for (r of paginatedControlRecords(); track r.id; let idx = $index) {
                     <tr class="hover:bg-slate-50/70 transition group">
-                      <td class="py-2 px-2 text-center font-mono text-slate-400 text-[10px]">{{ idx + 1 }}</td>
+                      <td class="py-2 px-2 text-center font-mono text-slate-400 text-[10px]">{{ (controlPaginationInfo().start - 1) + idx + 1 }}</td>
 
                       <!-- Producto -->
                       <td class="py-2 px-3 text-slate-800 font-medium text-[11px]">
@@ -7634,9 +7643,53 @@
               }
               }
 
+              <!-- Paginación de Control Operativo (10 por página) -->
+              <div
+                class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                <div class="font-normal text-slate-500">
+                  Mostrando
+                  <span class="font-medium text-slate-800">{{ controlPaginationInfo().start }}</span>
+                  al
+                  <span class="font-medium text-slate-800">{{ controlPaginationInfo().end }}</span>
+                  de
+                  <span class="font-medium text-slate-800">{{ controlPaginationInfo().total }}</span>
+                  {{ controlPaginationInfo().total === 1 ? 'registro' : 'registros' }}
+                </div>
+
+                <!-- Controles de Página -->
+                <div class="flex items-center gap-1.5">
+                  <button type="button" (click)="prevControlPage()" [disabled]="safeControlPage() <= 1"
+                    class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>Anterior</span>
+                  </button>
+
+                  <div class="flex items-center gap-1">
+                    @for (p of controlPageNumbers(); track p) {
+                    <button type="button" (click)="setControlPage(p)"
+                      class="w-7 h-7 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center"
+                      [class]="safeControlPage() === p
+                                  ? 'bg-blue-600 text-white shadow-2xs'
+                                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shadow-2xs'">
+                      {{ p }}
+                    </button>
+                    }
+                  </div>
+
+                  <button type="button" (click)="nextControlPage()"
+                    [disabled]="safeControlPage() >= controlTotalPages()"
+                    class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
+                    <span>Siguiente</span>
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
             </div>
-
-
 
           </div>
           }
