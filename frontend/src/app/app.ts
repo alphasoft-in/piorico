@@ -4459,6 +4459,40 @@ export class App implements OnInit {
     return (clean.slice(0, 2) || 'CL').toUpperCase();
   }
 
+  parseOvernightSpanFromHours(hoursStr?: string | null): { startTime: string; endTime: string; isOvernight: boolean } {
+    const raw = String(hoursStr || '').trim();
+    const matches = raw.match(/\b(\d{1,2}:\d{2})\b/g);
+    if (!matches || matches.length < 2) {
+      return { startTime: '', endTime: '', isOvernight: false };
+    }
+    const startTime = matches[0].padStart(5, '0');
+    const endTime = matches[matches.length - 1].padStart(5, '0');
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    const isOvernight = (eh * 60 + em) <= (sh * 60 + sm);
+    return { startTime, endTime, isOvernight };
+  }
+
+  getWeeklyCellOvernightMeta(row: EmployeeWeeklyScheduleRow, index: number): {
+    startsOvernight: boolean;
+    startTime: string;
+    endTime: string;
+    continuesFromPrev: boolean;
+    prevEndTime: string;
+  } {
+    const cell = row?.days?.[index];
+    const prevCell = index > 0 ? row?.days?.[index - 1] : null;
+    const curSpan = cell && !cell.isRestDay ? this.parseOvernightSpanFromHours(cell.hours) : { startTime: '', endTime: '', isOvernight: false };
+    const prevSpan = prevCell && !prevCell.isRestDay ? this.parseOvernightSpanFromHours(prevCell.hours) : { startTime: '', endTime: '', isOvernight: false };
+    return {
+      startsOvernight: curSpan.isOvernight,
+      startTime: curSpan.startTime,
+      endTime: curSpan.endTime,
+      continuesFromPrev: prevSpan.isOvernight,
+      prevEndTime: prevSpan.endTime,
+    };
+  }
+
   getEmployeeShift(recOrEmp: any): WorkShift | undefined {
     if (!recOrEmp) return this.officialShifts()[0];
     const dni = this.getEmployeeDni(recOrEmp);
@@ -4657,40 +4691,155 @@ export class App implements OnInit {
     return stats.slice(start, start + size);
   });
 
-  // Matriz de Turnos del Mes (Efectiva / Filtrada / Paginada)
+  // Matriz de Turnos del Mes (Efectiva / Filtrada / Paginada con arrastre nocturno D -> D+1)
   effectiveShiftsMatrix = computed(() => {
-    if (this.huelleroShiftsMatrixRows().length > 0) {
-      return this.huelleroShiftsMatrixRows();
+    const now = new Date();
+    const yearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const daysInMonth = this.huelleroDaysHeader().length || 31;
+
+    // Mapa rápido de programación semanal cargada por documento/empleado y fecha YYYY-MM-DD
+    const weeklyMap = new Map<string, any>();
+    for (const wRow of this.weeklyScheduleRows()) {
+      const doc = (wRow.employee?.documentNumber || '').trim();
+      for (const cell of wRow.days || []) {
+        if (doc && cell.date) weeklyMap.set(`${doc}|${cell.date}`, cell);
+        if (wRow.employee?.id && cell.date) weeklyMap.set(`${wRow.employee.id}|${cell.date}`, cell);
+      }
     }
-    const records = this.attendanceRecords();
-    if (records.length > 0) {
-      const map = new Map<string, any>();
-      for (const r of records) {
-        const emp = r.employee;
-        const dni = emp?.documentNumber || '00000000';
-        if (!map.has(dni)) {
-          map.set(dni, {
-            dni,
-            name: emp?.fullName || 'Colaborador',
-            dept: emp?.department || 'Empresa',
-            days: {}
-          });
+
+    const baseRows = new Map<string, any>();
+    const seedRow = (dni: string, name: string, dept: string, empId?: string) => {
+      if (!baseRows.has(dni)) {
+        baseRows.set(dni, {
+          empId,
+          dni,
+          name,
+          dept,
+          days: {} as Record<number, string | null>,
+          spans: {} as Record<number, {
+            startsOvernight?: boolean;
+            startTime?: string;
+            endTime?: string;
+            continuesFromPrev?: boolean;
+            prevEndTime?: string;
+            shiftCode?: string;
+            hours?: string;
+            isRestDay?: boolean;
+          }>,
+        });
+      }
+      return baseRows.get(dni);
+    };
+
+    if (this.huelleroShiftsMatrixRows().length > 0) {
+      for (const hr of this.huelleroShiftsMatrixRows()) {
+        const row = seedRow(hr.dni || '00000000', hr.name || 'Colaborador', hr.dept || 'Empresa');
+        row.days = { ...(hr.days || {}) };
+      }
+    } else {
+      for (const emp of this.tenantEmployees()) {
+        if (emp.status === 'ACTIVE') {
+          seedRow(emp.documentNumber, emp.fullName, emp.department || 'Empresa', emp.id);
         }
-        const item = map.get(dni);
-        if (r.date) {
-          const d = new Date(r.date).getDate();
+      }
+      for (const r of this.attendanceRecords()) {
+        const emp = r.employee as any;
+        const dni = emp?.documentNumber || '00000000';
+        const item = seedRow(dni, emp?.fullName || 'Colaborador', emp?.department || 'Empresa', emp?.id || r.employeeId);
+        const dateStr = typeof r.date === 'string' ? r.date.slice(0, 10) : new Date(r.date).toISOString().slice(0, 10);
+        if (dateStr.startsWith(yearMonth)) {
+          const d = parseInt(dateStr.split('-')[2], 10);
           if (r.status === 'PRESENT' || r.status === 'LATE') {
             item.days[d] = '1';
           } else if (r.status === 'ABSENT') {
             item.days[d] = 'F';
-          } else {
-            item.days[d] = null;
+          } else if (r.status === 'EXCUSED' || r.status === 'VACATION') {
+            item.days[d] = '25';
+          }
+
+          // Detectar turno del registro o cruce real de medianoche en marcación
+          const shiftObj = (r as any).shift || this.getEmployeeShift({ employee: emp, employeeId: r.employeeId, dni });
+          const shiftHours = shiftObj?.hours || (shiftObj?.startTime && shiftObj?.endTime ? `${shiftObj.startTime} - ${shiftObj.endTime}` : '');
+          const parsedShift = this.parseOvernightSpanFromHours(shiftHours);
+          let startsOvernight = parsedShift.isOvernight && r.status !== 'ABSENT' && r.status !== 'EXCUSED';
+          let startTime = parsedShift.startTime;
+          let endTime = parsedShift.endTime;
+
+          if (!startsOvernight && r.checkIn && r.checkOut) {
+            const inLima = new Date(r.checkIn).toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+            const outLima = new Date(r.checkOut).toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+            if (outLima > inLima) {
+              startsOvernight = true;
+              startTime = this.formatTime(r.checkIn);
+              endTime = this.formatTime(r.checkOut);
+            }
+          }
+
+          if (startsOvernight) {
+            item.spans[d] = {
+              ...(item.spans[d] || {}),
+              startsOvernight: true,
+              startTime,
+              endTime,
+              shiftCode: shiftObj?.code || '',
+              hours: shiftHours,
+            };
           }
         }
       }
-      return Array.from(map.values());
     }
-    return [];
+
+    // Enriquecer con programación semanal / rol base y propagar conector continuo al día siguiente (d -> d+1)
+    for (const item of baseRows.values()) {
+      const rosterShift = this.getEmployeeShift({ dni: item.dni, employeeId: item.empId });
+      const rosterHours = rosterShift?.hours || (rosterShift?.startTime && rosterShift?.endTime ? `${rosterShift.startTime} - ${rosterShift.endTime}` : '');
+      const rosterSpan = this.parseOvernightSpanFromHours(rosterHours);
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateKey = `${yearMonth}-${String(d).padStart(2, '0')}`;
+        const scheduled = weeklyMap.get(`${item.dni}|${dateKey}`) || (item.empId ? weeklyMap.get(`${item.empId}|${dateKey}`) : null);
+
+        if (scheduled) {
+          if (scheduled.isRestDay) {
+            if (!item.days[d]) item.days[d] = 'DSO';
+            item.spans[d] = { ...(item.spans[d] || {}), isRestDay: true, shiftCode: 'DSO' };
+          } else {
+            const span = this.parseOvernightSpanFromHours(scheduled.hours);
+            item.spans[d] = {
+              ...(item.spans[d] || {}),
+              shiftCode: scheduled.shiftCode || item.spans[d]?.shiftCode,
+              hours: scheduled.hours || item.spans[d]?.hours,
+              ...(span.isOvernight && item.days[d] !== 'F' && item.days[d] !== '25'
+                ? { startsOvernight: true, startTime: span.startTime, endTime: span.endTime }
+                : {}),
+            };
+          }
+        } else if (!item.spans[d]?.startsOvernight && item.days[d] === '1' && rosterSpan.isOvernight) {
+          item.spans[d] = {
+            ...(item.spans[d] || {}),
+            startsOvernight: true,
+            startTime: rosterSpan.startTime,
+            endTime: rosterSpan.endTime,
+            shiftCode: rosterShift?.code || '',
+            hours: rosterHours,
+          };
+        }
+      }
+
+      // Enlazar arrastre visual al día siguiente (d -> d+1)
+      for (let d = 1; d <= daysInMonth; d++) {
+        const prev = d > 1 ? item.spans[d - 1] : null;
+        if (prev?.startsOvernight && prev?.endTime) {
+          item.spans[d] = {
+            ...(item.spans[d] || {}),
+            continuesFromPrev: true,
+            prevEndTime: prev.endTime,
+          };
+        }
+      }
+    }
+
+    return Array.from(baseRows.values());
   });
 
   filteredShiftsMatrix = computed(() => {

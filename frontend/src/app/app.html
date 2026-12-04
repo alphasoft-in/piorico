@@ -4551,6 +4551,12 @@
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
                   <span>F: Falta</span>
                 </span>
+                <span
+                  class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium"
+                  title="Los turnos nocturnos que cruzan medianoche muestran un marcador de continuidad del día inicio al día siguiente">
+                  <span class="w-4 h-[3px] rounded-full bg-indigo-600"></span>
+                  <span>19:00 ━━▶ +1d 01:00 (Cruza medianoche)</span>
+                </span>
               </div>
             </div>
 
@@ -4570,7 +4576,7 @@
                         Colaborador / Departamento
                       </th>
                       @for (item of displayedMatrixDays(); track item.day) {
-                      <th class="py-1.5 px-1 font-mono min-w-[36px] border-r border-slate-100 text-center transition"
+                      <th class="py-1.5 px-1 font-mono min-w-[54px] border-r border-slate-100 text-center transition"
                         [class]="item.isToday ? 'bg-blue-50/90 text-blue-900 border-b-2 border-b-blue-600' : (item.name === 'DOM' ? 'bg-amber-50/70 text-amber-900' : 'text-slate-700')">
                         <div class="flex flex-col items-center justify-center leading-tight gap-0.5">
                           <span class="text-xs font-semibold" [class.text-blue-700]="item.isToday">{{ item.day }}</span>
@@ -4598,30 +4604,71 @@
                         <div class="text-[10px] text-slate-400 truncate max-w-[190px]">{{ getEmployeeDept(emp) }}</div>
                       </td>
                       @for (item of displayedMatrixDays(); track item.day) {
+                      @let span = emp.spans?.[item.day];
                       <td
-                        class="py-1.5 px-1 text-center font-mono text-[11px] border-r border-slate-100/70 whitespace-nowrap"
+                        class="relative p-0 text-center font-mono text-[11px] border-r border-slate-100/70 whitespace-nowrap align-middle"
                         [class]="item.isToday ? 'bg-blue-50/20' : (item.name === 'DOM' ? 'bg-slate-50/40' : '')">
-                        @if (emp.days && emp.days[item.day] === '1') {
-                        <span
-                          class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-50 border border-blue-200/90 shadow-2xs mx-auto"
-                          [title]="getEmployeeShiftName(emp) + ' (' + getEmployeeShiftHours(emp) + ')'">
-                          <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
-                        </span>
-                        } @else if (emp.days && emp.days[item.day] === 'F') {
-                        <span
-                          class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-rose-50 text-rose-700 font-medium border border-rose-200 text-[10px] mx-auto"
-                          title="Falta Injustificada">
-                          F
-                        </span>
-                        } @else if (emp.days && emp.days[item.day] === '25') {
-                        <span
-                          class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-50 text-amber-700 font-medium border border-amber-200 text-[10px] mx-auto"
-                          title="Permiso / Licencia">
-                          25
-                        </span>
-                        } @else {
-                        <span class="text-slate-300 text-[10px]">-</span>
-                        }
+                        <div class="relative min-h-[46px] flex flex-col items-center justify-center px-1 pt-1.5 pb-4">
+                          @if (emp.days && emp.days[item.day] === '1') {
+                          <span
+                            class="inline-flex items-center justify-center w-5 h-5 rounded-full border shadow-2xs mx-auto"
+                            [class]="span?.startsOvernight ? 'bg-indigo-50 border-indigo-300' : 'bg-blue-50 border-blue-200/90'"
+                            [title]="(span?.shiftCode || getEmployeeShiftName(emp)) + ' (' + (span?.hours || getEmployeeShiftHours(emp)) + ')'">
+                            <span class="w-2.5 h-2.5 rounded-full" [class]="span?.startsOvernight ? 'bg-indigo-600' : 'bg-blue-600'"></span>
+                          </span>
+                          } @else if (emp.days && emp.days[item.day] === 'F') {
+                          <span
+                            class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-rose-50 text-rose-700 font-medium border border-rose-200 text-[10px] mx-auto"
+                            title="Falta Injustificada">
+                            F
+                          </span>
+                          } @else if (emp.days && emp.days[item.day] === '25') {
+                          <span
+                            class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-50 text-amber-700 font-medium border border-amber-200 text-[10px] mx-auto"
+                            title="Permiso / Licencia">
+                            25
+                          </span>
+                          } @else if (emp.days && emp.days[item.day] === 'DSO') {
+                          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-medium"
+                            title="Descanso Semanal Obligatorio">
+                            DSO
+                          </span>
+                          } @else if (span?.shiftCode) {
+                          <span class="px-1.5 py-0.5 rounded text-[9px] font-medium border"
+                            [class]="span.startsOvernight ? 'bg-indigo-50/80 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-600 border-slate-200'"
+                            [title]="'Programado: ' + span.shiftCode + ' (' + (span.hours || '') + ')'">
+                            {{ span.shiftCode }}
+                          </span>
+                          } @else {
+                          <span class="text-slate-300 text-[10px]">-</span>
+                          }
+
+                          <!-- Pista de Arrastre / Conector Continuo Nocturno (cruza medianoche D -> D+1) -->
+                          @if (span?.continuesFromPrev || span?.startsOvernight) {
+                          <div class="absolute bottom-1 inset-x-0 h-3 pointer-events-none">
+                            @if (span?.continuesFromPrev) {
+                            <div class="absolute left-0 top-1/2 -translate-y-1/2 flex items-center"
+                              [style.width]="span?.startsOvernight ? '48%' : '78%'"
+                              [title]="'Cierre de turno iniciado el día anterior (hasta ' + span.prevEndTime + ')'">
+                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
+                              <span class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-r-full font-semibold">
+                                {{ span.prevEndTime }}
+                              </span>
+                            </div>
+                            }
+                            @if (span?.startsOvernight) {
+                            <div class="absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-end"
+                              [style.width]="span?.continuesFromPrev ? '48%' : '74%'"
+                              [title]="'Turno nocturno: inicia ' + span.startTime + ' y continúa hasta ' + span.endTime + ' del día siguiente'">
+                              <span class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-l-full font-semibold">
+                                {{ span.startTime }}
+                              </span>
+                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
+                            </div>
+                            }
+                          </div>
+                          }
+                        </div>
                       </td>
                       }
                     </tr>
@@ -5156,23 +5203,50 @@
                         </div>
                       </td>
 
-                      @for (cell of row.days; track cell.date) {
+                      @for (cell of row.days; track cell.date; let idx = $index) {
                       @let lines = getWeeklyCellLines(cell);
-                      <td class="py-1.5 px-1 border-r border-slate-100 text-center">
-                        <button type="button" (click)="openWeeklyEmployeeDetailModal(row.employee.id)"
-                          [title]="cell.shiftName + ' (' + cell.hours + ') — Clic para ver o editar'"
-                          [class]="cell.isRestDay
-                            ? 'w-full px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-100/90 hover:bg-slate-200/70 text-slate-500 text-[10px] font-mono leading-tight transition cursor-pointer'
-                            : (cell.type === 'NOCTURNO'
-                              ? 'w-full px-1.5 py-1 rounded-lg border border-purple-200 bg-purple-50/80 hover:bg-purple-100/70 text-purple-800 text-[10px] font-mono leading-tight transition cursor-pointer'
-                              : (cell.type === 'MIXTO'
-                                ? 'w-full px-1.5 py-1 rounded-lg border border-amber-200 bg-amber-50/80 hover:bg-amber-100/70 text-amber-800 text-[10px] font-mono leading-tight transition cursor-pointer'
-                                : 'w-full px-1.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/60 text-emerald-800 text-[10px] font-mono leading-tight transition cursor-pointer'))">
-                          <div class="font-medium truncate">{{ lines.primary }}</div>
-                          @if (lines.secondary) {
-                          <div class="text-[9px] opacity-80 truncate">{{ lines.secondary }}</div>
+                      @let ovMeta = getWeeklyCellOvernightMeta(row, idx);
+                      <td class="relative p-0 border-r border-slate-100 text-center align-top">
+                        <div class="relative px-1 pt-1.5" [class.pb-4]="ovMeta.startsOvernight || ovMeta.continuesFromPrev" [class.pb-1.5]="!ovMeta.startsOvernight && !ovMeta.continuesFromPrev">
+                          <button type="button" (click)="openWeeklyEmployeeDetailModal(row.employee.id)"
+                            [title]="cell.shiftName + ' (' + cell.hours + ') — Clic para ver o editar'"
+                            [class]="cell.isRestDay
+                              ? 'w-full px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-100/90 hover:bg-slate-200/70 text-slate-500 text-[10px] font-mono leading-tight transition cursor-pointer'
+                              : (cell.type === 'NOCTURNO'
+                                ? 'w-full px-1.5 py-1 rounded-lg border border-purple-200 bg-purple-50/80 hover:bg-purple-100/70 text-purple-800 text-[10px] font-mono leading-tight transition cursor-pointer'
+                                : (cell.type === 'MIXTO'
+                                  ? 'w-full px-1.5 py-1 rounded-lg border border-amber-200 bg-amber-50/80 hover:bg-amber-100/70 text-amber-800 text-[10px] font-mono leading-tight transition cursor-pointer'
+                                  : 'w-full px-1.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/60 text-emerald-800 text-[10px] font-mono leading-tight transition cursor-pointer'))">
+                            <div class="font-medium truncate">{{ lines.primary }}</div>
+                            @if (lines.secondary) {
+                            <div class="text-[9px] opacity-80 truncate">{{ lines.secondary }}</div>
+                            }
+                          </button>
+                          @if (ovMeta.continuesFromPrev || ovMeta.startsOvernight) {
+                          <div class="absolute bottom-0.5 inset-x-0 h-3 pointer-events-none">
+                            @if (ovMeta.continuesFromPrev) {
+                            <div class="absolute left-0 top-1/2 -translate-y-1/2 flex items-center"
+                              [style.width]="ovMeta.startsOvernight ? '47%' : '76%'"
+                              [title]="'Continúa desde el día anterior hasta las ' + ovMeta.prevEndTime">
+                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
+                              <span class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-r-full font-mono font-semibold">
+                                {{ ovMeta.prevEndTime }}
+                              </span>
+                            </div>
+                            }
+                            @if (ovMeta.startsOvernight) {
+                            <div class="absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-end"
+                              [style.width]="ovMeta.continuesFromPrev ? '47%' : '72%'"
+                              [title]="'Arrastre nocturno hacia el día siguiente hasta las ' + ovMeta.endTime">
+                              <span class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-l-full font-mono font-semibold">
+                                +1d
+                              </span>
+                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
+                            </div>
+                            }
+                          </div>
                           }
-                        </button>
+                        </div>
                       </td>
                       }
 
