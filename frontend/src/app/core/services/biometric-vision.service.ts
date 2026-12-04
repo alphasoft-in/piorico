@@ -20,247 +20,407 @@ export interface BiometricComparisonResult {
   message: string;
 }
 
+type FaceApiModule = typeof import('@vladmandic/face-api');
+
 @Injectable({
   providedIn: 'root'
 })
 export class BiometricVisionService {
+  private faceApi: FaceApiModule | null = null;
+  private modelsLoadPromise: Promise<boolean> | null = null;
+  private modelsReady = false;
+  private descriptorCache = new Map<string, Float32Array[]>();
 
   /**
-   * Analiza un lienzo o elemento de video para verificar si existe un rostro humano real y centrado,
-   * descartando manos, objetos, pantallas en blanco o lentes obstruidos, con tolerancia a iluminación real.
+   * Precarga bajo demanda la librería neural (@vladmandic/face-api) y los pesos locales en /models.
    */
-  validateLiveFace(sourceCanvasOrVideo: HTMLCanvasElement | HTMLVideoElement): FaceValidationResult {
-    try {
-      const width = 64;
-      const height = 64;
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        return { isValid: false, reason: 'NO_FACE', message: 'No se pudo inicializar el procesador óptico.' };
+  preloadModels(): Promise<boolean> {
+    if (this.modelsReady && this.faceApi) {
+      return Promise.resolve(true);
+    }
+    if (this.modelsLoadPromise) {
+      return this.modelsLoadPromise;
+    }
+
+    this.modelsLoadPromise = (async () => {
+      try {
+        if (typeof window === 'undefined') return false;
+        const api = await import('@vladmandic/face-api');
+        const modelUri = '/models';
+        await Promise.all([
+          api.nets.tinyFaceDetector.loadFromUri(modelUri),
+          api.nets.faceLandmark68TinyNet.loadFromUri(modelUri),
+          api.nets.faceRecognitionNet.loadFromUri(modelUri),
+        ]);
+        this.faceApi = api;
+        this.modelsReady = true;
+        return true;
+      } catch (err) {
+        console.warn('No se pudieron cargar los modelos biométricos neurales, se usará respaldo óptico:', err);
+        this.modelsLoadPromise = null;
+        return false;
       }
+    })();
 
-      ctx.drawImage(sourceCanvasOrVideo, 0, 0, width, height);
-      const imgData = ctx.getImageData(0, 0, width, height);
-      const data = imgData.data;
+    return this.modelsLoadPromise;
+  }
 
-      let totalLum = 0;
-      let skinPixels = 0;
-      const gray = new Float32Array(width * height);
+  private async waitForModels(timeoutMs = 5000): Promise<boolean> {
+    if (this.modelsReady && this.faceApi) return true;
+    const loader = this.preloadModels();
+    const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs));
+    return Promise.race([loader, timeout]);
+  }
 
-      for (let i = 0; i < width * height; i++) {
-        const r = data[i * 4];
-        const g = data[i * 4 + 1];
-        const b = data[i * 4 + 2];
+  private drawCenteredSquare(source: HTMLCanvasElement | HTMLVideoElement | HTMLImageElement, size: number, flipX = false): HTMLCanvasElement | null {
+    const srcW = source instanceof HTMLVideoElement
+      ? source.videoWidth
+      : (source instanceof HTMLImageElement ? (source.naturalWidth || source.width) : source.width);
+    const srcH = source instanceof HTMLVideoElement
+      ? source.videoHeight
+      : (source instanceof HTMLImageElement ? (source.naturalHeight || source.height) : source.height);
 
-        // Luminancia estándar BT.601
-        const y = 0.299 * r + 0.587 * g + 0.114 * b;
-        gray[i] = y;
-        totalLum += y;
+    if (!srcW || !srcH) return null;
 
-        // Detección de tono de piel en espacio cromático YCbCr
-        const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-        const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-        if (cb >= 70 && cb <= 135 && cr >= 125 && cr <= 180) {
-          skinPixels++;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const minDim = Math.min(srcW, srcH);
+    const sx = (srcW - minDim) / 2;
+    const sy = (srcH - minDim) / 2;
+
+    if (flipX) {
+      ctx.save();
+      ctx.translate(size, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(source, sx, sy, minDim, minDim, 0, 0, size, size);
+      ctx.restore();
+    } else {
+      ctx.drawImage(source, sx, sy, minDim, minDim, 0, 0, size, size);
+    }
+
+    return canvas;
+  }
+
+  private getOpticalMetrics(canvasOrVideo: HTMLCanvasElement | HTMLVideoElement): {
+    avgLuminance: number;
+    stdDev: number;
+    skinRatio: number;
+    symmetryError: number;
+    ocularContrast: number;
+  } | null {
+    const sample = this.drawCenteredSquare(canvasOrVideo, 64, false);
+    if (!sample) return null;
+    const ctx = sample.getContext('2d');
+    if (!ctx) return null;
+
+    const dim = 64;
+    const data = ctx.getImageData(0, 0, dim, dim).data;
+    const gray = new Float32Array(dim * dim);
+    let totalLum = 0;
+    let skinPixels = 0;
+
+    for (let i = 0; i < dim * dim; i++) {
+      const r = data[i * 4];
+      const g = data[i * 4 + 1];
+      const b = data[i * 4 + 2];
+      const y = 0.299 * r + 0.587 * g + 0.114 * b;
+      gray[i] = y;
+      totalLum += y;
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      if (cb >= 65 && cb <= 140 && cr >= 122 && cr <= 185) {
+        skinPixels++;
+      }
+    }
+
+    const avgLuminance = totalLum / (dim * dim);
+    const skinRatio = skinPixels / (dim * dim);
+    let varSum = 0;
+    for (let i = 0; i < dim * dim; i++) {
+      const d = gray[i] - avgLuminance;
+      varSum += d * d;
+    }
+    const stdDev = Math.sqrt(varSum / (dim * dim));
+
+    let symDiff = 0;
+    for (let y = 12; y < 52; y++) {
+      for (let x = 0; x < 32; x++) {
+        symDiff += Math.abs(gray[y * dim + x] - gray[y * dim + (dim - 1 - x)]);
+      }
+    }
+    const symmetryError = symDiff / (40 * 32 * 255);
+
+    return { avgLuminance, stdDev, skinRatio, symmetryError, ocularContrast: 0.05 };
+  }
+
+  /**
+   * Verifica si existe un rostro humano real en la captura en vivo, usando detector neural
+   * TinyFaceDetector y descartando lente tapado, pantallas oscuras u obstrucción por mano.
+   */
+  async validateLiveFace(sourceCanvasOrVideo: HTMLCanvasElement | HTMLVideoElement): Promise<FaceValidationResult> {
+    try {
+      if (sourceCanvasOrVideo instanceof HTMLVideoElement) {
+        if (sourceCanvasOrVideo.readyState < 2 || sourceCanvasOrVideo.videoWidth === 0) {
+          return {
+            isValid: false,
+            reason: 'NO_FACE',
+            message: 'La cámara aún se está estabilizando. Intente marcar nuevamente en 1 segundo.'
+          };
         }
       }
 
-      const avgLum = totalLum / (width * height);
-      const skinRatio = skinPixels / (width * height);
-
-      // Desviación estándar de luminancia (mide textura y riqueza visual)
-      let varSum = 0;
-      for (let i = 0; i < width * height; i++) {
-        const d = gray[i] - avgLum;
-        varSum += d * d;
+      const metrics = this.getOpticalMetrics(sourceCanvasOrVideo);
+      if (!metrics) {
+        return { isValid: false, reason: 'NO_FACE', message: 'No se pudo capturar imagen válida desde la cámara.' };
       }
-      const stdDev = Math.sqrt(varSum / (width * height));
 
-      // 1. Verificación de iluminación extrema
-      if (avgLum < 15) {
+      if (metrics.avgLuminance < 12 || (metrics.avgLuminance < 22 && metrics.stdDev < 8)) {
         return {
           isValid: false,
           reason: 'LIGHTING',
           message: 'Lente cubierto o iluminación muy oscura. Por favor encuadre su rostro con luz frontal.',
-          metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast: 0, symmetryError: 1 }
+          metrics
         };
       }
-      if (avgLum > 250) {
+
+      if (metrics.avgLuminance > 250 && metrics.stdDev < 12) {
         return {
           isValid: false,
           reason: 'LIGHTING',
           message: 'Iluminación excesiva o destello directo sobre la cámara. Evite el contraluz.',
-          metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast: 0, symmetryError: 1 }
+          metrics
         };
       }
 
-      // 2. Detección de mano u obstrucción superficial (mano muy cerca / palma tapando lente)
-      if (skinRatio > 0.90 && stdDev < 22) {
+      if (metrics.skinRatio > 0.90 && metrics.stdDev < 20) {
         return {
           isValid: false,
           reason: 'OBSTRUCTION_HAND',
-          message: 'Se detectó una mano u objeto cubriendo la cámara. Por favor retire la mano y encuadre su rostro.',
-          metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast: 0, symmetryError: 1 }
+          message: 'Se detectó una mano u objeto cubriendo la cámara. Retire la mano y encuadre su rostro.',
+          metrics
         };
       }
 
-      // 3. Ausencia de piel en el encuadre (pared, techo, fondo vacío)
-      if (skinRatio < 0.08) {
+      const workCanvas = this.drawCenteredSquare(sourceCanvasOrVideo, 320, false);
+      const hasNeural = await this.waitForModels(4500);
+
+      if (hasNeural && this.faceApi && workCanvas) {
+        let detection = await this.faceApi
+          .detectSingleFace(workCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.30 }));
+
+        if (!detection) {
+          detection = await this.faceApi
+            .detectSingleFace(workCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.22 }));
+        }
+
+        if (!detection || detection.box.width < 38 || detection.box.height < 38) {
+          return {
+            isValid: false,
+            reason: 'NO_FACE',
+            message: 'No se detecta un rostro claro frente al visor. Colóquese mirando al centro de la cámara.',
+            metrics
+          };
+        }
+
+        return { isValid: true, reason: 'OK', metrics };
+      }
+
+      // Respaldo óptico tolerante solo si modelos aún no terminan de cargar en modo offline
+      if (metrics.skinRatio < 0.04) {
         return {
           isValid: false,
           reason: 'NO_FACE',
           message: 'No se detecta un rostro en el visor. Colóquese centrado frente a la cámara.',
-          metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast: 0, symmetryError: 1 }
+          metrics
         };
       }
 
-      // 4. Test del Valle Ocular (las cuencas de los ojos / cejas son más oscuras que la frente y el tabique nasal)
-      let eyeLum = 0, eyeCount = 0;
-      let bridgeLum = 0, bridgeCount = 0;
-      let foreheadLum = 0, foreheadCount = 0;
-
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const val = gray[y * width + x];
-          // Banda de ojos (y: 16..26)
-          if (y >= 16 && y <= 26) {
-            if ((x >= 12 && x <= 24) || (x >= 40 && x <= 52)) {
-              eyeLum += val;
-              eyeCount++;
-            } else if (x >= 28 && x <= 36) {
-              bridgeLum += val;
-              bridgeCount++;
-            }
-          }
-          // Banda de frente (y: 8..15, centro)
-          if (y >= 8 && y <= 15 && x >= 20 && x <= 44) {
-            foreheadLum += val;
-            foreheadCount++;
-          }
-        }
-      }
-
-      const avgEye = eyeCount > 0 ? (eyeLum / eyeCount) : 128;
-      const avgBridge = bridgeCount > 0 ? (bridgeLum / bridgeCount) : 128;
-      const avgForehead = foreheadCount > 0 ? (foreheadLum / foreheadCount) : 128;
-      const ocularContrast = ((avgBridge + avgForehead) / 2 - avgEye) / (((avgBridge + avgForehead) / 2) + avgEye + 1);
-
-      // Una mano o superficie plana carece de textura facial
-      if (ocularContrast < 0.005 && stdDev < 22) {
+      if (metrics.stdDev < 10) {
         return {
           isValid: false,
           reason: 'NO_FACIAL_FEATURES',
-          message: 'No se detectaron rasgos faciales humanos válidos. Retire cualquier obstáculo.',
-          metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast, symmetryError: 0.5 }
+          message: 'Imagen sin definición facial suficiente. Acerque su rostro a la cámara.',
+          metrics
         };
       }
 
-      // 5. Simetría bilateral vertical (con tolerancia para luz lateral de ventanas o lámparas)
-      let symDiff = 0;
-      const halfW = 32;
-      for (let y = 12; y < 52; y++) {
-        for (let x = 0; x < halfW; x++) {
-          symDiff += Math.abs(gray[y * width + x] - gray[y * width + (width - 1 - x)]);
-        }
-      }
-      const symmetryError = symDiff / (40 * halfW * 255);
-
-      if (symmetryError > 0.48) {
-        return {
-          isValid: false,
-          reason: 'ASYMMETRY',
-          message: 'Encuadre asimétrico o rostro cortado. Mire directamente al centro de la cámara.',
-          metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast, symmetryError }
-        };
-      }
-
-      return {
-        isValid: true,
-        reason: 'OK',
-        metrics: { skinRatio, avgLuminance: avgLum, stdDev, ocularContrast, symmetryError }
-      };
-
+      return { isValid: true, reason: 'OK', metrics };
     } catch (e) {
       console.warn('Error en validación óptica facial:', e);
       return { isValid: false, reason: 'NO_FACE', message: 'Error procesando video biométrico.' };
     }
   }
 
+  private getCacheKey(dataUrl: string): string {
+    return `${dataUrl.length}_${dataUrl.slice(0, 64)}_${dataUrl.slice(-48)}`;
+  }
+
+  private async extractNeuralDescriptors(
+    input: HTMLImageElement | HTMLCanvasElement,
+    includeMirrored: boolean
+  ): Promise<Float32Array[]> {
+    if (!this.faceApi) return [];
+    const results: Float32Array[] = [];
+
+    const detectFromCanvas = async (canvas: HTMLCanvasElement): Promise<Float32Array | null> => {
+      if (!this.faceApi) return null;
+      const attempt1 = await this.faceApi
+        .detectSingleFace(canvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.28 }))
+        .withFaceLandmarks(true)
+        .withFaceDescriptor();
+      if (attempt1?.descriptor) return attempt1.descriptor;
+
+      const attempt2 = await this.faceApi
+        .detectSingleFace(canvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.20 }))
+        .withFaceLandmarks(true)
+        .withFaceDescriptor();
+      return attempt2?.descriptor || null;
+    };
+
+    const normalCanvas = this.drawCenteredSquare(input, 320, false);
+    if (normalCanvas) {
+      const descNormal = await detectFromCanvas(normalCanvas);
+      if (descNormal) results.push(descNormal);
+    }
+
+    if (includeMirrored) {
+      const flippedCanvas = this.drawCenteredSquare(input, 320, true);
+      if (flippedCanvas) {
+        const descFlipped = await detectFromCanvas(flippedCanvas);
+        if (descFlipped) results.push(descFlipped);
+      }
+    }
+
+    return results;
+  }
+
   /**
-   * Compara biométricamente el perfil facial de referencia del colaborador (o galería de plantillas)
-   * contra la captura viva del Kiosko, utilizando búsqueda de alineación espacial invariante
-   * a traslación (±6px) y análisis de gradientes estructurales resistentes a cambios de luz.
+   * Compara biométricamente la foto de referencia contra la captura en vivo usando
+   * embeddings faciales neurales de 128 dimensiones (invariante a distancia, escala,
+   * iluminación y orientación espejo), con respaldo multi-escala ZNCC.
    */
   async compareBiometricFaces(
     referenceDataUrl: string,
     liveCanvasOrDataUrl: HTMLCanvasElement | string
   ): Promise<BiometricComparisonResult> {
     try {
-      const dim = 64;
-
-      // 1. Cargar imagen de referencia
       const refImg = await this.loadImage(referenceDataUrl);
+      const liveSource: HTMLImageElement | HTMLCanvasElement =
+        typeof liveCanvasOrDataUrl === 'string'
+          ? await this.loadImage(liveCanvasOrDataUrl)
+          : liveCanvasOrDataUrl;
 
-      // 2. Extraer mapas de referencia en canvas normalizado a 64x64
-      const canvasRef = document.createElement('canvas');
-      canvasRef.width = dim;
-      canvasRef.height = dim;
-      const ctxRef = canvasRef.getContext('2d');
-      if (!ctxRef) throw new Error('No se pudo inicializar canvas de referencia');
-      ctxRef.drawImage(refImg, 0, 0, dim, dim);
-      const dataRef = ctxRef.getImageData(0, 0, dim, dim).data;
+      const hasNeural = await this.waitForModels(5000);
 
-      // 3. Extraer mapas en vivo
-      const canvasLive = document.createElement('canvas');
-      canvasLive.width = dim;
-      canvasLive.height = dim;
-      const ctxLive = canvasLive.getContext('2d');
-      if (!ctxLive) throw new Error('No se pudo inicializar canvas en vivo');
+      if (hasNeural && this.faceApi) {
+        const refCacheKey = this.getCacheKey(referenceDataUrl);
+        let refDescriptors = this.descriptorCache.get(refCacheKey);
+        if (!refDescriptors) {
+          refDescriptors = await this.extractNeuralDescriptors(refImg, true);
+          if (refDescriptors.length > 0) {
+            if (this.descriptorCache.size > 150) {
+              const firstKey = this.descriptorCache.keys().next().value;
+              if (firstKey) this.descriptorCache.delete(firstKey);
+            }
+            this.descriptorCache.set(refCacheKey, refDescriptors);
+          }
+        }
 
-      if (typeof liveCanvasOrDataUrl === 'string') {
-        const liveImg = await this.loadImage(liveCanvasOrDataUrl);
-        ctxLive.drawImage(liveImg, 0, 0, dim, dim);
-      } else {
-        ctxLive.drawImage(liveCanvasOrDataUrl, 0, 0, dim, dim);
+        const liveDescriptors = await this.extractNeuralDescriptors(liveSource, false);
+
+        if (liveDescriptors.length === 0) {
+          return {
+            match: false,
+            score: 0,
+            confidence: 'FAILED',
+            message: 'No se detectó un rostro claro en la captura en vivo. Mire de frente a la cámara.'
+          };
+        }
+
+        if (refDescriptors.length > 0) {
+          let bestDist = Infinity;
+          for (const rDesc of refDescriptors) {
+            for (const lDesc of liveDescriptors) {
+              const d = this.faceApi.euclideanDistance(rDesc, lDesc);
+              if (d < bestDist) bestDist = d;
+            }
+          }
+
+          // Calibración estándar ResNet-34 (umbral operativo d <= 0.60):
+          // d <= 0.60 -> 65%..99.6% (Aprobado); d > 0.60 -> <60% (Rechazado)
+          let calibratedScore = 0;
+          if (bestDist <= 0.60) {
+            calibratedScore = 65 + ((0.60 - bestDist) / 0.42) * 34.6;
+          } else {
+            calibratedScore = Math.max(0, 58 - ((bestDist - 0.60) / 0.35) * 58);
+          }
+
+          const finalScore = Math.round(Math.max(0, Math.min(99.6, calibratedScore)) * 10) / 10;
+          const match = bestDist <= 0.60;
+
+          return {
+            match,
+            score: finalScore,
+            confidence: finalScore >= 82 ? 'HIGH' : (match ? 'MEDIUM' : 'LOW'),
+            message: match
+              ? `Coincidencia biométrica verificada (${finalScore}%).`
+              : `Rostro no coincide con el perfil oficial (Coincidencia: ${finalScore}% - Mínimo requerido: 60%).`
+          };
+        }
       }
-      const dataLive = ctxLive.getImageData(0, 0, dim, dim).data;
 
-      const totalPixels = dim * dim;
-      const grayRef = new Float32Array(totalPixels);
-      const grayLive = new Float32Array(totalPixels);
-      let cbSumRef = 0, crSumRef = 0;
-      let cbSumLive = 0, crSumLive = 0;
+      // Respaldo multi-escala e invariante a espejo si no se pudo usar embeddings neurales
+      return this.fallbackPixelCompare(refImg, liveSource);
+    } catch (e) {
+      console.warn('Error comparando fotos biométricas:', e);
+      return {
+        match: false,
+        score: 0,
+        confidence: 'FAILED',
+        message: 'No se pudo procesar la comparación biométrica.'
+      };
+    }
+  }
 
-      for (let i = 0; i < totalPixels; i++) {
-        const r1 = dataRef[i * 4], g1 = dataRef[i * 4 + 1], b1 = dataRef[i * 4 + 2];
-        const r2 = dataLive[i * 4], g2 = dataLive[i * 4 + 1], b2 = dataLive[i * 4 + 2];
+  private fallbackPixelCompare(
+    refImg: HTMLImageElement,
+    liveSource: HTMLImageElement | HTMLCanvasElement
+  ): BiometricComparisonResult {
+    const dim = 64;
+    const liveCanvas = this.drawCenteredSquare(liveSource, dim, false);
+    if (!liveCanvas) {
+      return { match: false, score: 0, confidence: 'FAILED', message: 'No se pudo procesar la imagen en vivo.' };
+    }
+    const ctxLive = liveCanvas.getContext('2d');
+    if (!ctxLive) {
+      return { match: false, score: 0, confidence: 'FAILED', message: 'Contexto de imagen no disponible.' };
+    }
 
-        grayRef[i] = 0.299 * r1 + 0.587 * g1 + 0.114 * b1;
-        grayLive[i] = 0.299 * r2 + 0.587 * g2 + 0.114 * b2;
-
-        cbSumRef += 128 - 0.168736 * r1 - 0.331264 * g1 + 0.5 * b1;
-        crSumRef += 128 + 0.5 * r1 - 0.418688 * g1 - 0.081312 * b1;
-
-        cbSumLive += 128 - 0.168736 * r2 - 0.331264 * g2 + 0.5 * b2;
-        crSumLive += 128 + 0.5 * r2 - 0.418688 * g2 - 0.081312 * b2;
+    const extractGrayAndGrad = (canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext('2d')!;
+      const d = ctx.getImageData(0, 0, dim, dim).data;
+      const g = new Float32Array(dim * dim);
+      for (let i = 0; i < dim * dim; i++) {
+        g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
       }
+      return { gray: g, grad: this.computeGradients(g, dim, dim) };
+    };
 
-      // 4. Calcular mapas de gradientes estructurales (Sobel)
-      const gradRef = this.computeGradients(grayRef, dim, dim);
-      const gradLive = this.computeGradients(grayLive, dim, dim);
+    const liveMaps = extractGrayAndGrad(liveCanvas);
+    let bestCombined = 0;
 
-      // 5. Búsqueda de alineación espacial por traslación (Shift search: dx, dy en [-5..5])
-      // Esto elimina el problema de que un ligero cambio de postura o respiración destruya la correlación
-      let bestLumCorr = -1;
-      let bestGradCorr = -1;
+    for (const flip of [false, true]) {
+      const refCanvas = this.drawCenteredSquare(refImg, dim, flip);
+      if (!refCanvas) continue;
+      const refMaps = extractGrayAndGrad(refCanvas);
 
-      const shifts = [-5, -3, -1, 0, 1, 3, 5];
-
+      const shifts = [-6, -3, 0, 3, 6];
       for (const dy of shifts) {
         for (const dx of shifts) {
-          // Evaluar en la máscara del óvalo facial central (radio ~22px desde el centro 32,32)
           let numLum = 0, daLum = 0, dbLum = 0;
           let numGrad = 0, daGrad = 0, dbGrad = 0;
           let maLum = 0, mbLum = 0, maGrad = 0, mbGrad = 0, count = 0;
@@ -271,17 +431,15 @@ export class BiometricVisionService {
             for (let x = 12; x <= 52; x++) {
               const nx = x + dx;
               if (nx < 0 || nx >= dim) continue;
-
-              // Máscara elíptica de rostro
               const ex = (x - 32) / 20;
               const ey = (y - 32) / 22;
               if (ex * ex + ey * ey <= 1.0) {
-                const idxA = y * dim + x;
-                const idxB = ny * dim + nx;
-                maLum += grayRef[idxA];
-                mbLum += grayLive[idxB];
-                maGrad += gradRef[idxA];
-                mbGrad += gradLive[idxB];
+                const iA = y * dim + x;
+                const iB = ny * dim + nx;
+                maLum += refMaps.gray[iA];
+                mbLum += liveMaps.gray[iB];
+                maGrad += refMaps.grad[iA];
+                mbGrad += liveMaps.grad[iB];
                 count++;
               }
             }
@@ -290,91 +448,53 @@ export class BiometricVisionService {
           if (count > 0) {
             maLum /= count; mbLum /= count;
             maGrad /= count; mbGrad /= count;
-
             for (let y = 10; y <= 54; y++) {
               const ny = y + dy;
               if (ny < 0 || ny >= dim) continue;
               for (let x = 12; x <= 52; x++) {
                 const nx = x + dx;
                 if (nx < 0 || nx >= dim) continue;
-
                 const ex = (x - 32) / 20;
                 const ey = (y - 32) / 22;
                 if (ex * ex + ey * ey <= 1.0) {
-                  const idxA = y * dim + x;
-                  const idxB = ny * dim + nx;
-
-                  const vLumA = grayRef[idxA] - maLum;
-                  const vLumB = grayLive[idxB] - mbLum;
-                  numLum += vLumA * vLumB;
-                  daLum += vLumA * vLumA;
-                  dbLum += vLumB * vLumB;
-
-                  const vGradA = gradRef[idxA] - maGrad;
-                  const vGradB = gradLive[idxB] - mbGrad;
-                  numGrad += vGradA * vGradB;
-                  daGrad += vGradA * vGradA;
-                  dbGrad += vGradB * vGradB;
+                  const iA = y * dim + x;
+                  const iB = ny * dim + nx;
+                  const vLA = refMaps.gray[iA] - maLum;
+                  const vLB = liveMaps.gray[iB] - mbLum;
+                  numLum += vLA * vLB; daLum += vLA * vLA; dbLum += vLB * vLB;
+                  const vGA = refMaps.grad[iA] - maGrad;
+                  const vGB = liveMaps.grad[iB] - mbGrad;
+                  numGrad += vGA * vGB; daGrad += vGA * vGA; dbGrad += vGB * vGB;
                 }
               }
             }
-
-            const cLum = (daLum > 0 && dbLum > 0) ? (numLum / Math.sqrt(daLum * dbLum)) : 0;
-            const cGrad = (daGrad > 0 && dbGrad > 0) ? (numGrad / Math.sqrt(daGrad * dbGrad)) : 0;
-
-            if (cLum > bestLumCorr) bestLumCorr = cLum;
-            if (cGrad > bestGradCorr) bestGradCorr = cGrad;
+            const cLum = daLum > 0 && dbLum > 0 ? Math.max(0, numLum / Math.sqrt(daLum * dbLum)) : 0;
+            const cGrad = daGrad > 0 && dbGrad > 0 ? Math.max(0, numGrad / Math.sqrt(daGrad * dbGrad)) : 0;
+            const combined = cGrad * 0.55 + cLum * 0.45;
+            if (combined > bestCombined) bestCombined = combined;
           }
         }
       }
-
-      // 6. Similitud cromática de tono de piel
-      const avgCbRef = cbSumRef / totalPixels, avgCrRef = crSumRef / totalPixels;
-      const avgCbLive = cbSumLive / totalPixels, avgCrLive = crSumLive / totalPixels;
-      const chromaDist = Math.sqrt(Math.pow(avgCbRef - avgCbLive, 2) + Math.pow(avgCrRef - avgCrLive, 2));
-      const chromaSim = Math.max(0, 1 - (chromaDist / 45));
-
-      // 7. Ponderación final de similitud facial:
-      // - 40% Correlación de gradiente estructural (invariante a luz)
-      // - 45% Correlación de luminancia con alineación óptima
-      // - 15% Similitud cromática
-      const clampedLum = Math.max(0, bestLumCorr);
-      const clampedGrad = Math.max(0, bestGradCorr);
-      const rawScore = (clampedGrad * 0.40) + (clampedLum * 0.45) + (chromaSim * 0.15);
-
-      // Calibración a escala porcentual de verificación 1:1
-      // Un mismo rostro con alineación óptima da rawScore entre 0.45 y 0.95 -> 78% a 99%
-      let calibratedScore = 0;
-      if (rawScore >= 0.45) {
-        calibratedScore = 75 + ((rawScore - 0.45) / 0.50) * 24;
-      } else if (rawScore >= 0.30) {
-        calibratedScore = 50 + ((rawScore - 0.30) / 0.15) * 25;
-      } else {
-        calibratedScore = (rawScore / 0.30) * 50;
-      }
-      const finalScore = Math.round(Math.max(0, Math.min(99.6, calibratedScore)) * 10) / 10;
-
-      // Umbral legal y operativo de aprobación: 60.0%
-      const match = finalScore >= 60.0;
-
-      return {
-        match,
-        score: finalScore,
-        confidence: finalScore >= 85 ? 'HIGH' : (finalScore >= 60 ? 'MEDIUM' : 'LOW'),
-        message: match
-          ? `Coincidencia biométrica verificada (${finalScore}%).`
-          : `Rostro no coincide con el perfil oficial (Coincidencia: ${finalScore}% - Mínimo requerido: 60%).`
-      };
-
-    } catch (e) {
-      console.warn('Error comparando fotos biométricas:', e);
-      return {
-        match: false,
-        score: 0,
-        confidence: 'FAILED',
-        message: 'No se pudo procesar la comparación biométrica.'
-      };
     }
+
+    let calibratedScore = 0;
+    if (bestCombined >= 0.35) {
+      calibratedScore = 70 + ((bestCombined - 0.35) / 0.55) * 29;
+    } else if (bestCombined >= 0.22) {
+      calibratedScore = 50 + ((bestCombined - 0.22) / 0.13) * 20;
+    } else {
+      calibratedScore = (bestCombined / 0.22) * 50;
+    }
+    const finalScore = Math.round(Math.max(0, Math.min(99.2, calibratedScore)) * 10) / 10;
+    const match = finalScore >= 60.0;
+    return {
+      match,
+      score: finalScore,
+      confidence: finalScore >= 82 ? 'HIGH' : (match ? 'MEDIUM' : 'LOW'),
+      message: match
+        ? `Coincidencia biométrica verificada (${finalScore}%).`
+        : `Rostro no coincide con el perfil oficial (Coincidencia: ${finalScore}% - Mínimo requerido: 60%).`
+    };
   }
 
   /**
@@ -402,8 +522,7 @@ export class BiometricVisionService {
       if (res.score > bestResult.score) {
         bestResult = res;
       }
-      // Si ya encontramos coincidencia alta (>= 88%), no necesitamos seguir comparando
-      if (bestResult.match && bestResult.score >= 88) {
+      if (bestResult.match && bestResult.score >= 85) {
         break;
       }
     }

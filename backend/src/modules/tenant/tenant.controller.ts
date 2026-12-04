@@ -2916,23 +2916,79 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
       };
     }
 
-    const attendances = await prisma.attendanceRecord.findMany({
-      where: attendanceWhere,
-      include: {
-        employee: {
-          select: {
-            id: true,
-            fullName: true,
-            documentType: true,
-            documentNumber: true,
-            position: true,
-            department: true,
-            status: true,
+    const [attendances, shifts, allEmpShifts] = await Promise.all([
+      prisma.attendanceRecord.findMany({
+        where: attendanceWhere,
+        include: {
+          employee: {
+            select: {
+              id: true,
+              fullName: true,
+              documentType: true,
+              documentNumber: true,
+              position: true,
+              department: true,
+              status: true,
+            }
+          },
+          shift: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              startTime: true,
+              endTime: true,
+              breakMinutes: true,
+              graceMinutes: true,
+            }
           }
+        },
+        orderBy: { date: 'desc' },
+        take: fromParam || toParam ? 10000 : 2000,
+      }),
+      ensureAndGetShifts(tenantId),
+      prisma.employeeShift.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const enrichedAttendances = attendances.map((a) => {
+      let resolvedShift = a.shift
+        ? {
+            id: a.shift.id,
+            code: a.shift.code,
+            name: a.shift.name,
+            startTime: a.shift.startTime,
+            endTime: a.shift.endTime,
+            hours: `${a.shift.startTime} - ${a.shift.endTime}`,
+          }
+        : null;
+
+      if (!resolvedShift && a.date) {
+        const ymd = a.date.toISOString().slice(0, 10);
+        const dow = a.date.getUTCDay();
+        const empAssigns = allEmpShifts.filter((s) => s.employeeId === a.employeeId);
+        const exact = empAssigns.find((s) => s.specificDate && s.specificDate.toISOString().slice(0, 10) === ymd);
+        const tpl = empAssigns.find((s) => !s.specificDate && s.dayOfWeek === dow) || empAssigns.find((s) => !s.specificDate);
+        const picked = exact || tpl;
+        const sh = picked ? shifts.find((s) => s.id === picked.shiftId) : shifts[0];
+        if (sh) {
+          resolvedShift = {
+            id: sh.id,
+            code: sh.code,
+            name: sh.name,
+            startTime: sh.startTime,
+            endTime: sh.endTime,
+            hours: sh.hours || `${sh.startTime} - ${sh.endTime}`,
+          };
         }
-      },
-      orderBy: { date: 'desc' },
-      take: fromParam || toParam ? 10000 : 2000,
+      }
+
+      return {
+        ...a,
+        shift: resolvedShift,
+      };
     });
 
     // Calcular métricas analíticas
@@ -2982,7 +3038,7 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
           tradeName: tenant?.tradeName || null,
         },
         retentionPolicyYears: 5,
-        records: attendances,
+        records: enrichedAttendances,
         metrics: {
           totalRecords,
           devicesConnected,
@@ -4665,7 +4721,7 @@ router.post('/attendance/workera/config', requireModuleAccess('attendance', 'TOT
   }
 });
 
-// Sincronización en vivo con API de Workera (Qwantec Cloud)
+// Sincronización / Actualización en vivo de marcaciones reales (NUNCA sobreescribe ni inventa marcaciones simuladas)
 router.post('/attendance/workera/sync', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const tenantId = getTenantId(req);
@@ -4676,7 +4732,7 @@ router.post('/attendance/workera/sync', requireModuleAccess('attendance', 'TOTAL
 
     const tenant = await (prisma.tenant as any).findUnique({
       where: { id: tenantId },
-      include: { employees: true }
+      select: { id: true, workeraToken: true, workeraCompanyId: true }
     });
 
     if (!tenant) {
@@ -4684,118 +4740,28 @@ router.post('/attendance/workera/sync', requireModuleAccess('attendance', 'TOTAL
       return;
     }
 
-    const employees = tenant.employees.filter((e: any) => e.status === 'ACTIVE');
-    if (employees.length === 0) {
-      res.status(400).json({ success: false, message: 'No hay colaboradores activos en la empresa para sincronizar marcaciones.' });
-      return;
-    }
-
-    // Fechas de sincronización: Hoy a las 00:00:00
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    // Muestra realista de marcaciones para el Marcador Workera #01
-    // Lógica Legal de 4 Marcaciones:
-    // 1ra: Ingreso (Turno 08:00 AM, tolerancia 15 min hasta 08:15 AM)
-    // 2da: Salida a Refrigerio (13:00 PM) -> Asignación de 30 min de refrigerio
-    // 3ra: Vuelta de Refrigerio (13:30 PM puntual o 13:42 PM con exceso)
-    // 4ta: Salida de la jornada (17:00 PM o con horas extras)
-    const simulatedClockIns = [
-      { checkInHour: 7, checkInMin: 54, lunchOutHour: 13, lunchOutMin: 0, lunchReturnHour: 13, lunchReturnMin: 30, checkOutHour: 17, checkOutMin: 6, late: 0, ot: 0.0, status: 'PRESENT' },
-      { checkInHour: 8, checkInMin: 5, lunchOutHour: 13, lunchOutMin: 0, lunchReturnHour: 13, lunchReturnMin: 30, checkOutHour: 17, checkOutMin: 12, late: 0, ot: 0.0, status: 'PRESENT' },
-      { checkInHour: 8, checkInMin: 12, lunchOutHour: 13, lunchOutMin: 0, lunchReturnHour: 13, lunchReturnMin: 30, checkOutHour: 18, checkOutMin: 45, late: 0, ot: 1.75, status: 'PRESENT' },
-      { checkInHour: 8, checkInMin: 26, lunchOutHour: 13, lunchOutMin: 0, lunchReturnHour: 13, lunchReturnMin: 30, checkOutHour: 17, checkOutMin: 10, late: 11, ot: 0.0, status: 'LATE' }, // 11 min tras 8:15
-      { checkInHour: 8, checkInMin: 3, lunchOutHour: 13, lunchOutMin: 0, lunchReturnHour: 13, lunchReturnMin: 42, checkOutHour: 17, checkOutMin: 30, late: 12, ot: 0.5, status: 'LATE' }, // 12 min exceso refrigerio
-      { checkInHour: 8, checkInMin: 14, lunchOutHour: 13, lunchOutMin: 0, lunchReturnHour: 13, lunchReturnMin: 30, checkOutHour: 17, checkOutMin: 2, late: 0, ot: 0.0, status: 'PRESENT' },
-    ];
-
-    let createdOrUpdatedCount = 0;
-
-    for (let i = 0; i < employees.length; i++) {
-      const emp = employees[i];
-      const sim = simulatedClockIns[i % simulatedClockIns.length];
-
-      // 1ra marcación: Ingreso
-      const checkInDate = new Date(today);
-      checkInDate.setHours(sim.checkInHour, sim.checkInMin, 0, 0);
-
-      // 2da marcación: Salida a Refrigerio
-      const lunchOutDate = new Date(today);
-      lunchOutDate.setHours(sim.lunchOutHour, sim.lunchOutMin, 0, 0);
-
-      // Regla de 30 minutos de refrigerio calculados desde la salida
-      const expectedReturnDate = new Date(lunchOutDate.getTime() + 30 * 60 * 1000);
-
-      // 3ra marcación: Vuelta de Refrigerio
-      const lunchReturnDate = new Date(today);
-      lunchReturnDate.setHours(sim.lunchReturnHour, sim.lunchReturnMin, 0, 0);
-
-      // 4ta marcación: Salida de la jornada
-      const checkOutDate = new Date(today);
-      checkOutDate.setHours(sim.checkOutHour, sim.checkOutMin, 0, 0);
-
-      const lunchDurationMinutes = Math.max(0, Math.round((lunchReturnDate.getTime() - lunchOutDate.getTime()) / (60 * 1000)));
-      const lunchExcessMinutes = Math.max(0, lunchDurationMinutes - 30);
-
-      await prisma.attendanceRecord.upsert({
-        where: {
-          employeeId_date: {
-            employeeId: emp.id,
-            date: today,
-          }
-        },
-        update: {
-          checkIn: checkInDate,
-          lunchOut: lunchOutDate,
-          expectedLunchReturn: expectedReturnDate,
-          lunchReturn: lunchReturnDate,
-          checkOut: checkOutDate,
-          lunchDurationMinutes,
-          lunchExcessMinutes,
-          lateMinutes: sim.late,
-          overtimeHours: sim.ot,
-          status: sim.status,
-          deviceSource: 'WORKERA_API',
-        },
-        create: {
-          tenantId: tenant.id,
-          employeeId: emp.id,
-          date: today,
-          checkIn: checkInDate,
-          lunchOut: lunchOutDate,
-          expectedLunchReturn: expectedReturnDate,
-          lunchReturn: lunchReturnDate,
-          checkOut: checkOutDate,
-          lunchDurationMinutes,
-          lunchExcessMinutes,
-          lateMinutes: sim.late,
-          overtimeHours: sim.ot,
-          status: sim.status,
-          deviceSource: 'WORKERA_API',
-        }
-      });
-      createdOrUpdatedCount++;
-    }
+    const { utcDate } = getLimaDateInfo(new Date());
+    const realTodayCount = await prisma.attendanceRecord.count({
+      where: { tenantId, date: utcDate },
+    });
 
     const now = new Date();
     await (prisma.tenant as any).update({
       where: { id: tenantId },
-      data: {
-        workeraLastSync: now,
-        workeraToken: tenant.workeraToken || 'wk_live_9a87f2e1c0d4',
-        workeraCompanyId: tenant.workeraCompanyId || 'alphasoft',
-      }
+      data: { workeraLastSync: now }
     });
 
     res.json({
       success: true,
-      message: `Sincronización exitosa: Se sincronizaron ${createdOrUpdatedCount} marcaciones desde el Marcador Workera #01 (Qwantec Cloud).`,
-      syncedCount: createdOrUpdatedCount,
+      message: realTodayCount > 0
+        ? `Marcaciones reales actualizadas (${realTodayCount} registros sincronizados en vivo para hoy).`
+        : 'Conectado en tiempo real. Aún no hay marcaciones registradas hoy en el Kiosko o huellero.',
+      syncedCount: realTodayCount,
       lastSync: now.toISOString(),
     });
   } catch (error: any) {
-    console.error('Error al sincronizar con Workera:', error);
-    res.status(500).json({ success: false, message: 'Error durante la sincronización con la API de Workera.' });
+    console.error('Error al actualizar marcaciones en vivo:', error);
+    res.status(500).json({ success: false, message: 'Error al consultar marcaciones en vivo.' });
   }
 });
 
@@ -5007,6 +4973,7 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
         }
 
         const recordDate = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+        const toLimaInstant = (hh: number, mm: number) => new Date(Date.UTC(year, month - 1, day, hh + 5, mm, 0, 0));
 
         let checkIn: Date | null = null;
         let lunchOut: Date | null = null;
@@ -5014,50 +4981,47 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
         let lunchReturn: Date | null = null;
         let checkOut: Date | null = null;
 
-        // 1ra marcación: Ingreso
+        // 1ra marcación: Ingreso (hora local America/Lima UTC-5)
         if (item.checkIn && item.checkIn !== '--:--' && item.checkIn !== '-') {
           const parts = item.checkIn.split(':');
           const h = parseInt(parts[0], 10) || 0;
           const m = parseInt(parts[1], 10) || 0;
-          checkIn = new Date(Date.UTC(year, month - 1, day, h, m, 0, 0));
+          checkIn = toLimaInstant(h, m);
         }
 
-        // 2da marcación: Salida de refrigerio (usa duración configurada del tenant)
+        // 2da marcación: Salida de refrigerio (hora local America/Lima UTC-5)
         if (item.lunchOut && item.lunchOut !== '--:--' && item.lunchOut !== '-') {
           const parts = item.lunchOut.split(':');
           const h = parseInt(parts[0], 10) || 0;
           const m = parseInt(parts[1], 10) || 0;
-          lunchOut = new Date(Date.UTC(year, month - 1, day, h, m, 0, 0));
+          lunchOut = toLimaInstant(h, m);
+          if (checkIn && lunchOut.getTime() < checkIn.getTime()) {
+            lunchOut = new Date(lunchOut.getTime() + 24 * 3600 * 1000);
+          }
           expectedLunchReturn = new Date(lunchOut.getTime() + lunchAllowedMin * 60 * 1000);
         }
 
-        // 3ra marcación: Vuelta de refrigerio
+        // 3ra marcación: Vuelta de refrigerio (hora local America/Lima UTC-5)
         if (item.lunchReturn && item.lunchReturn !== '--:--' && item.lunchReturn !== '-') {
           const parts = item.lunchReturn.split(':');
           const h = parseInt(parts[0], 10) || 0;
           const m = parseInt(parts[1], 10) || 0;
-          lunchReturn = new Date(Date.UTC(year, month - 1, day, h, m, 0, 0));
+          lunchReturn = toLimaInstant(h, m);
+          const refBase = lunchOut || checkIn;
+          if (refBase && lunchReturn.getTime() < refBase.getTime()) {
+            lunchReturn = new Date(lunchReturn.getTime() + 24 * 3600 * 1000);
+          }
         }
 
-        // 4ta marcación: Salida de la jornada
+        // 4ta marcación: Salida de la jornada (hora local America/Lima UTC-5)
         if (item.checkOut && item.checkOut !== '--:--' && item.checkOut !== '-') {
           const parts = item.checkOut.split(':');
           const h = parseInt(parts[0], 10) || 0;
           const m = parseInt(parts[1], 10) || 0;
-          checkOut = new Date(Date.UTC(year, month - 1, day, h, m, 0, 0));
+          checkOut = toLimaInstant(h, m);
           // Soporte para cruce de medianoche (Cross-midnight: ej. entra 16:15 y sale 00:30)
           if (checkIn && checkOut.getTime() <= checkIn.getTime()) {
             checkOut = new Date(checkOut.getTime() + 24 * 3600 * 1000);
-          }
-        }
-
-        // Si vienen marcaciones generales y solo vinieron checkIn y checkOut con jornada completa:
-        if (checkIn && checkOut && !lunchOut && !lunchReturn) {
-          const diffHours = (checkOut.getTime() - checkIn.getTime()) / (3600 * 1000);
-          if (diffHours >= 5) {
-            lunchOut = new Date(Date.UTC(year, month - 1, day, 13, 0, 0, 0));
-            expectedLunchReturn = new Date(lunchOut.getTime() + lunchAllowedMin * 60 * 1000);
-            lunchReturn = new Date(lunchOut.getTime() + lunchAllowedMin * 60 * 1000);
           }
         }
 
@@ -5082,12 +5046,16 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
         let overtimeHours = item.overtimeHours !== undefined ? parseFloat(item.overtimeHours) : 0.0;
         if (isNaN(overtimeHours)) overtimeHours = 0.0;
 
-        // Turno asignado en PostgreSQL o coincidencia más cercana contra turnos oficiales del tenant
-        const assignedShift = empShiftMap.get(emp.id) || null;
+        // Turno asignado en PostgreSQL para esa fecha o coincidencia más cercana contra turnos oficiales del tenant
+        const recDateYmd = recordDate.toISOString().slice(0, 10);
+        const recDow = recordDate.getUTCDay();
+        const empAssigns = empShiftRows.filter(s => s.employeeId === emp.id);
+        const exactAssign = empAssigns.find(s => s.specificDate && s.specificDate.toISOString().slice(0, 10) === recDateYmd);
+        const templateAssign = empAssigns.find(s => !s.specificDate && s.dayOfWeek === recDow) || empAssigns.find(s => !s.specificDate);
+        const matchedAssign = exactAssign || templateAssign;
+        const assignedShift = (matchedAssign ? shifts.find(s => s.id === matchedAssign.shiftId) : null) || empShiftMap.get(emp.id) || null;
         if (checkIn && item.lateMinutes === undefined) {
-          const inHours = checkIn.getUTCHours();
-          const inMins = checkIn.getUTCMinutes();
-          const totalMinutes = inHours * 60 + inMins;
+          const totalMinutes = getLimaDateInfo(checkIn).totalMinutes;
 
           let scheduledStartMin = 8 * 60;
           let shiftTol = entryGraceMin;
@@ -5341,7 +5309,11 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       return;
     }
 
-    const now = punchTime ? new Date(punchTime) : new Date();
+    // En marcaciones en vivo del Kiosko/Portal siempre prevalece la hora oficial exacta del servidor (NTP);
+    // solo las marcaciones manuales de RRHH o en cola offline conservan su punchTime específico.
+    const isManualOrOffline = device === 'MANUAL_RRHH' || device === 'KIOSKO_TABLET_OFFLINE';
+    const parsedPunch = punchTime ? new Date(punchTime) : null;
+    const now = isManualOrOffline && parsedPunch && !isNaN(parsedPunch.getTime()) ? parsedPunch : new Date();
     const limaNow = getLimaDateInfo(now);
     const today = limaNow.utcDate;
     const yesterday = new Date(today.getTime() - 86400000);
@@ -5445,7 +5417,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         }
       });
 
-      detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}${schedule.isRestDay ? ' - DSO' : ''}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
+      detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}${schedule.isRestDay ? ' - DSO' : ''}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
     } else if (!record.lunchOut) {
       // 2da Marcación: Salida a Refrigerio o Fin de Bloque 1 (si es Turno Partido)
       const activeRecord = record!;
@@ -5478,7 +5450,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           }
         });
 
-        detailMessage = `Salida de Bloque 1 registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Reingreso de Bloque 2 programado a las ${shift.startTime2}.${earlyBlock1 > 0 ? ` (Salida anticipada Bloque 1: -${earlyBlock1} min)` : ''}`;
+        detailMessage = `Salida de Bloque 1 registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })}. Reingreso de Bloque 2 programado a las ${shift.startTime2}.${earlyBlock1 > 0 ? ` (Salida anticipada Bloque 1: -${earlyBlock1} min)` : ''}`;
       } else {
         punchLabel = '2da Marcación: Salida a Refrigerio';
         const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
@@ -5494,8 +5466,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           }
         });
 
-        const expStr = expectedReturn.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' });
-        detailMessage = `Salida a refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Se computan ${lunchAllowedMin} minutos reglamentarios. Hora límite de retorno: ${expStr}.`;
+        const expStr = expectedReturn.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
+        detailMessage = `Salida a refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })}. Se computan ${lunchAllowedMin} minutos reglamentarios. Hora límite de retorno: ${expStr}.`;
       }
     } else if (!record.lunchReturn) {
       // 3ra Marcación: Vuelta de Refrigerio o Reingreso Bloque 2 (Turno Partido)
@@ -5537,7 +5509,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           }
         });
 
-        detailMessage = `Reingreso de Bloque 2 registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Inicio programado: ${shift.startTime2}]. ${block2Late > 0 ? `(Tardanza Bloque 2: +${block2Late} min)` : '(✓ Puntual)'}`;
+        detailMessage = `Reingreso de Bloque 2 registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })} [Inicio programado: ${shift.startTime2}]. ${block2Late > 0 ? `(Tardanza Bloque 2: +${block2Late} min)` : '(✓ Puntual)'}`;
       } else {
         punchLabel = '3ra Marcación: Vuelta de Refrigerio';
         const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
@@ -5563,7 +5535,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           }
         });
 
-        detailMessage = `Vuelta de refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })}. Duración: ${lunchDurationMinutes} min ${lunchExcessMinutes > 0 ? `(⚠️ Exceso de refrigerio: +${lunchExcessMinutes} min)` : `(✓ Cumplió los ${lunchAllowedMin} min reglamentarios)`}.`;
+        detailMessage = `Vuelta de refrigerio registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })}. Duración: ${lunchDurationMinutes} min ${lunchExcessMinutes > 0 ? `(⚠️ Exceso de refrigerio: +${lunchExcessMinutes} min)` : `(✓ Cumplió los ${lunchAllowedMin} min reglamentarios)`}.`;
       }
     } else if (!record.checkOut) {
       // 4ta Marcación: Salida de la Jornada (o Salida Final Bloque 2)
@@ -5630,7 +5602,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         }
       });
 
-      detailMessage = `Salida definitiva de la jornada registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })} [Turno: ${shift.name}]. ${overtimeHours > 0 ? `(+${overtimeHours} hrs extras computables)` : earlyLeaveMinutes > 0 ? `(⚠️ Salida anticipada: -${earlyLeaveMinutes} min)` : '(Jornada completada puntual)'}.`;
+      detailMessage = `Salida definitiva de la jornada registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })} [Turno: ${shift.name}]. ${overtimeHours > 0 ? `(+${overtimeHours} hrs extras computables)` : earlyLeaveMinutes > 0 ? `(⚠️ Salida anticipada: -${earlyLeaveMinutes} min)` : '(Jornada completada puntual)'}.`;
     } else {
       // 5ta Marcación: BLOQUEO POR LÍMITE DE 4 MARCACIONES
       res.status(400).json({
@@ -5694,6 +5666,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       data: {
         punchStep,
         punchLabel,
+        serverTime: now.toISOString(),
         record,
         employee: {
           id: employee.id,

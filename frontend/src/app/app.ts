@@ -17,27 +17,25 @@ import { AlertService } from './services/alert.service';
 import Swal from 'sweetalert2';
 
 function getInitialPayrollPeriodCode(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = d.getDate();
-  const ym = `${y}-${m}`;
+  const ym = getLocalTodayDateStr().slice(0, 7);
+  const day = Number(getLocalTodayDateStr().slice(8, 10)) || 1;
   return day <= 15 ? `${ym}-Q1` : `${ym}-Q2`;
 }
 
 function getLocalTodayDateStr(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  try {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  } catch {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
 }
 
 function getLocalFirstDayOfMonthStr(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}-01`;
+  return `${getLocalTodayDateStr().slice(0, 7)}-01`;
 }
 
 function getMonthFullDays(year?: number, monthIndex?: number): { days: number[]; dayNames: string[] } {
@@ -4801,6 +4799,9 @@ export class App implements OnInit {
 
   getEmployeeShift(recOrEmp: any): WorkShift | undefined {
     if (!recOrEmp) return this.officialShifts()[0];
+    if (recOrEmp.shift && (recOrEmp.shift.startTime || recOrEmp.shift.hours)) {
+      return recOrEmp.shift;
+    }
     const dni = this.getEmployeeDni(recOrEmp);
     const empId = recOrEmp.employee?.id || recOrEmp.employeeId || recOrEmp.id;
     const roster = this.shiftRoster();
@@ -8043,7 +8044,7 @@ export class App implements OnInit {
       const sDni = this.getEmployeeDni(s);
       return sDni === dni || sDni.padStart(8, '0') === cleanDni || sDni.replace(/^0+/, '') === shortDni;
     });
-    const combined = { ...(stat || {}), ...record, ...(stat || {}) };
+    const combined = { ...(stat || {}), ...record };
     this.selectedAttendanceRecord.set(combined);
     this.isAttendanceDetailModalOpen.set(true);
   }
@@ -8427,11 +8428,17 @@ export class App implements OnInit {
       return;
     }
 
-    const timeStr = this.punchCustomTime();
+    const timeStr = this.punchCustomTime().trim();
+    const targetDate = this.attendanceSelectedDate() || getLocalTodayDateStr();
     let punchDate = new Date();
-    if (timeStr && timeStr.includes(':')) {
-      const [h, m] = timeStr.split(':').map(Number);
-      punchDate.setHours(h || 0, m || 0, 0, 0);
+    if (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr)) {
+      const [hRaw, mRaw] = timeStr.split(':').map(Number);
+      const hh = String(Math.min(23, Math.max(0, hRaw || 0))).padStart(2, '0');
+      const mm = String(Math.min(59, Math.max(0, mRaw || 0))).padStart(2, '0');
+      const parsedLima = new Date(`${targetDate}T${hh}:${mm}:00-05:00`);
+      if (!isNaN(parsedLima.getTime())) {
+        punchDate = parsedLima;
+      }
     }
 
     this.isPunching.set(true);
@@ -8521,6 +8528,7 @@ export class App implements OnInit {
 
     this.refreshOfflineKioskCount();
     this.refreshKioskLiveData();
+    this.biometricVisionService.preloadModels();
     this.startKioskCamera();
 
     if (typeof window !== 'undefined') {
@@ -9232,18 +9240,36 @@ export class App implements OnInit {
 
   updateKioskClock(): void {
     const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const ss = String(now.getSeconds()).padStart(2, '0');
-    this.kioskClockTime.set(`${hh}:${mm}:${ss}`);
+    try {
+      const timeStr = now.toLocaleTimeString('en-GB', {
+        timeZone: 'America/Lima',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+      this.kioskClockTime.set(timeStr);
 
-    const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-    const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-    const dayName = days[now.getDay()];
-    const dayNum = now.getDate();
-    const monthName = months[now.getMonth()];
-    const year = now.getFullYear();
-    this.kioskClockDate.set(`${dayName}, ${dayNum} de ${monthName} de ${year}`);
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(now);
+      const getPart = (t: string) => parts.find(p => p.type === t)?.value || '01';
+      const y = Number(getPart('year'));
+      const m = Number(getPart('month')) - 1;
+      const d = Number(getPart('day'));
+      const limaMiddayUtc = new Date(Date.UTC(y, m, d, 12, 0, 0));
+      const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+      const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+      this.kioskClockDate.set(`${days[limaMiddayUtc.getUTCDay()]}, ${d} de ${months[m]} de ${y}`);
+    } catch {
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      this.kioskClockTime.set(`${hh}:${mm}:${ss}`);
+    }
   }
 
   private triggerKioskHaptic(ms = 10): void {
@@ -9322,15 +9348,15 @@ export class App implements OnInit {
       const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
       if (!videoEl || !this.isKioskCameraActive() || videoEl.videoWidth === 0) return null;
       const canvas = document.createElement('canvas');
-      canvas.width = 160;
-      canvas.height = 160;
+      canvas.width = 320;
+      canvas.height = 320;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       const minDim = Math.min(videoEl.videoWidth, videoEl.videoHeight);
       const startX = (videoEl.videoWidth - minDim) / 2;
       const startY = (videoEl.videoHeight - minDim) / 2;
-      ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, 160, 160);
-      return canvas.toDataURL('image/jpeg', 0.65);
+      ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, 320, 320);
+      return canvas.toDataURL('image/jpeg', 0.84);
     } catch (_) {
       return null;
     }
@@ -9358,6 +9384,7 @@ export class App implements OnInit {
     this.isKioskQuickEnrollModalOpen.set(true);
 
     this.refreshKioskLiveData();
+    this.biometricVisionService.preloadModels();
     this.stopKioskCamera();
     setTimeout(() => this.startKioskQuickCamera(), 150);
   }
@@ -9435,12 +9462,8 @@ export class App implements OnInit {
       const minDim = Math.min(videoEl.videoWidth, videoEl.videoHeight);
       const startX = (videoEl.videoWidth - minDim) / 2;
       const startY = (videoEl.videoHeight - minDim) / 2;
-      ctx.save();
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
       ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, canvas.width, canvas.height);
-      ctx.restore();
-      return canvas.toDataURL('image/jpeg', 0.80);
+      return canvas.toDataURL('image/jpeg', 0.85);
     } catch {
       return null;
     }
@@ -9635,9 +9658,9 @@ export class App implements OnInit {
 
     const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
 
-    // 3. VALIDACIÓN 1: PRESENCIA DE ROSTRO Y ANTI-OBSTRUCCIÓN (MANOS / LENTE CUBIERTO)
+    // 3. VALIDACIÓN 1: PRESENCIA DE ROSTRO REAL Y ANTI-OBSTRUCCIÓN (DETECTOR NEURAL + ÓPTICO)
     if (this.isKioskCameraActive() && videoEl) {
-      const facePresence = this.biometricVisionService.validateLiveFace(videoEl);
+      const facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
       if (!facePresence.isValid) {
         this.isKioskPunching.set(false);
         this.playKioskSound('error');
@@ -9714,7 +9737,7 @@ export class App implements OnInit {
           documentNumber: doc,
           position: 'Personal Pío Rico'
         },
-        time: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        time: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'America/Lima' }),
         snapshotUrl: snapshot,
         enrolledPhotoUrl: enrolledPhoto,
         biometricMatchScore: verifiedScore
@@ -9724,7 +9747,7 @@ export class App implements OnInit {
         localEmp ? localEmp.fullName : `DNI ${doc}`,
         doc,
         'Marcación Offline',
-        new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+        new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' }),
         'on_time',
         'Offline',
         snapshot
@@ -9736,7 +9759,6 @@ export class App implements OnInit {
 
     this.tenantPanelService.punchAttendance(tenantId, {
       documentNumber: doc,
-      punchTime: nowIso,
       device: 'KIOSKO_TABLET_PIORICO'
     }).subscribe({
       next: (res) => {
@@ -9746,6 +9768,14 @@ export class App implements OnInit {
           const pData = res.data;
           const emp = pData.employee;
           const step = pData.punchStep;
+          const exactStepIso =
+            step === 1 ? pData.record?.checkIn :
+            step === 2 ? pData.record?.lunchOut :
+            step === 3 ? pData.record?.lunchReturn :
+            pData.record?.checkOut;
+          const exactDateObj = new Date(exactStepIso || pData.serverTime || Date.now());
+          const exactLimaSec = exactDateObj.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'America/Lima' });
+          const exactLimaMin = exactDateObj.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
           let statusLabel = 'A tiempo';
           let statusType: 'on_time' | 'late' | 'break' | 'checkout' = 'on_time';
 
@@ -9754,7 +9784,7 @@ export class App implements OnInit {
             statusLabel = (pData.record?.lateMinutes > 0) ? `Tardanza (+${this.formatDurationMinutes(pData.record.lateMinutes)})` : 'Puntual';
           } else if (step === 2) {
             statusType = 'break';
-            statusLabel = 'Refrigerio (30m)';
+            statusLabel = `Refrigerio (${this.kioskLiveRules()?.lunchMinutes || 45}m)`;
           } else if (step === 3) {
             statusType = (pData.record?.lunchExcessMinutes > 0) ? 'late' : 'on_time';
             statusLabel = (pData.record?.lunchExcessMinutes > 0) ? `Exceso (+${this.formatDurationMinutes(pData.record.lunchExcessMinutes)})` : 'Retorno puntual';
@@ -9771,7 +9801,7 @@ export class App implements OnInit {
             punchStep: step,
             punchLabel: pData.punchLabel,
             employee: localEmp ? { ...emp, photoUrl: localEmp.photoUrl } : emp,
-            time: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            time: exactLimaSec,
             isOffline: false,
             snapshotUrl: snapshot,
             enrolledPhotoUrl: enrolledPhoto,
@@ -9782,7 +9812,7 @@ export class App implements OnInit {
             emp.fullName,
             emp.documentNumber,
             pData.punchLabel,
-            new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+            exactLimaMin,
             statusType,
             statusLabel,
             snapshot
@@ -9881,6 +9911,7 @@ export class App implements OnInit {
     this.enrollQualityScore.set(emp.photoUrl ? 99 : 98);
     this.enrollCameraError.set(null);
     this.isBiometricEnrollModalOpen.set(true);
+    this.biometricVisionService.preloadModels();
     this.startEnrollCamera();
   }
 
