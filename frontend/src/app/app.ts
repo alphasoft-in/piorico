@@ -1254,6 +1254,82 @@ export class App implements OnInit {
     );
   });
 
+  vacationKardexPage = signal<number>(1);
+  vacationKardexPageSize = signal<number>(10);
+  totalVacationKardexPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredVacationKardex().length / this.vacationKardexPageSize()))
+  );
+  safeVacationKardexPage = computed(() =>
+    Math.min(Math.max(1, this.vacationKardexPage()), this.totalVacationKardexPages())
+  );
+  paginatedVacationKardex = computed<VacationKardexRow[]>(() => {
+    const list = this.filteredVacationKardex();
+    const size = this.vacationKardexPageSize();
+    const page = this.safeVacationKardexPage();
+    const start = (page - 1) * size;
+    return list.slice(start, start + size);
+  });
+  vacationKardexPaginationInfo = computed(() => {
+    const total = this.filteredVacationKardex().length;
+    if (total === 0) return { start: 0, end: 0, total: 0 };
+    const size = this.vacationKardexPageSize();
+    const page = this.safeVacationKardexPage();
+    const start = (page - 1) * size + 1;
+    const end = Math.min(page * size, total);
+    return { start, end, total };
+  });
+  vacationKardexPageNumbers = computed(() =>
+    Array.from({ length: this.totalVacationKardexPages() }, (_, i) => i + 1)
+  );
+  setVacationKardexPage(p: number) {
+    const max = this.totalVacationKardexPages();
+    this.vacationKardexPage.set(Math.min(Math.max(1, p), max));
+  }
+  prevVacationKardexPage() {
+    this.setVacationKardexPage(this.safeVacationKardexPage() - 1);
+  }
+  nextVacationKardexPage() {
+    this.setVacationKardexPage(this.safeVacationKardexPage() + 1);
+  }
+
+  vacationRecordsPage = signal<number>(1);
+  vacationRecordsPageSize = signal<number>(10);
+  totalVacationRecordsPages = computed(() =>
+    Math.max(1, Math.ceil(this.vacationRecords().length / this.vacationRecordsPageSize()))
+  );
+  safeVacationRecordsPage = computed(() =>
+    Math.min(Math.max(1, this.vacationRecordsPage()), this.totalVacationRecordsPages())
+  );
+  paginatedVacationRecords = computed(() => {
+    const list = this.vacationRecords();
+    const size = this.vacationRecordsPageSize();
+    const page = this.safeVacationRecordsPage();
+    const start = (page - 1) * size;
+    return list.slice(start, start + size);
+  });
+  vacationRecordsPaginationInfo = computed(() => {
+    const total = this.vacationRecords().length;
+    if (total === 0) return { start: 0, end: 0, total: 0 };
+    const size = this.vacationRecordsPageSize();
+    const page = this.safeVacationRecordsPage();
+    const start = (page - 1) * size + 1;
+    const end = Math.min(page * size, total);
+    return { start, end, total };
+  });
+  vacationRecordsPageNumbers = computed(() =>
+    Array.from({ length: this.totalVacationRecordsPages() }, (_, i) => i + 1)
+  );
+  setVacationRecordsPage(p: number) {
+    const max = this.totalVacationRecordsPages();
+    this.vacationRecordsPage.set(Math.min(Math.max(1, p), max));
+  }
+  prevVacationRecordsPage() {
+    this.setVacationRecordsPage(this.safeVacationRecordsPage() - 1);
+  }
+  nextVacationRecordsPage() {
+    this.setVacationRecordsPage(this.safeVacationRecordsPage() + 1);
+  }
+
   vacationTotals = computed(() => {
     const list = this.vacationKardex();
     return {
