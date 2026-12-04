@@ -3934,6 +3934,20 @@ export class App implements OnInit {
     localStorage.setItem('piorico_warehouse_suppliers', JSON.stringify(defaultSuppliers));
   }
 
+  warehouseResponsibleOptions = computed<string[]>(() => {
+    const userNames = this.systemUsers()
+      .filter(u => u.isActive)
+      .map(u => (u.fullName || u.email || '').trim())
+      .filter(Boolean);
+    const empNames = this.tenantEmployees()
+      .map(e => (e.fullName || '').trim())
+      .filter(Boolean);
+    const currentDisplay = (this.getUserDisplayName() || '').trim();
+    const list = [...userNames, ...empNames];
+    if (currentDisplay) list.push(currentDisplay);
+    return Array.from(new Set(list)).sort((a, b) => a.localeCompare(b, 'es'));
+  });
+
   openNewMovementModal(type: 'ENTRADA' | 'SALIDA_PARRILLAS' | 'SALIDA_COCINA' | 'SALIDA_BAR' | 'MERMA' | 'AJUSTE' = 'ENTRADA', preselectedItem?: WarehouseItem, fromDetail: boolean = false): void {
     this.returnToDetailModal.set(fromDetail);
     if (fromDetail) {
@@ -3943,37 +3957,40 @@ export class App implements OnInit {
     const firstItem = preselectedItem || (items.length > 0 ? items[0] : null);
     this.movementModalType.set(type);
 
-    let defaultDoc = 'VALE-DESP-';
-    let defaultDest = 'Área Parrillas';
-    if (type === 'ENTRADA') {
-      defaultDoc = 'FAC-';
-      defaultDest = firstItem?.lastSupplier || 'San Fernando S.A.';
-    } else if (type === 'SALIDA_COCINA') {
-      defaultDest = 'Área Cocina';
-    } else if (type === 'SALIDA_BAR') {
-      defaultDest = 'Área Bar';
-    } else if (type === 'MERMA') {
-      defaultDoc = 'ACTA-MERMA-';
-      defaultDest = 'Baja Operativa / Merma';
-    } else if (type === 'AJUSTE') {
-      defaultDoc = 'AJUSTE-INV-';
-      defaultDest = 'Almacén Central';
-    }
-
     this.movementForm = {
       itemId: firstItem ? firstItem.id : '',
       type,
       date: new Date().toISOString().split('T')[0],
       quantity: 1,
       unitCost: firstItem ? firstItem.unitCost : 0,
-      documentNumber: defaultDoc,
-      destinationOrSupplier: defaultDest,
-      responsible: 'CARLOS MENDOZA GARCIA',
+      documentNumber: '',
+      destinationOrSupplier: this.getDefaultMovementDestination(type, firstItem),
+      responsible: this.getDefaultValeAuthorizer() || this.getUserDisplayName() || '',
       notes: ''
     };
     this.isItemDropdownOpen.set(false);
     this.movementItemSearch.set('');
     this.isMovementModalOpen.set(true);
+  }
+
+  private getDefaultMovementDestination(
+    type: 'ENTRADA' | 'SALIDA_PARRILLAS' | 'SALIDA_COCINA' | 'SALIDA_BAR' | 'MERMA' | 'AJUSTE',
+    item?: WarehouseItem | null
+  ): string {
+    if (type === 'ENTRADA') return item?.lastSupplier || '';
+    if (type === 'SALIDA_PARRILLAS') return 'Área Parrillas';
+    if (type === 'SALIDA_COCINA') return 'Área Cocina';
+    if (type === 'SALIDA_BAR') return 'Área Bar';
+    if (type === 'MERMA') return 'Baja Operativa / Merma';
+    if (type === 'AJUSTE') return 'Almacén Central';
+    return '';
+  }
+
+  onMovementTypeChange(newType: 'ENTRADA' | 'SALIDA_PARRILLAS' | 'SALIDA_COCINA' | 'SALIDA_BAR' | 'MERMA' | 'AJUSTE'): void {
+    this.movementForm.type = newType;
+    this.movementModalType.set(newType);
+    const currentItem = this.warehouseItems().find(i => i.id === this.movementForm.itemId) || null;
+    this.movementForm.destinationOrSupplier = this.getDefaultMovementDestination(newType, currentItem);
   }
 
   closeMovementModal(): void {
@@ -4091,7 +4108,7 @@ export class App implements OnInit {
       minStock: 5,
       idealStock: 20,
       unitCost: 0,
-      lastSupplier: 'San Fernando S.A.'
+      lastSupplier: ''
     };
     this.isItemModalOpen.set(true);
   }
