@@ -6557,7 +6557,7 @@
             <!-- Buscador -->
             <div class="relative w-full sm:w-64">
               <input type="text" [ngModel]="warehouseSearchTerm()"
-                (ngModelChange)="warehouseSearchTerm.set($event); warehousePage.set(1); warehouseMovementPage.set(1)"
+                (ngModelChange)="warehouseSearchTerm.set($event); warehousePage.set(1); warehouseMovementPage.set(1); warehouseSupplierPage.set(1)"
                 placeholder="Buscar insumo, código o proveedor..."
                 class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white transition">
               <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" fill="none" viewBox="0 0 24 24"
@@ -6941,7 +6941,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs">
-                  @for (sup of warehouseSuppliers(); track sup.id) {
+                  @for (sup of paginatedWarehouseSuppliers(); track sup.id) {
                   <tr class="hover:bg-slate-50/70 transition">
                     <td class="py-2.5 px-3 font-mono text-[11px] text-slate-700 font-medium">
                       {{ sup.ruc }}
@@ -6975,10 +6975,66 @@
                       </span>
                     </td>
                   </tr>
+                  } @empty {
+                  <tr>
+                    <td colspan="8" class="py-8 text-center text-slate-400 text-xs font-normal">
+                      No se encontraron proveedores registrados con ese filtro.
+                    </td>
+                  </tr>
                   }
                 </tbody>
               </table>
             </div>
+
+            <!-- Paginación de Proveedores (10 por página) -->
+            @if (filteredWarehouseSuppliers().length > 0) {
+            <div
+              class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+              <div class="font-normal text-slate-500">
+                Mostrando
+                <span class="font-medium text-slate-800">{{ warehouseSupplierPaginationInfo().start }}</span>
+                al
+                <span class="font-medium text-slate-800">{{ warehouseSupplierPaginationInfo().end }}</span>
+                de
+                <span class="font-medium text-slate-800">{{ warehouseSupplierPaginationInfo().total }}</span>
+                {{ warehouseSupplierPaginationInfo().total === 1 ? 'proveedor' : 'proveedores' }}
+              </div>
+
+              <!-- Controles de Página -->
+              @if (warehouseSupplierTotalPages() > 1) {
+              <div class="flex items-center gap-1.5">
+                <button type="button" (click)="prevWarehouseSupplierPage()" [disabled]="warehouseSupplierPage() <= 1"
+                  class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                  </svg>
+                  <span>Anterior</span>
+                </button>
+
+                <div class="flex items-center gap-1">
+                  @for (p of warehouseSupplierPageNumbers(); track p) {
+                  <button type="button" (click)="setWarehouseSupplierPage(p)"
+                    class="w-7 h-7 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center"
+                    [class]="warehouseSupplierPage() === p
+                                ? 'bg-blue-600 text-white shadow-2xs'
+                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shadow-2xs'">
+                    {{ p }}
+                  </button>
+                  }
+                </div>
+
+                <button type="button" (click)="nextWarehouseSupplierPage()"
+                  [disabled]="warehouseSupplierPage() >= warehouseSupplierTotalPages()"
+                  class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer shadow-2xs">
+                  <span>Siguiente</span>
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+              }
+            </div>
+            }
           </div>
           }
 

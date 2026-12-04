@@ -1886,6 +1886,10 @@ export class App implements OnInit {
   // Paginación de Kárdex de Movimientos (10 por página)
   warehouseMovementPage = signal<number>(1);
   warehouseMovementPageSize = signal<number>(10);
+
+  // Paginación de Directorio de Proveedores (10 por página)
+  warehouseSupplierPage = signal<number>(1);
+  warehouseSupplierPageSize = signal<number>(10);
   isMovementDetailModalOpen = signal<boolean>(false);
   selectedDetailMovement = signal<WarehouseMovement | null>(null);
 
@@ -2083,6 +2087,72 @@ export class App implements OnInit {
   prevWarehouseMovementPage(): void {
     if (this.warehouseMovementPage() > 1) {
       this.warehouseMovementPage.update(p => p - 1);
+    }
+  }
+
+  filteredWarehouseSuppliers = computed(() => {
+    const list = this.warehouseSuppliers();
+    const term = this.warehouseSearchTerm().trim().toLowerCase();
+    if (!term) return list;
+    return list.filter(s =>
+      s.name.toLowerCase().includes(term) ||
+      s.ruc.toLowerCase().includes(term) ||
+      s.category.toLowerCase().includes(term) ||
+      s.contactName.toLowerCase().includes(term) ||
+      s.email.toLowerCase().includes(term)
+    );
+  });
+
+  warehouseSupplierTotalPages = computed(() => {
+    const total = this.filteredWarehouseSuppliers().length;
+    const size = this.warehouseSupplierPageSize();
+    return Math.max(1, Math.ceil(total / size));
+  });
+
+  paginatedWarehouseSuppliers = computed(() => {
+    const items = this.filteredWarehouseSuppliers();
+    const size = this.warehouseSupplierPageSize();
+    const totalPages = Math.max(1, Math.ceil(items.length / size));
+    const currentPage = Math.min(Math.max(1, this.warehouseSupplierPage()), totalPages);
+    const start = (currentPage - 1) * size;
+    return items.slice(start, start + size);
+  });
+
+  warehouseSupplierPaginationInfo = computed(() => {
+    const total = this.filteredWarehouseSuppliers().length;
+    const size = this.warehouseSupplierPageSize();
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    const currentPage = Math.min(Math.max(1, this.warehouseSupplierPage()), totalPages);
+    const start = total === 0 ? 0 : (currentPage - 1) * size + 1;
+    const end = Math.min(currentPage * size, total);
+    return { start, end, total, page: currentPage, totalPages };
+  });
+
+  warehouseSupplierPageNumbers = computed(() => {
+    const totalPages = this.warehouseSupplierTotalPages();
+    const pages: number[] = [];
+    for (let i = 1; i <= totalPages; i++) {
+      pages.push(i);
+    }
+    return pages;
+  });
+
+  setWarehouseSupplierPage(page: number): void {
+    const max = this.warehouseSupplierTotalPages();
+    if (page >= 1 && page <= max) {
+      this.warehouseSupplierPage.set(page);
+    }
+  }
+
+  nextWarehouseSupplierPage(): void {
+    if (this.warehouseSupplierPage() < this.warehouseSupplierTotalPages()) {
+      this.warehouseSupplierPage.update(p => p + 1);
+    }
+  }
+
+  prevWarehouseSupplierPage(): void {
+    if (this.warehouseSupplierPage() > 1) {
+      this.warehouseSupplierPage.update(p => p - 1);
     }
   }
 
