@@ -1048,6 +1048,29 @@ export class App implements OnInit {
     return this.tenantUsers().filter(u => u.role !== 'EMPLOYEE');
   });
 
+  // Opciones para "Autorizado Por" en Vales: usuarios activos del sistema
+  valeAuthorizerOptions = computed<string[]>(() => {
+    const names = this.systemUsers()
+      .filter(u => u.isActive)
+      .map(u => (u.fullName || u.email || '').trim())
+      .filter(n => !!n);
+    const unique = Array.from(new Set(names)).sort((a, b) => a.localeCompare(b, 'es'));
+    const current = (this.valeAuthorizedBy() || '').trim();
+    // Conserva el autorizador histórico de vales antiguos aunque ya no sea usuario activo
+    if (current && !unique.includes(current)) unique.unshift(current);
+    return unique;
+  });
+
+  getDefaultValeAuthorizer(): string {
+    const active = this.systemUsers().filter(u => u.isActive);
+    const me = this.auth.currentUser();
+    const mine = active.find(u =>
+      (me?.email && u.email?.toLowerCase() === me.email.toLowerCase()) ||
+      (me?.fullName && u.fullName === me.fullName)
+    );
+    return (mine?.fullName || me?.fullName || active[0]?.fullName || '').trim();
+  }
+
   // Usuarios Colaboradores (Personal de Planilla con Acceso a Autoservicio)
   collaboratorUsers = computed(() => {
     return this.tenantUsers().filter(u => u.role === 'EMPLOYEE');
@@ -3565,7 +3588,7 @@ export class App implements OnInit {
     this.valeBeneficiaryDescription.set('');
     this.valeIsDeductible.set(true);
     this.valeReason.set('Consumo en Local Pío Rico');
-    this.valeAuthorizedBy.set(this.currentTenant()?.tradeName || 'Roberto Tipiani');
+    this.valeAuthorizedBy.set(this.getDefaultValeAuthorizer());
     this.valeNotes.set('');
     this.isEditingVale.set(false);
     this.editingValeId.set(null);
@@ -3619,7 +3642,11 @@ export class App implements OnInit {
 
     const date = this.valeDate() || getLocalTodayDateStr();
     const reason = (this.valeReason() || '').trim() || 'Vale operativo';
-    const authorizedBy = (this.valeAuthorizedBy() || '').trim() || 'Gerencia';
+    const authorizedBy = (this.valeAuthorizedBy() || '').trim();
+    if (!authorizedBy) {
+      this.alertService.error('Autorización Requerida', 'Seleccione el usuario del sistema que autoriza el vale.');
+      return;
+    }
 
     const typeLabels: Record<string, string> = {
       'CONSUMO_POLLERIA': 'Vale de Consumo / Pollería',
