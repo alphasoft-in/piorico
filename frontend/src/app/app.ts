@@ -12,7 +12,6 @@ import { addStyledExcelSheet, downloadExcelWorkbook } from './core/utils/excel-e
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
 import QRCode from 'qrcode';
-import { OFFICIAL_HUELLERO_DATA } from './core/data/huellero-official-data';
 import { AlertService } from './services/alert.service';
 import Swal from 'sweetalert2';
 
@@ -4636,9 +4635,7 @@ export class App implements OnInit {
     const cleanDni = dni.padStart(8, '0');
     const shortDni = dni.replace(/^0+/, '');
 
-    const allDaily = (this.effectiveAttendanceRecords().length > 0
-      ? this.effectiveAttendanceRecords()
-      : OFFICIAL_HUELLERO_DATA.dailyRecords || []) as any[];
+    const allDaily = this.effectiveAttendanceRecords() as any[];
 
     return allDaily.filter(d => {
       const dDni = (d.employee?.documentNumber || d.dni || '').trim();
@@ -4705,42 +4702,6 @@ export class App implements OnInit {
     if (raw && raw.trim() && raw.trim().toLowerCase() !== 'colaborador' && raw.trim().toLowerCase() !== 'empleado') {
       return this.formatEmployeeDisplayName(raw);
     }
-
-    // 4. Último recurso: Diccionario de demostración/mock (exclusivo para registros huelleros viejos sin BD)
-    const names: Record<string, string> = {
-      '44933632': 'Carolina Morón Mariño',
-      '70472977': 'Carlos Manuel Rosas',
-      '21570656': 'Lizbeth Rocío Miranda',
-      '42074438': 'Johnny Frank Medina',
-      '03133706': 'Jean Franco Pérez Mendoza',
-      '3133706': 'Jean Franco Pérez Mendoza',
-      '61233678': 'Leonardo Carlos Hernández',
-      '70089642': 'Carlos Javier Torres',
-      '03191628': 'César Viloria',
-      '3191628': 'César Viloria',
-      '75998335': 'Alexander Quispe',
-      '74495202': 'Franco Yáñez',
-      '60971065': 'Mía Flores',
-      '70496657': 'Ariana Sánchez',
-      '75323339': 'Jesús Muñante',
-      '73484907': 'Jesús Legua',
-      '74415847': 'Jhossel Morales',
-      '09226657': 'José Luis Castro',
-      '9226657': 'José Luis Castro',
-      '70350002': 'Luis Ramal',
-      '77537961': 'Gabriela Rojas',
-      '61233635': 'Emir Gonzales',
-      '42043530': 'Edgar Palomino',
-      '70559336': 'Tambra Huamán',
-      '70964410': 'Margiori Cárdenas',
-      '75176686': 'Juan Carlos Vega',
-      '60908165': 'Milagros Alarcón',
-      '75979379': 'Miguel Ángel Silva',
-      '74398327': 'Dalesxandra Espinoza',
-      '61029214': 'Guillermo Chávez'
-    };
-    if (cleanDni && names[cleanDni]) return names[cleanDni];
-    if (shortDni && names[shortDni]) return names[shortDni];
 
     return 'Colaborador';
   }
@@ -9493,6 +9454,25 @@ export class App implements OnInit {
     return this.tenantEmployees().find((e) => e.id === id);
   }
 
+  onKioskQuickDocTypeChange(docType: 'DNI' | 'CE' | 'PASAPORTE'): void {
+    this.kioskQuickDocType.set(docType);
+    const current = this.kioskQuickDocNumber().trim();
+    if (docType === 'DNI') {
+      this.kioskQuickDocNumber.set(current.replace(/\D/g, '').slice(0, 8));
+    } else {
+      this.kioskQuickDocNumber.set(current.replace(/[^a-zA-Z0-9-]/g, '').toUpperCase().slice(0, 15));
+    }
+  }
+
+  onKioskQuickDocInput(raw: string): void {
+    const docType = this.kioskQuickDocType();
+    if (docType === 'DNI') {
+      this.kioskQuickDocNumber.set(String(raw || '').replace(/\D/g, '').slice(0, 8));
+    } else {
+      this.kioskQuickDocNumber.set(String(raw || '').replace(/[^a-zA-Z0-9-]/g, '').toUpperCase().slice(0, 15));
+    }
+  }
+
   submitKioskQuickEnroll(): void {
     this.kioskLastInteractionMs = Date.now();
     const mode = this.kioskQuickEnrollMode();
@@ -9513,14 +9493,27 @@ export class App implements OnInit {
         return;
       }
     } else {
-      const cleanDoc = this.kioskQuickDocNumber().trim().replace(/\s+/g, '');
+      const docType = this.kioskQuickDocType();
+      const rawInput = this.kioskQuickDocNumber().trim().replace(/\s+/g, '').toUpperCase();
+      const cleanDoc = docType === 'DNI' ? rawInput.replace(/\D/g, '') : rawInput.replace(/[^A-Z0-9-]/g, '');
+      this.kioskQuickDocNumber.set(cleanDoc);
       const firstName = this.kioskQuickFirstName().trim();
       const paternalSurname = this.kioskQuickPaternalSurname().trim();
       const maternalSurname = this.kioskQuickMaternalSurname().trim();
       const position = this.kioskQuickPosition().trim();
 
-      if (cleanDoc.length < 4) {
-        this.showToast('Ingrese un número de documento válido (mínimo 4 dígitos).', 'warning');
+      if (docType === 'DNI') {
+        if (!/^\d{8}$/.test(cleanDoc)) {
+          this.playKioskSound('error');
+          this.showToast(
+            `DNI inválido (ingresó ${cleanDoc.length} ${cleanDoc.length === 1 ? 'dígito' : 'dígitos'}). El DNI peruano debe tener exactamente 8 dígitos numéricos.`,
+            'error'
+          );
+          return;
+        }
+      } else if (!/^[A-Z0-9-]{6,15}$/.test(cleanDoc)) {
+        this.playKioskSound('error');
+        this.showToast(`El ${docType} debe tener entre 6 y 15 caracteres alfanuméricos válidos.`, 'error');
         return;
       }
       if (!firstName || !paternalSurname || !position) {
@@ -9632,14 +9625,16 @@ export class App implements OnInit {
     const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
     if (!tenantId) return;
 
-    const doc = this.kioskDocumentInput().trim();
-    if (!doc || doc.length < 4) {
+    const doc = this.kioskDocumentInput().trim().toUpperCase();
+    if (!doc || doc.length < 8) {
       this.playKioskSound('error');
       this.kioskLastPunchResult.set({
         success: false,
-        message: 'Por favor ingrese un número de DNI válido (mínimo 4 dígitos).'
+        message: doc.length === 0
+          ? 'Digite los 8 dígitos de su DNI para registrar su asistencia.'
+          : `Documento incompleto (ingresó ${doc.length} ${doc.length === 1 ? 'dígito' : 'dígitos'}). El DNI tiene exactamente 8 dígitos (o ingrese su Carné de Extranjería completo).`
       });
-      this.startKioskAutoReset(3);
+      this.startKioskAutoReset(4);
       return;
     }
 
@@ -9649,12 +9644,8 @@ export class App implements OnInit {
     const snapshot = this.captureKioskSnapshot();
     const nowIso = new Date().toISOString();
 
-    // 2. Identificar al colaborador local
-    const localEmp = this.tenantEmployees().find(e =>
-      e.documentNumber === doc ||
-      e.documentNumber === doc.padStart(8, '0') ||
-      e.documentNumber.replace(/^0+/, '') === doc.replace(/^0+/, '')
-    );
+    // 2. Identificar al colaborador local por coincidencia exacta de documento
+    const localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
 
     const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
 
@@ -10272,18 +10263,6 @@ export class App implements OnInit {
     this.huelleroStats.set({ total: 0, uniqueEmployees: 0, lates: 0, earlyLeaves: 0, absences: 0, onTime: 0, totalLateMinutes: 0, totalEarlyLeaveMinutes: 0, totalHolidayOvertimeHours: 0, totalEffectiveHours: 0 });
   }
 
-  loadSampleWorkeraData(): void {
-    const data = OFFICIAL_HUELLERO_DATA;
-    this.huelleroDaysHeader.set(data.daysHeader as any);
-    this.huelleroDaysNameHeader.set(data.daysNameHeader as any);
-    this.huelleroStatisticsRows.set(data.employeeStats as any);
-    this.huelleroShiftsMatrixRows.set(data.shiftsMatrix as any);
-    this.huelleroExceptionsRows.set(data.exceptionsList as any);
-    this.workeraImportFileName.set(data.fileName);
-    this.updateHuelleroState(data.dailyRecords as any, data.employeeStats.length);
-    this.showToast('Reporte oficial del huellero cargado: 28 colaboradores, 672 marcaciones.', 'info');
-  }
-
   parseBiometricWorkbook(wb: any, fileName?: string): void {
     try {
       const findSheet = (pattern: string): any => {
@@ -10553,7 +10532,7 @@ export class App implements OnInit {
 
   parseAttendanceFile(rawContent: string): void {
     if (!rawContent || !rawContent.trim()) {
-      this.loadSampleWorkeraData();
+      this.showToast('El archivo seleccionado está vacío o no contiene marcaciones válidas.', 'warning');
       return;
     }
 
@@ -10983,7 +10962,7 @@ export class App implements OnInit {
     // Formato CSV estándar (Workera o archivo plano con cabeceras)
     const validLines = lines.filter(l => l.trim().length > 0);
     if (validLines.length < 2) {
-      this.loadSampleWorkeraData();
+      this.showToast('El archivo CSV no contiene filas de marcación válidas.', 'warning');
       return;
     }
 
@@ -11027,7 +11006,7 @@ export class App implements OnInit {
     if (rows.length > 0) {
       this.updateHuelleroState(rows, employeesMap.size);
     } else {
-      this.loadSampleWorkeraData();
+      this.showToast('No se pudieron extraer registros de asistencia válidos del archivo.', 'warning');
     }
   }
 
@@ -13319,10 +13298,7 @@ export class App implements OnInit {
       this.dniSearchError.set(null);
       return;
     }
-    let clean = (dni || '').trim().replace(/\D/g, '');
-    if (clean.length === 7) {
-      clean = clean.padStart(8, '0');
-    }
+    const clean = (dni || '').trim().replace(/\D/g, '');
     if (!clean || clean.length !== 8) {
       this.dniSearchError.set('El DNI debe tener exactamente 8 dígitos numéricos.');
       if (forceReniec) {

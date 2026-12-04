@@ -13895,31 +13895,7 @@
 
         <!-- Dropzone o Previsualización -->
         @if (workeraImportPreview().length === 0) {
-        <!-- Tarjeta de Carga Rápida de Archivo Oficial -->
-        <div
-          class="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/90 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div
-              class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-            </div>
-            <div>
-              <div class="text-xs font-semibold text-slate-800">Cargar Archivo del Huellero Oficial (Noviembre 2026)
-              </div>
-              <div class="text-[11px] text-slate-500 font-normal">28 colaboradores, 672 marcaciones, 4 hojas completas
-                (Turnos, Estadísticas, Eventos, Excepciones)</div>
-            </div>
-          </div>
-          <button type="button" (click)="loadSampleWorkeraData()"
-            class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-lg shadow-2xs transition flex items-center gap-1.5 shrink-0 cursor-pointer">
-            <span>Cargar Reporte Oficial</span>
-          </button>
-        </div>
-
-        <!-- Área Drag & Drop para archivo personalizado -->
+        <!-- Área Drag & Drop para archivo del huellero real -->
         <div class="relative">
           <input type="file" (change)="onWorkeraFileSelected($event)" accept=".xls,.xlsx,.csv,.txt"
             class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
@@ -13994,15 +13970,15 @@
           </button>
           <button type="button" (click)="importPreviewTab.set('statistics')"
             [class]="importPreviewTab() === 'statistics' ? 'px-3 py-1.5 border-b-2 border-blue-600 text-blue-600 font-medium' : 'px-3 py-1.5 text-slate-500 hover:text-slate-700 font-normal'">
-            Estadísticas ({{ huelleroStatisticsRows().length || 28 }})
+            Estadísticas ({{ huelleroStatisticsRows().length }})
           </button>
           <button type="button" (click)="importPreviewTab.set('shifts')"
             [class]="importPreviewTab() === 'shifts' ? 'px-3 py-1.5 border-b-2 border-blue-600 text-blue-600 font-medium' : 'px-3 py-1.5 text-slate-500 hover:text-slate-700 font-normal'">
-            Turnos ({{ huelleroShiftsMatrixRows().length || 28 }})
+            Turnos ({{ huelleroShiftsMatrixRows().length }})
           </button>
           <button type="button" (click)="importPreviewTab.set('exceptions')"
             [class]="importPreviewTab() === 'exceptions' ? 'px-3 py-1.5 border-b-2 border-blue-600 text-blue-600 font-medium' : 'px-3 py-1.5 text-slate-500 hover:text-slate-700 font-normal'">
-            Excepciones ({{ huelleroExceptionsRows().length || 450 }})
+            Excepciones ({{ huelleroExceptionsRows().length }})
           </button>
         </div>
 
@@ -15204,6 +15180,15 @@
               </button>
               }
             </div>
+            <div class="mt-1.5 text-center text-[11px] font-medium h-4">
+              @if (kioskDocumentInput().length > 0 && kioskDocumentInput().length < 8) {
+              <span class="text-amber-400">Faltan {{ 8 - kioskDocumentInput().length }} dígito(s) · El DNI tiene 8 dígitos ({{ kioskDocumentInput().length }}/8)</span>
+              } @else if (kioskDocumentInput().length === 8) {
+              <span class="text-emerald-400">✓ 8 dígitos completos</span>
+              } @else if (kioskDocumentInput().length > 8) {
+              <span class="text-sky-400">Documento extendido ({{ kioskDocumentInput().length }} dígitos · C.E. / Pasaporte)</span>
+              }
+            </div>
           </div>
 
           <!-- Teclado Numérico Táctil 3x4 Optimizado para Dedos en Móvil y Tablet -->
@@ -15239,8 +15224,8 @@
 
           <!-- Botón Gigante de Marcar Asistencia -->
           <button type="button" (click)="submitKioskPunch()"
-            [disabled]="kioskDocumentInput().length < 4 || isKioskPunching()"
-            [class]="kioskDocumentInput().length >= 4 && !isKioskPunching()
+            [disabled]="kioskDocumentInput().length < 8 || isKioskPunching()"
+            [class]="kioskDocumentInput().length >= 8 && !isKioskPunching()
                 ? 'mt-2.5 sm:mt-3 w-full py-3.5 sm:py-5 min-h-[54px] bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 text-slate-950 font-bold text-base sm:text-xl rounded-xl sm:rounded-2xl shadow-xl shadow-amber-500/25 transition flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer'
                 : 'mt-2.5 sm:mt-3 w-full py-3.5 sm:py-5 min-h-[54px] bg-slate-800/60 text-slate-500 font-semibold text-sm sm:text-lg rounded-xl sm:rounded-2xl border border-slate-800 cursor-not-allowed flex items-center justify-center gap-2'">
             @if (isKioskPunching()) {
@@ -15418,7 +15403,7 @@
             <div class="col-span-4">
               <label class="block text-[11px] font-medium text-slate-300 mb-1">Tipo *</label>
               <div class="relative">
-                <select [ngModel]="kioskQuickDocType()" (ngModelChange)="kioskQuickDocType.set($event)"
+                <select [ngModel]="kioskQuickDocType()" (ngModelChange)="onKioskQuickDocTypeChange($event)"
                   class="w-full appearance-none pl-3 pr-8 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white outline-none focus:border-emerald-400 transition">
                   <option value="DNI">DNI</option>
                   <option value="CE">CE</option>
@@ -15431,12 +15416,26 @@
               </div>
             </div>
             <div class="col-span-8">
-              <label class="block text-[11px] font-medium text-slate-300 mb-1">N° Documento (DNI / CE / Pasaporte)
-                *</label>
-              <input type="text" maxlength="20" [attr.inputmode]="kioskQuickDocType() === 'DNI' ? 'numeric' : 'text'"
-                [ngModel]="kioskQuickDocNumber()" (ngModelChange)="kioskQuickDocNumber.set($event)"
-                [placeholder]="kioskQuickDocType() === 'DNI' ? 'Ej. 71234567' : (kioskQuickDocType() === 'CE' ? 'Ej. 001234567' : 'Ej. PA1234567')"
-                class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white font-mono uppercase outline-none focus:border-emerald-400 transition">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label class="block text-[11px] font-medium text-slate-300">N° Documento *</label>
+                @if (kioskQuickDocType() === 'DNI') {
+                <span class="text-[10px] font-mono"
+                  [class]="kioskQuickDocNumber().length === 8 ? 'text-emerald-400 font-semibold' : 'text-amber-400'">
+                  {{ kioskQuickDocNumber().length }}/8 dígitos
+                </span>
+                }
+              </div>
+              <input type="text" [attr.maxlength]="kioskQuickDocType() === 'DNI' ? 8 : 15"
+                [attr.inputmode]="kioskQuickDocType() === 'DNI' ? 'numeric' : 'text'"
+                [ngModel]="kioskQuickDocNumber()" (ngModelChange)="onKioskQuickDocInput($event)"
+                [placeholder]="kioskQuickDocType() === 'DNI' ? 'Exactamente 8 dígitos (Ej. 71234567)' : (kioskQuickDocType() === 'CE' ? 'Ej. 001234567' : 'Ej. PA1234567')"
+                class="w-full px-3 py-2.5 bg-slate-950 border rounded-xl text-xs sm:text-sm text-white font-mono uppercase outline-none transition"
+                [class]="kioskQuickDocType() === 'DNI' && kioskQuickDocNumber().length > 0 && kioskQuickDocNumber().length < 8
+                  ? 'border-amber-500/80 focus:border-amber-400'
+                  : 'border-slate-700 focus:border-emerald-400'">
+              @if (kioskQuickDocType() === 'DNI' && kioskQuickDocNumber().length > 0 && kioskQuickDocNumber().length < 8) {
+              <p class="mt-1 text-[10px] text-amber-400">El DNI debe tener exactamente 8 dígitos (faltan {{ 8 - kioskQuickDocNumber().length }}).</p>
+              }
             </div>
           </div>
 

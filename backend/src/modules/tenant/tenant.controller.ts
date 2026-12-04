@@ -561,7 +561,7 @@ const createEmployeeSchema = z.object({
     .string()
     .trim()
     .transform((v) => v.toUpperCase())
-    .refine((v) => v.length >= 4 && v.length <= 20, 'El documento debe tener entre 4 y 20 caracteres'),
+    .refine((v) => v.length >= 6 && v.length <= 20, 'El documento debe tener entre 6 y 20 caracteres'),
   firstName: z.string().trim().min(2, 'Nombres requeridos (mínimo 2 letras)'),
   paternalSurname: z.string().trim().min(2, 'Apellido paterno requerido'),
   maternalSurname: z.preprocess(
@@ -597,6 +597,20 @@ const createEmployeeSchema = z.object({
   ctsBankName: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   ctsAccountNumber: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
   ctsCci: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().optional().nullable()),
+}).superRefine((data, ctx) => {
+  if (data.documentType === '01' && !/^\d{8}$/.test(data.documentNumber)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['documentNumber'],
+      message: `DNI inválido (${data.documentNumber.length} caracteres): el DNI peruano debe tener exactamente 8 dígitos numéricos.`,
+    });
+  } else if (data.documentType !== '01' && !/^[A-Z0-9-]{6,20}$/.test(data.documentNumber)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['documentNumber'],
+      message: 'El Carné de Extranjería / Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.',
+    });
+  }
 });
 
 router.post('/employees', requireModuleAccess('directory', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
@@ -829,6 +843,25 @@ router.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'), async (r
     }
 
     const d = parse.data;
+
+    const effectiveDocType = normalizeEmployeeDocType(d.documentType ?? existing.documentType);
+    const effectiveDocNumber = String(d.documentNumber ?? existing.documentNumber).trim().toUpperCase();
+    if (effectiveDocType === '01' && !/^\d{8}$/.test(effectiveDocNumber)) {
+      res.status(400).json({
+        success: false,
+        errors: { documentNumber: `DNI inválido (${effectiveDocNumber.length} caracteres): el DNI peruano debe tener exactamente 8 dígitos numéricos.` },
+        message: `DNI inválido (${effectiveDocNumber.length} caracteres): el DNI peruano debe tener exactamente 8 dígitos numéricos.`,
+      });
+      return;
+    }
+    if (effectiveDocType !== '01' && !/^[A-Z0-9-]{6,20}$/.test(effectiveDocNumber)) {
+      res.status(400).json({
+        success: false,
+        errors: { documentNumber: 'El Carné de Extranjería / Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.' },
+        message: 'El Carné de Extranjería / Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.',
+      });
+      return;
+    }
 
     // Si cambió el documentNumber, verificar colisión
     if (d.documentNumber && d.documentNumber !== existing.documentNumber) {
@@ -5286,15 +5319,18 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
     if (employeeId) {
       employee = await prisma.employee.findFirst({ where: { id: employeeId, tenantId } });
     } else if (documentNumber) {
-      const cleanDoc = String(documentNumber).trim();
+      const cleanDoc = String(documentNumber).trim().toUpperCase().replace(/\s+/g, '');
+      if (cleanDoc.length < 8) {
+        res.status(400).json({
+          success: false,
+          message: `Documento incompleto (${cleanDoc.length} ${cleanDoc.length === 1 ? 'dígito' : 'dígitos'}). El DNI peruano debe tener exactamente 8 dígitos numéricos (o ingrese su Carné de Extranjería completo).`,
+        });
+        return;
+      }
       employee = await prisma.employee.findFirst({
         where: {
           tenantId,
-          OR: [
-            { documentNumber: cleanDoc },
-            { documentNumber: cleanDoc.padStart(8, '0') },
-            { documentNumber: cleanDoc.replace(/^0+/, '') }
-          ]
+          documentNumber: cleanDoc,
         }
       });
     }
@@ -5626,15 +5662,15 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       return;
     }
 
-    // Log de auditoría inalterable en PostgreSQL si la marcación fue manual RRHH (D.S. N° 004-2006-TR)
-    if (device === 'MANUAL_RRHH' && record) {
+    // Log de auditoría inalterable en PostgreSQL para toda marcación real (Kiosko, Portal o Manual RRHH - D.S. N° 004-2006-TR)
+    if (record) {
       await prisma.auditLog.create({
         data: {
           tenantId,
           userId: req.user?.id,
-          userEmail: req.user?.email || manualAuthorizerName || 'rrhh',
+          userEmail: req.user?.email || manualAuthorizerName || req.user?.kioskDeviceName || 'kiosk-terminal',
           userRole: req.user?.role || 'HR_MANAGER',
-          action: 'ATTENDANCE_MANUAL_PUNCH',
+          action: device === 'MANUAL_RRHH' ? 'ATTENDANCE_MANUAL_PUNCH' : 'ATTENDANCE_KIOSK_PUNCH',
           resource: 'ATTENDANCE',
           details: JSON.stringify({
             recordId: record.id,
@@ -5644,8 +5680,9 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
             date: record.date.toISOString().slice(0, 10),
             punchStep,
             punchLabel,
-            authorizerName: manualAuthorizerName,
-            reason: String(justification || '').trim(),
+            device,
+            authorizerName: manualAuthorizerName || req.user?.kioskDeviceName || null,
+            reason: device === 'MANUAL_RRHH' ? String(justification || '').trim() : `Marcación biométrica/kiosko (${device})`,
             before: beforePunchSnapshot,
             after: {
               checkIn: record.checkIn,
@@ -7074,8 +7111,20 @@ router.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): 
         return;
       }
     } else {
-      if (cleanDoc.length < 4 || cleanDoc.length > 20) {
-        res.status(400).json({ success: false, message: 'El número de documento debe tener entre 4 y 20 caracteres.' });
+      const documentType = normalizeEmployeeDocType(body.documentType);
+      if (documentType === '01') {
+        if (!/^\d{8}$/.test(cleanDoc)) {
+          res.status(400).json({
+            success: false,
+            message: `DNI inválido (ingresó ${cleanDoc.length} ${cleanDoc.length === 1 ? 'carácter' : 'caracteres'}). El DNI peruano debe tener exactamente 8 dígitos numéricos.`,
+          });
+          return;
+        }
+      } else if (!/^[A-Z0-9-]{6,20}$/.test(cleanDoc)) {
+        res.status(400).json({
+          success: false,
+          message: 'El Carné de Extranjería / Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.',
+        });
         return;
       }
 
@@ -7084,7 +7133,6 @@ router.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): 
       const maternalSurname = String(body.maternalSurname || '').trim();
       const position = String(body.position || '').trim();
       const department = String(body.department || '').trim() || 'Operaciones';
-      const documentType = normalizeEmployeeDocType(body.documentType);
       const parsedSalary = Number(body.basicSalary);
       const basicSalary = Number.isFinite(parsedSalary) && parsedSalary >= 1230 ? parsedSalary : 1230;
 
