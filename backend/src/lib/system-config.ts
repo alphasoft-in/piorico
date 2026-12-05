@@ -387,11 +387,29 @@ export async function ensureKioskDeviceSecret(tenantId: string): Promise<TenantO
       kioskExitPin: settings.kioskExitPin || '1234',
     });
   }
-  if (!settings.lunchMinutes || Number(settings.lunchMinutes) < 45) {
+  if (settings.lunchMinutes === undefined || settings.lunchMinutes === null || isNaN(Number(settings.lunchMinutes)) || Number(settings.lunchMinutes) < 0) {
     settings.lunchMinutes = 45;
   }
 
   return settings;
+}
+
+/** Resuelve reglas efectivas de refrigerio y tolerancias respetando valores asignados (incluido 0 o < 45 min). */
+export function resolveLunchRules(settings?: Partial<TenantOperationalSettings> | null): {
+  lunchAllowedMin: number;
+  lunchGraceMin: number;
+  lunchExcessAsLate: boolean;
+  entryGraceMin: number;
+} {
+  const rawLunch = Number(settings?.lunchMinutes);
+  const rawLunchGrace = Number(settings?.lunchGraceMinutes);
+  const rawEntryGrace = Number(settings?.graceMinutes);
+  return {
+    lunchAllowedMin: settings?.lunchMinutes !== undefined && settings?.lunchMinutes !== null && Number.isFinite(rawLunch) && rawLunch >= 0 ? rawLunch : 45,
+    lunchGraceMin: settings?.lunchGraceMinutes !== undefined && settings?.lunchGraceMinutes !== null && Number.isFinite(rawLunchGrace) && rawLunchGrace >= 0 ? rawLunchGrace : 5,
+    lunchExcessAsLate: settings?.lunchExcessAsLate !== false,
+    entryGraceMin: settings?.graceMinutes !== undefined && settings?.graceMinutes !== null && Number.isFinite(rawEntryGrace) && rawEntryGrace >= 0 ? rawEntryGrace : 15,
+  };
 }
 
 function getExistingSettingsFilePath(tenantId: string): string | null {
@@ -503,7 +521,7 @@ export async function getEffectiveTenantSettings(tenantId: string): Promise<Tena
     // Fallback
   }
 
-  if (!settings.lunchMinutes || Number(settings.lunchMinutes) < 45) {
+  if (settings.lunchMinutes === undefined || settings.lunchMinutes === null || isNaN(Number(settings.lunchMinutes)) || Number(settings.lunchMinutes) < 0) {
     settings.lunchMinutes = 45;
   }
 

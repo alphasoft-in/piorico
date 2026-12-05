@@ -810,9 +810,15 @@ export class App implements OnInit {
   editWeeklyHours = signal<number>(Number(localStorage.getItem('param_weekly_hours')) || 48);
 
   // 3. Reglas de Asistencia & Biometría
-  editGraceMinutes = signal<number>(Number(localStorage.getItem('att_grace_minutes')) || 10);
-  editLunchMinutes = signal<number>(Math.max(45, Number(localStorage.getItem('att_lunch_minutes')) || 45));
-  editLunchGraceMinutes = signal<number>(Number(localStorage.getItem('att_lunch_grace')) || 5);
+  private parseStoredNonNegInt(key: string, fallback: number): number {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === '') return fallback;
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 0 ? num : fallback;
+  }
+  editGraceMinutes = signal<number>(this.parseStoredNonNegInt('att_grace_minutes', 10));
+  editLunchMinutes = signal<number>(this.parseStoredNonNegInt('att_lunch_minutes', 45));
+  editLunchGraceMinutes = signal<number>(this.parseStoredNonNegInt('att_lunch_grace', 5));
   editDeductLateFromPayroll = signal<boolean>(localStorage.getItem('att_deduct_late') !== 'false');
   editLunchExcessAsLate = signal<boolean>(localStorage.getItem('att_lunch_excess_late') !== 'false');
   editAutoOvertime = signal<boolean>(localStorage.getItem('att_auto_overtime') !== 'false');
@@ -5802,13 +5808,18 @@ export class App implements OnInit {
           if (s.workingDays !== undefined) { this.editWorkingDays.set(Number(s.workingDays)); localStorage.setItem('param_working_days', String(s.workingDays)); }
           if (s.weeklyHours !== undefined) { this.editWeeklyHours.set(Number(s.weeklyHours)); localStorage.setItem('param_weekly_hours', String(s.weeklyHours)); }
 
-          if (s.graceMinutes !== undefined) { this.editGraceMinutes.set(Number(s.graceMinutes)); localStorage.setItem('att_grace_minutes', String(s.graceMinutes)); }
-          if (s.lunchMinutes !== undefined) {
-            const safeLunch = Math.max(45, Number(s.lunchMinutes) || 45);
-            this.editLunchMinutes.set(safeLunch);
-            localStorage.setItem('att_lunch_minutes', String(safeLunch));
+          if (s.graceMinutes !== undefined) {
+            const safeGrace = Math.max(0, Number(s.graceMinutes));
+            if (Number.isFinite(safeGrace)) { this.editGraceMinutes.set(safeGrace); localStorage.setItem('att_grace_minutes', String(safeGrace)); }
           }
-          if (s.lunchGraceMinutes !== undefined) { this.editLunchGraceMinutes.set(Number(s.lunchGraceMinutes)); localStorage.setItem('att_lunch_grace', String(s.lunchGraceMinutes)); }
+          if (s.lunchMinutes !== undefined) {
+            const safeLunch = Math.max(0, Number(s.lunchMinutes));
+            if (Number.isFinite(safeLunch)) { this.editLunchMinutes.set(safeLunch); localStorage.setItem('att_lunch_minutes', String(safeLunch)); }
+          }
+          if (s.lunchGraceMinutes !== undefined) {
+            const safeLunchGrace = Math.max(0, Number(s.lunchGraceMinutes));
+            if (Number.isFinite(safeLunchGrace)) { this.editLunchGraceMinutes.set(safeLunchGrace); localStorage.setItem('att_lunch_grace', String(safeLunchGrace)); }
+          }
           if (s.deductLateFromPayroll !== undefined) { this.editDeductLateFromPayroll.set(!!s.deductLateFromPayroll); localStorage.setItem('att_deduct_late', String(!!s.deductLateFromPayroll)); }
           if (s.lunchExcessAsLate !== undefined) { this.editLunchExcessAsLate.set(!!s.lunchExcessAsLate); localStorage.setItem('att_lunch_excess_late', String(!!s.lunchExcessAsLate)); }
           if (s.autoOvertime !== undefined) { this.editAutoOvertime.set(!!s.autoOvertime); localStorage.setItem('att_auto_overtime', String(!!s.autoOvertime)); }
@@ -5865,9 +5876,9 @@ export class App implements OnInit {
       afpRates: this.editAfpRates(),
       workingDays: Number(this.editWorkingDays()) || 30,
       weeklyHours: Number(this.editWeeklyHours()) || 48,
-      graceMinutes: Number(this.editGraceMinutes()) || 10,
-      lunchMinutes: Math.max(45, Number(this.editLunchMinutes()) || 45),
-      lunchGraceMinutes: Number(this.editLunchGraceMinutes()) || 5,
+      graceMinutes: Number.isFinite(Number(this.editGraceMinutes())) && Number(this.editGraceMinutes()) >= 0 ? Number(this.editGraceMinutes()) : 10,
+      lunchMinutes: Number.isFinite(Number(this.editLunchMinutes())) && Number(this.editLunchMinutes()) >= 0 ? Number(this.editLunchMinutes()) : 45,
+      lunchGraceMinutes: Number.isFinite(Number(this.editLunchGraceMinutes())) && Number(this.editLunchGraceMinutes()) >= 0 ? Number(this.editLunchGraceMinutes()) : 5,
       deductLateFromPayroll: this.editDeductLateFromPayroll(),
       lunchExcessAsLate: this.editLunchExcessAsLate(),
       autoOvertime: this.editAutoOvertime(),
@@ -8274,6 +8285,7 @@ export class App implements OnInit {
           { header: '3° RET. REFRIG.', format: 'center', minWidth: 14 },
           { header: '4° SALIDA', format: 'center', minWidth: 12 },
           { header: 'REFRIG. (MIN)', format: 'integer', minWidth: 13 },
+          { header: 'EXC. REFRIG. (MIN)', format: 'integer', minWidth: 15, sumInFooter: true },
           { header: 'TARDANZA (MIN)', format: 'integer', minWidth: 14, sumInFooter: true },
           { header: 'SAL. ANT. (MIN)', format: 'integer', minWidth: 14, sumInFooter: true },
           { header: 'HRS. EFECTIVAS', format: 'decimal', minWidth: 14, sumInFooter: true },
@@ -8299,6 +8311,7 @@ export class App implements OnInit {
             this.toLimaInputHHMM((r as any).lunchReturn) || '--:--',
             this.toLimaInputHHMM((r as any).checkOut) || '--:--',
             Number((r as any).lunchDurationMinutes) || 0,
+            Number((r as any).lunchExcessMinutes) || 0,
             Number((r as any).lateMinutes) || 0,
             Number((r as any).earlyLeaveMinutes) || 0,
             Number((r as any).effectiveHours) || 0,
@@ -10553,14 +10566,16 @@ export class App implements OnInit {
               }
             }
 
-            // Cálculo de 30 minutos de refrigerio desde la salida
+            // Cálculo de refrigerio según reglas configuradas (minutos asignados + tolerancia)
+            const cfgLunchMin = Math.max(0, Number(this.editLunchMinutes()) || 0);
+            const cfgLunchGrace = Math.max(0, Number(this.editLunchGraceMinutes()) || 0);
             let expectedLunchReturn: string | null = null;
             let lunchDurationMinutes = 0;
             let lunchExcessMinutes = 0;
 
             if (lunchOut) {
               const [lh, lm] = lunchOut.split(':').map(Number);
-              const expMin = lh * 60 + (lm || 0) + 30;
+              const expMin = lh * 60 + (lm || 0) + cfgLunchMin;
               const expH = Math.floor(expMin / 60) % 24;
               const expM = expMin % 60;
               expectedLunchReturn = `${String(expH).padStart(2, '0')}:${String(expM).padStart(2, '0')}`;
@@ -10570,12 +10585,14 @@ export class App implements OnInit {
                 let retMin = rh * 60 + (rm || 0);
                 if (retMin < (lh * 60 + (lm || 0))) retMin += 24 * 60;
                 lunchDurationMinutes = retMin - (lh * 60 + (lm || 0));
-                lunchExcessMinutes = Math.max(0, lunchDurationMinutes - 30);
+                if (lunchDurationMinutes > (cfgLunchMin + cfgLunchGrace)) {
+                  lunchExcessMinutes = Math.max(0, lunchDurationMinutes - cfgLunchMin);
+                }
               }
             }
 
             let lateMinutes = parseFloat(parts[8]) || 0;
-            if (lunchExcessMinutes > 0) {
+            if (lunchExcessMinutes > 0 && this.editLunchExcessAsLate()) {
               lateMinutes += lunchExcessMinutes;
             }
 

@@ -4413,14 +4413,22 @@
                           <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
                           Falta injustificada
                         </span>
-                        } @else if ((rec.lateMinutes || 0) > 0 || (rec.earlyLeaveMinutes || 0) > 0) {
+                        } @else if ((rec.lateMinutes || 0) > 0 || (rec.lunchExcessMinutes || 0) > 0 || (rec.earlyLeaveMinutes || 0) > 0) {
                         <div class="flex flex-col gap-0.5 items-start">
                           @if ((rec.lateMinutes || 0) > 0) {
                           <span
                             class="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/80"
-                            [title]="(rec.lateMinutes || 0) + ' minutos de tardanza acumulada'">
+                            [title]="(rec.lateMinutes || 0) + ' min de tardanza acumulada' + ((rec.lunchExcessMinutes || 0) > 0 ? ' (incluye +' + rec.lunchExcessMinutes + ' min exceso refrigerio)' : '')">
                             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
                             +{{ formatDurationMinutes(rec.lateMinutes) }}
+                          </span>
+                          }
+                          @if ((rec.lunchExcessMinutes || 0) > 0) {
+                          <span
+                            class="inline-flex items-center gap-1 text-[10px] font-medium text-purple-800 bg-purple-50 px-2 py-0.5 rounded border border-purple-200/80"
+                            [title]="'Demoró ' + (rec.lunchDurationMinutes || 0) + ' min en refrigerio (+' + rec.lunchExcessMinutes + ' min de exceso)'">
+                            <span class="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0"></span>
+                            Refrig. +{{ formatDurationMinutes(rec.lunchExcessMinutes) }}
                           </span>
                           }
                           @if ((rec.earlyLeaveMinutes || 0) > 0) {
@@ -9051,31 +9059,41 @@
                   </div>
 
                   <div class="space-y-4 text-xs">
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
                         <label class="block text-slate-500 font-normal text-xs mb-1">Tolerancia Ingreso</label>
                         <div class="relative">
-                          <input type="number" [ngModel]="editGraceMinutes()"
+                          <input type="number" min="0" [ngModel]="editGraceMinutes()"
                             (ngModelChange)="editGraceMinutes.set($event)" (wheel)="blurOnWheel($event)"
                             class="w-full pr-12 pl-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-normal text-xs focus:border-blue-500 outline-none">
                           <span
                             class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 text-xs font-normal">min</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 mt-1 block font-normal">Pasado el tiempo computa
-                          tardanza</span>
+                        <span class="text-[10px] text-slate-400 mt-1 block font-normal">Gracia tras hora de entrada</span>
                       </div>
 
                       <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
                         <label class="block text-slate-500 font-normal text-xs mb-1">Tiempo Refrigerio</label>
                         <div class="relative">
-                          <input type="number" min="45" [ngModel]="editLunchMinutes()"
+                          <input type="number" min="0" [ngModel]="editLunchMinutes()"
                             (ngModelChange)="editLunchMinutes.set($event)" (wheel)="blurOnWheel($event)"
                             class="w-full pr-12 pl-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-normal text-xs focus:border-blue-500 outline-none">
                           <span
                             class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 text-xs font-normal">min</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 mt-1 block font-normal">D.S. 007-2002-TR (mín. 45 min o
-                          pacto)</span>
+                        <span class="text-[10px] text-slate-400 mt-1 block font-normal">Minutos asignados de almuerzo</span>
+                      </div>
+
+                      <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
+                        <label class="block text-slate-500 font-normal text-xs mb-1">Tolerancia Refrigerio</label>
+                        <div class="relative">
+                          <input type="number" min="0" [ngModel]="editLunchGraceMinutes()"
+                            (ngModelChange)="editLunchGraceMinutes.set($event)" (wheel)="blurOnWheel($event)"
+                            class="w-full pr-12 pl-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-normal text-xs focus:border-blue-500 outline-none">
+                          <span
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 text-xs font-normal">min</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-1 block font-normal">Gracia adicional al volver</span>
                       </div>
                     </div>
 

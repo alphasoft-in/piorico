@@ -20,6 +20,7 @@ import {
   saveTenantOperationalSettings,
   ensureKioskDeviceSecret,
   getPensionRatesDecimalMap,
+  resolveLunchRules,
   TenantOperationalSettings,
 } from '../../lib/system-config.js';
 import {
@@ -3434,7 +3435,7 @@ router.get('/attendance/weekly-schedule', requireModuleAccess('attendance', 'OWN
       }),
     ]);
 
-    const breakMinutesDefault = Math.max(45, Number(settings.lunchMinutes ?? 45));
+    const { lunchAllowedMin: breakMinutesDefault } = resolveLunchRules(settings);
     const employeesSchedule = employees.map((emp) => {
       const empRows = allAssignments.filter((a) => a.employeeId === emp.id);
       const templateRows = empRows.filter((a) => !a.specificDate);
@@ -4817,9 +4818,7 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
       prisma.employeeShift.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } }),
     ]);
 
-    const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
-    const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
-    const entryGraceMin = Number(settings.graceMinutes ?? 15);
+    const { lunchAllowedMin, lunchGraceMin, lunchExcessAsLate, entryGraceMin } = resolveLunchRules(settings);
 
     const empShiftMap = new Map<string, (typeof shifts)[0]>();
     for (const row of empShiftRows) {
@@ -5113,7 +5112,7 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
           }
         }
 
-        if (lunchExcessMinutes > 0 && settings.lunchExcessAsLate) {
+        if (lunchExcessMinutes > 0 && lunchExcessAsLate) {
           lateMinutes += lunchExcessMinutes;
         }
 
@@ -5500,7 +5499,10 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       const startHour = parseInt(startHourStr, 10) || 7;
       const startMinute = parseInt(startMinStr, 10) || 0;
       const scheduledStartMinutes = startHour * 60 + startMinute;
-      const toleranceMinutes = Number(settings.graceMinutes ?? shift.toleranceMinutes ?? 15);
+      const rawGrace = Number(settings.graceMinutes);
+      const toleranceMinutes = Number.isFinite(rawGrace) && rawGrace >= 0
+        ? rawGrace
+        : Math.max(0, Number(shift.toleranceMinutes ?? 15));
       const limitMin = scheduledStartMinutes + toleranceMinutes;
 
       // Si excede la tolerancia, la tardanza se computa desde la hora de inicio programada
@@ -5568,7 +5570,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         detailMessage = `Salida de Bloque 1 registrada a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })}. Reingreso de Bloque 2 programado a las ${shift.startTime2}.${earlyBlock1 > 0 ? ` (Salida anticipada Bloque 1: -${earlyBlock1} min)` : ''}`;
       } else {
         punchLabel = '2da Marcación: Salida a Refrigerio';
-        const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
+        const { lunchAllowedMin } = resolveLunchRules(settings);
         const expectedReturn = new Date(now.getTime() + lunchAllowedMin * 60 * 1000);
 
         record = await prisma.attendanceRecord.update({
@@ -5604,9 +5606,14 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         punchLabel = '3ra Marcación: Ingreso Bloque 2';
         const [s2h, s2m] = shift.startTime2.split(':').map(Number);
         const start2Min = (s2h || 20) * 60 + (s2m || 0);
-        const toleranceMin = Number(settings.graceMinutes ?? shift.toleranceMinutes ?? 15);
+        const rawGrace = Number(settings.graceMinutes);
+        const toleranceMin = Number.isFinite(rawGrace) && rawGrace >= 0
+          ? rawGrace
+          : Math.max(0, Number(shift.toleranceMinutes ?? 15));
         const limit2Min = start2Min + toleranceMin;
-        const block2Late = limaNow.totalMinutes > limit2Min ? (limaNow.totalMinutes - start2Min) : 0;
+        let effectiveNowMin = limaNow.totalMinutes;
+        if (effectiveNowMin < start2Min - 360) effectiveNowMin += 24 * 60;
+        const block2Late = effectiveNowMin > limit2Min ? (effectiveNowMin - start2Min) : 0;
 
         const newLate = (activeRecord.lateMinutes || 0) + block2Late;
         const status = newLate > 0 ? 'LATE' : activeRecord.status;
@@ -5627,14 +5634,13 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         detailMessage = `Reingreso de Bloque 2 registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })} [Inicio programado: ${shift.startTime2}]. ${block2Late > 0 ? `(Tardanza Bloque 2: +${block2Late} min)` : '(✓ Puntual)'}`;
       } else {
         punchLabel = '3ra Marcación: Vuelta de Refrigerio';
-        const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
-        const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
+        const { lunchAllowedMin, lunchGraceMin, lunchExcessAsLate } = resolveLunchRules(settings);
         const lunchExcessMinutes = lunchDurationMinutes > (lunchAllowedMin + lunchGraceMin)
           ? Math.max(0, lunchDurationMinutes - lunchAllowedMin)
           : 0;
 
         const currentLate = activeRecord.lateMinutes || 0;
-        const newLate = settings.lunchExcessAsLate ? (currentLate + lunchExcessMinutes) : currentLate;
+        const newLate = lunchExcessAsLate ? (currentLate + lunchExcessMinutes) : currentLate;
         const status = newLate > 0 ? 'LATE' : activeRecord.status;
 
         record = await prisma.attendanceRecord.update({
@@ -5888,8 +5894,7 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
       (await getEmployeeScheduleForDate(tenantId, existing.employeeId, existing.date, shifts, { isCalendarUtcDate: true })).shift ||
       shifts[0];
 
-    const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
-    const lunchGraceMin = Number(settings.lunchGraceMinutes) || 0;
+    const { lunchAllowedMin, lunchGraceMin, lunchExcessAsLate } = resolveLunchRules(settings);
 
     let lunchDurationMinutes = existing.lunchDurationMinutes || 0;
     let lunchExcessMinutes = existing.lunchExcessMinutes || 0;
@@ -5909,9 +5914,12 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
       const ciLima = getLimaDateInfo(nextCheckIn);
       const [sh, sm] = (shift.startTime || '08:00').split(':').map(Number);
       const schedStartMin = (sh || 8) * 60 + (sm || 0);
-      const tolMin = Number(settings.graceMinutes ?? shift.toleranceMinutes ?? 15);
+      const rawGrace = Number(settings.graceMinutes);
+      const tolMin = Number.isFinite(rawGrace) && rawGrace >= 0
+        ? rawGrace
+        : Math.max(0, Number(shift.toleranceMinutes ?? 15));
       const entryLate = ciLima.totalMinutes > (schedStartMin + tolMin) ? (ciLima.totalMinutes - schedStartMin) : 0;
-      lateMinutes = entryLate + (settings.lunchExcessAsLate ? lunchExcessMinutes : 0);
+      lateMinutes = entryLate + (lunchExcessAsLate ? lunchExcessMinutes : 0);
     }
 
     if (nextCheckIn && nextCheckOut && shift) {
@@ -7029,11 +7037,14 @@ async function buildKioskLiveData(tenantId: string) {
       breakMinutes: s.breakMinutes,
       type: s.type,
     })),
-    kioskRules: {
-      toleranceMinutes: settings.graceMinutes ?? 15,
-      lunchMinutes: Math.max(45, settings.lunchMinutes ?? 45),
-      lunchGraceMinutes: settings.lunchGraceMinutes ?? 5,
-    },
+    kioskRules: (() => {
+      const rules = resolveLunchRules(settings);
+      return {
+        toleranceMinutes: rules.entryGraceMin,
+        lunchMinutes: rules.lunchAllowedMin,
+        lunchGraceMinutes: rules.lunchGraceMin,
+      };
+    })(),
     summary: {
       totalActiveEmployees: activeEmployees.length,
       markedTodayCount: todayRecords.length,
