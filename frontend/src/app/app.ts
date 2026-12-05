@@ -4706,7 +4706,10 @@ export class App implements OnInit {
     const endTime = matches[matches.length - 1].padStart(5, '0');
     const [sh, sm] = startTime.split(':').map(Number);
     const [eh, em] = endTime.split(':').map(Number);
-    const isOvernight = (eh * 60 + em) <= (sh * 60 + sm);
+    const startMin = (sh || 0) * 60 + (sm || 0);
+    const endMin = (eh || 0) * 60 + (em || 0);
+    // 00:00 (fin del mismo día) no cruza a la madrugada del día siguiente; solo horas > 00:00 (ej. 01:00)
+    const isOvernight = endMin > 0 && endMin < startMin;
     return { startTime, endTime, isOvernight };
   }
 

@@ -4823,9 +4823,10 @@
                 </span>
                 <span
                   class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium"
-                  title="Los turnos nocturnos que cruzan medianoche muestran un marcador de continuidad del día inicio al día siguiente">
-                  <span class="w-4 h-[3px] rounded-full bg-indigo-600"></span>
-                  <span>19:00 ━━▶ +1d 01:00 (Cruza medianoche)</span>
+                  title="Los turnos que pasan de medianoche muestran arriba del día siguiente la hora de cierre (↳01:00) y abajo del día de inicio la continuidad (19:00→)">
+                  <span class="px-1 py-[1px] rounded bg-indigo-600 text-white text-[9px] font-mono">19:00→</span>
+                  <span class="px-1 py-[1px] rounded bg-indigo-100 text-indigo-800 text-[9px] font-mono">↳01:00</span>
+                  <span>Turno tras medianoche</span>
                 </span>
               </div>
             </div>
@@ -4878,7 +4879,22 @@
                       <td
                         class="relative p-0 text-center font-mono text-[11px] border-r border-slate-100/70 whitespace-nowrap align-middle"
                         [class]="item.isToday ? 'bg-blue-50/20' : (item.name === 'DOM' ? 'bg-slate-50/40' : '')">
-                        <div class="relative min-h-[46px] flex flex-col items-center justify-center px-1 pt-1.5 pb-4">
+                        <div class="relative min-h-[54px] flex flex-col items-center justify-center px-1"
+                          [class.pt-4]="span?.continuesFromPrev"
+                          [class.pt-1.5]="!span?.continuesFromPrev"
+                          [class.pb-4]="span?.startsOvernight"
+                          [class.pb-1.5]="!span?.startsOvernight">
+                          <!-- Cierre en madrugada (viene del turno iniciado ayer) arriba a la izquierda -->
+                          @if (span?.continuesFromPrev) {
+                          <div class="absolute top-0.5 left-0 flex items-center pointer-events-none"
+                            [title]="'Cierre de madrugada del turno iniciado ayer (hasta ' + span.prevEndTime + ')'">
+                            <span class="w-1.5 h-[2px] bg-indigo-400"></span>
+                            <span
+                              class="px-1 py-[1px] bg-indigo-50 border border-indigo-200 text-indigo-700 text-[8px] leading-none rounded-r font-mono font-semibold">
+                              &crarr;{{ span.prevEndTime }}
+                            </span>
+                          </div>
+                          }
                           @if (emp.days && emp.days[item.day] === '1') {
                           <span
                             class="inline-flex items-center justify-center w-5 h-5 rounded-full border shadow-2xs mx-auto"
@@ -4914,31 +4930,15 @@
                           <span class="text-slate-300 text-[10px]">-</span>
                           }
 
-                          <!-- Pista de Arrastre / Conector Continuo Nocturno (cruza medianoche D -> D+1) -->
-                          @if (span?.continuesFromPrev || span?.startsOvernight) {
-                          <div class="absolute bottom-1 inset-x-0 h-3 pointer-events-none">
-                            @if (span?.continuesFromPrev) {
-                            <div class="absolute left-0 top-1/2 -translate-y-1/2 flex items-center"
-                              [style.width]="span?.startsOvernight ? '48%' : '78%'"
-                              [title]="'Cierre de turno iniciado el día anterior (hasta ' + span.prevEndTime + ')'">
-                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
-                              <span
-                                class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-r-full font-semibold">
-                                {{ span.prevEndTime }}
-                              </span>
-                            </div>
-                            }
-                            @if (span?.startsOvernight) {
-                            <div class="absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-end"
-                              [style.width]="span?.continuesFromPrev ? '48%' : '74%'"
-                              [title]="'Turno nocturno: inicia ' + span.startTime + ' y continúa hasta ' + span.endTime + ' del día siguiente'">
-                              <span
-                                class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-l-full font-semibold">
-                                {{ span.startTime }}
-                              </span>
-                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
-                            </div>
-                            }
+                          <!-- Inicio de turno que continúa al día siguiente, abajo a la derecha -->
+                          @if (span?.startsOvernight) {
+                          <div class="absolute bottom-0.5 right-0 flex items-center justify-end pointer-events-none"
+                            [title]="'Inicia ' + span.startTime + ' y termina a las ' + span.endTime + ' del día siguiente'">
+                            <span
+                              class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-l font-mono font-semibold">
+                              {{ span.startTime }}&rarr;
+                            </span>
+                            <span class="w-1.5 h-[2px] bg-indigo-600"></span>
                           </div>
                           }
                         </div>
@@ -5432,18 +5432,28 @@
                   </div>
                 </div>
 
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-1">
                   <div class="relative max-w-xs w-full">
                     <input type="text" [ngModel]="weeklyScheduleSearch()"
                       (ngModelChange)="weeklyScheduleSearch.set($event)" placeholder="Filtrar colaborador o DNI..."
                       class="w-full pl-3 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-blue-500">
                   </div>
-                  <label class="inline-flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
-                    <input type="checkbox" [ngModel]="weeklySaveAsTemplate()"
-                      (ngModelChange)="weeklySaveAsTemplate.set($event)"
-                      class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                    <span>Usar también como plantilla base para próximas semanas</span>
-                  </label>
+                  <div class="flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
+                    <span class="inline-flex items-center gap-1">
+                      <span class="px-1.5 py-[1px] rounded bg-indigo-600 text-white font-mono text-[9px] font-semibold">Sigue 01:00 &rarr;</span>
+                      <span>Termina en la madrugada del día sig.</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1">
+                      <span class="px-1.5 py-[1px] rounded bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono text-[9px] font-semibold">&crarr; Cierra 01:00</span>
+                      <span>Cierre del turno anterior</span>
+                    </span>
+                    <label class="inline-flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
+                      <input type="checkbox" [ngModel]="weeklySaveAsTemplate()"
+                        (ngModelChange)="weeklySaveAsTemplate.set($event)"
+                        class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                      <span>Usar también como plantilla base para próximas semanas</span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -5490,10 +5500,22 @@
                       @for (cell of row.days; track cell.date; let idx = $index) {
                       @let lines = getWeeklyCellLines(cell);
                       @let ovMeta = getWeeklyCellOvernightMeta(row, idx);
-                      <td class="relative p-0 border-r border-slate-100 text-center align-top">
-                        <div class="relative px-1 pt-1.5"
-                          [class.pb-4]="ovMeta.startsOvernight || ovMeta.continuesFromPrev"
-                          [class.pb-1.5]="!ovMeta.startsOvernight && !ovMeta.continuesFromPrev">
+                      <td class="relative p-0 border-r border-slate-100 text-center align-middle">
+                        <div class="min-h-[64px] flex flex-col justify-between py-1.5 px-1 gap-1">
+                          <!-- Cierre de madrugada arriba (si ayer inició turno > 00:00) -->
+                          @if (ovMeta.continuesFromPrev) {
+                          <div class="flex items-center -ml-1 pointer-events-none"
+                            [title]="'Cierre de madrugada del turno iniciado el día anterior (00:00 → ' + ovMeta.prevEndTime + ')'">
+                            <span class="w-2 h-[2px] bg-indigo-400 shrink-0"></span>
+                            <span
+                              class="px-1.5 py-[1px] rounded-r bg-indigo-50 border border-indigo-200 text-indigo-700 text-[8.5px] leading-tight font-mono font-semibold truncate">
+                              &crarr; Cierra {{ ovMeta.prevEndTime }}
+                            </span>
+                          </div>
+                          } @else {
+                          <div class="h-3"></div>
+                          }
+
                           <button type="button" (click)="openWeeklyEmployeeDetailModal(row.employee.id)"
                             [title]="cell.shiftName + ' (' + cell.hours + ') — Clic para ver o editar'"
                             [class]="cell.isRestDay
@@ -5508,31 +5530,19 @@
                             <div class="text-[9px] opacity-80 truncate">{{ lines.secondary }}</div>
                             }
                           </button>
-                          @if (ovMeta.continuesFromPrev || ovMeta.startsOvernight) {
-                          <div class="absolute bottom-0.5 inset-x-0 h-3 pointer-events-none">
-                            @if (ovMeta.continuesFromPrev) {
-                            <div class="absolute left-0 top-1/2 -translate-y-1/2 flex items-center"
-                              [style.width]="ovMeta.startsOvernight ? '47%' : '76%'"
-                              [title]="'Continúa desde el día anterior hasta las ' + ovMeta.prevEndTime">
-                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
-                              <span
-                                class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-r-full font-mono font-semibold">
-                                {{ ovMeta.prevEndTime }}
-                              </span>
-                            </div>
-                            }
-                            @if (ovMeta.startsOvernight) {
-                            <div class="absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-end"
-                              [style.width]="ovMeta.continuesFromPrev ? '47%' : '72%'"
-                              [title]="'Arrastre nocturno hacia el día siguiente hasta las ' + ovMeta.endTime">
-                              <span
-                                class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-l-full font-mono font-semibold">
-                                +1d
-                              </span>
-                              <span class="flex-1 h-[3px] bg-indigo-500"></span>
-                            </div>
-                            }
+
+                          <!-- Continuación al día siguiente abajo a la derecha (solo si termina después de 00:00) -->
+                          @if (ovMeta.startsOvernight) {
+                          <div class="flex items-center justify-end -mr-1 pointer-events-none"
+                            [title]="'Inicia hoy a las ' + ovMeta.startTime + ' y termina mañana a las ' + ovMeta.endTime">
+                            <span
+                              class="px-1.5 py-[1px] rounded-l bg-indigo-600 text-white text-[8.5px] leading-tight font-mono font-semibold truncate">
+                              Sigue {{ ovMeta.endTime }} &rarr;
+                            </span>
+                            <span class="w-2 h-[2px] bg-indigo-600 shrink-0"></span>
                           </div>
+                          } @else {
+                          <div class="h-3"></div>
                           }
                         </div>
                       </td>
