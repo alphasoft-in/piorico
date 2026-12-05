@@ -5258,6 +5258,10 @@ async function verifySupervisorPassword(
   return { ok: false, authorizerName: '' };
 }
 
+// Bloqueo en memoria para evitar doble marcación concurrente del mismo colaborador en Kiosko
+const inFlightAttendancePunches = new Set<string>();
+const KIOSK_PUNCH_COOLDOWN_MS = 5 * 60 * 1000;
+
 // Lógica Secuencial de Marcaciones (1=Ingreso, 2=Salida Refrigerio, 3=Vuelta Refrigerio, 4=Salida Jornada)
 router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: NextFunction) => {
   if (req.user?.role === 'KIOSK_TERMINAL') {
@@ -5354,37 +5358,93 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
     const today = limaNow.utcDate;
     const yesterday = new Date(today.getTime() - 86400000);
 
-    let record = await prisma.attendanceRecord.findUnique({
-      where: {
-        employeeId_date: {
-          employeeId: employee.id,
-          date: today,
-        }
-      }
-    });
+    const lockKey = `${tenantId}:${employee.id}`;
+    if (device !== 'MANUAL_RRHH' && inFlightAttendancePunches.has(lockKey)) {
+      res.status(409).json({
+        success: false,
+        code: 'ATTENDANCE_DUPLICATE_IN_FLIGHT',
+        message: `Ya se está procesando una marcación para ${employee.fullName}. Espere un momento.`,
+      });
+      return;
+    }
 
-    // Soporte para turnos que cruzan medianoche (ej. 16:00 -> 01:00 AM):
-    // Si marca entre 00:00 y 06:59 AM sin tener ingreso hoy, revisar si cerró o continúa una jornada abierta de ayer
-    if ((!record || !record.checkIn) && limaNow.hour < 7) {
-      const yesterdayRecord = await prisma.attendanceRecord.findUnique({
+    inFlightAttendancePunches.add(lockKey);
+    try {
+      let record = await prisma.attendanceRecord.findUnique({
         where: {
           employeeId_date: {
             employeeId: employee.id,
-            date: yesterday,
+            date: today,
           }
         }
       });
-      if (yesterdayRecord && yesterdayRecord.checkIn && !yesterdayRecord.checkOut) {
-        const allShifts = await ensureAndGetShifts(tenantId);
-        const yShift =
-          allShifts.find((s) => s.id === yesterdayRecord.shiftId) ||
-          (await getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts)).shift;
-        const yCheckInLima = getLimaDateInfo(yesterdayRecord.checkIn);
-        if (yShift?.crossesMidnight || yCheckInLima.hour >= 13) {
-          record = yesterdayRecord;
+
+      // Soporte para turnos que cruzan medianoche (ej. 16:00 -> 01:00 AM):
+      // Si marca entre 00:00 y 06:59 AM sin tener ingreso hoy, revisar si cerró o continúa una jornada abierta de ayer
+      if ((!record || !record.checkIn) && limaNow.hour < 7) {
+        const yesterdayRecord = await prisma.attendanceRecord.findUnique({
+          where: {
+            employeeId_date: {
+              employeeId: employee.id,
+              date: yesterday,
+            }
+          }
+        });
+        if (yesterdayRecord && yesterdayRecord.checkIn && !yesterdayRecord.checkOut) {
+          const allShifts = await ensureAndGetShifts(tenantId);
+          const yShift =
+            allShifts.find((s) => s.id === yesterdayRecord.shiftId) ||
+            (await getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts)).shift;
+          const yCheckInLima = getLimaDateInfo(yesterdayRecord.checkIn);
+          if (yShift?.crossesMidnight || yCheckInLima.hour >= 13) {
+            record = yesterdayRecord;
+          }
         }
       }
-    }
+
+      // Protección Anti-Doble Marcación (5 minutos entre marcaciones en Kiosko/Portal)
+      // Evita que un colaborador agote sus 4 marcaciones por tocar dos veces o no ver la confirmación
+      if (device !== 'MANUAL_RRHH' && record && record.checkIn && !record.checkOut) {
+        const lastPunchAt = record.lunchReturn || record.lunchOut || record.checkIn;
+        const elapsedMs = now.getTime() - lastPunchAt.getTime();
+        if (elapsedMs >= 0 && elapsedMs < KIOSK_PUNCH_COOLDOWN_MS) {
+          const remainingSec = Math.ceil((KIOSK_PUNCH_COOLDOWN_MS - elapsedMs) / 1000);
+          const remMin = Math.floor(remainingSec / 60);
+          const remSec = remainingSec % 60;
+          const lastTimeLima = lastPunchAt.toLocaleTimeString('es-PE', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+            timeZone: 'America/Lima',
+          });
+          const lastStepName = record.lunchReturn
+            ? '3ra Marcación (Retorno de Refrigerio)'
+            : record.lunchOut
+              ? '2da Marcación (Salida a Refrigerio)'
+              : '1ra Marcación (Ingreso)';
+
+          res.status(400).json({
+            success: false,
+            code: 'ATTENDANCE_DUPLICATE_COOLDOWN',
+            message: `${employee.fullName} ya registró su ${lastStepName} a las ${lastTimeLima}. Para evitar doble marcación, espera ${remMin}m ${remSec}s antes de registrar el siguiente paso.`,
+            data: {
+              cooldownRemainingSeconds: remainingSec,
+              lastPunchAt: lastPunchAt.toISOString(),
+              lastStepName,
+              record,
+              employee: {
+                id: employee.id,
+                fullName: employee.fullName,
+                documentNumber: employee.documentNumber,
+                position: employee.position,
+                department: employee.department,
+              },
+            },
+          });
+          return;
+        }
+      }
 
     const beforePunchSnapshot = record
       ? {
@@ -5714,6 +5774,9 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         }
       }
     });
+    } finally {
+      inFlightAttendancePunches.delete(lockKey);
+    }
   } catch (error: any) {
     console.error('Error al registrar marcación:', error);
     res.status(500).json({ success: false, message: 'Error interno al registrar marcación.' });

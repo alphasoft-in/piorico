@@ -9233,11 +9233,20 @@ export class App implements OnInit {
     }
   };
 
+  private kioskPunchCooldownByDoc: Record<string, number> = {};
+  private readonly KIOSK_LOCAL_COOLDOWN_MS = 5 * 60 * 1000;
+
   private handleKioskKeydown = (e: KeyboardEvent): void => {
     if (!this.isAttendanceKioskOpen() || this.kioskExitPinModalOpen()) return;
     this.kioskLastInteractionMs = Date.now();
     if (this.kioskSuspended()) {
       this.wakeKioskFromStandby();
+      return;
+    }
+    if (this.kioskLastPunchResult()) {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        this.kioskKeypadClear();
+      }
       return;
     }
     const target = e.target as HTMLElement | null;
@@ -9328,6 +9337,11 @@ export class App implements OnInit {
     this.kioskLastInteractionMs = Date.now();
     this.playKioskSound('click');
     this.triggerKioskHaptic(15);
+    if (this.kioskAutoResetTimer) {
+      clearInterval(this.kioskAutoResetTimer);
+      this.kioskAutoResetTimer = null;
+    }
+    this.kioskAutoResetCountdown.set(0);
     this.kioskDocumentInput.set('');
     this.kioskLastPunchResult.set(null);
   }
@@ -9680,7 +9694,32 @@ export class App implements OnInit {
     } catch (_) { }
   }
 
+  private getLocalCooldownRemainingMs(doc: string): number {
+    const nowMs = Date.now();
+    let latestMs = this.kioskPunchCooldownByDoc[doc] || 0;
+    try {
+      if (typeof window !== 'undefined') {
+        const raw = localStorage.getItem('piorico_kiosk_offline_queue');
+        if (raw) {
+          const queue: any[] = JSON.parse(raw);
+          if (Array.isArray(queue)) {
+            for (const item of queue) {
+              if (String(item?.documentNumber || '').trim().toUpperCase() === doc && item?.punchTime) {
+                const t = new Date(item.punchTime).getTime();
+                if (!isNaN(t) && t > latestMs) latestMs = t;
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+    if (!latestMs) return 0;
+    const elapsed = nowMs - latestMs;
+    return elapsed >= 0 && elapsed < this.KIOSK_LOCAL_COOLDOWN_MS ? (this.KIOSK_LOCAL_COOLDOWN_MS - elapsed) : 0;
+  }
+
   async submitKioskPunch(): Promise<void> {
+    if (this.isKioskPunching() || this.kioskLastPunchResult()) return;
     const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
     if (!tenantId) return;
 
@@ -9697,14 +9736,38 @@ export class App implements OnInit {
       return;
     }
 
+    const localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
+
+    // Bloqueo preventivo local (5 minutos) si acaba de marcar hace instantes (evita doble marca offline/online)
+    const cooldownRemMs = this.getLocalCooldownRemainingMs(doc);
+    if (cooldownRemMs > 0) {
+      const remSec = Math.ceil(cooldownRemMs / 1000);
+      const remMin = Math.floor(remSec / 60);
+      const secPart = remSec % 60;
+      this.playKioskSound('error');
+      this.kioskDocumentInput.set('');
+      this.kioskLastPunchResult.set({
+        success: false,
+        punchLabel: 'Doble Marcación Bloqueada',
+        employee: localEmp ? {
+          id: localEmp.id,
+          fullName: localEmp.fullName,
+          documentNumber: localEmp.documentNumber,
+          position: localEmp.position,
+          department: localEmp.department,
+          photoUrl: localEmp.photoUrl
+        } : undefined,
+        message: `${localEmp ? localEmp.fullName : 'Este DNI ' + doc} ya registró una marcación hace menos de 5 minutos. Para no agotar tus marcaciones, espera ${remMin}m ${secPart}s.`
+      });
+      this.startKioskAutoReset(5);
+      return;
+    }
+
     this.isKioskPunching.set(true);
 
     // 1. Capturar instantánea de la cámara
     const snapshot = this.captureKioskSnapshot();
     const nowIso = new Date().toISOString();
-
-    // 2. Identificar al colaborador local por coincidencia exacta de documento
-    const localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
 
     const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
 
@@ -9763,6 +9826,8 @@ export class App implements OnInit {
         punchTime: nowIso,
         device: 'KIOSKO_TABLET_OFFLINE'
       });
+      this.kioskPunchCooldownByDoc[doc] = Date.now();
+      this.kioskDocumentInput.set('');
       this.isKioskPunching.set(false);
       this.playKioskSound('success');
 
@@ -9803,7 +9868,7 @@ export class App implements OnInit {
         snapshot
       );
 
-      this.startKioskAutoReset();
+      this.startKioskAutoReset(5);
       return;
     }
 
@@ -9814,6 +9879,8 @@ export class App implements OnInit {
       next: (res) => {
         this.isKioskPunching.set(false);
         if (res.success) {
+          this.kioskPunchCooldownByDoc[doc] = Date.now();
+          this.kioskDocumentInput.set('');
           this.playKioskSound('success');
           const pData = res.data;
           const emp = pData.employee;
@@ -9872,18 +9939,24 @@ export class App implements OnInit {
             this.loadTenantAttendance(tenantId);
           }
           this.refreshKioskLiveData();
-          this.startKioskAutoReset();
+          this.startKioskAutoReset(5);
         }
       },
       error: (err) => {
         this.isKioskPunching.set(false);
         this.playKioskSound('error');
         const errMsg = err.error?.message || 'Colaborador no encontrado con este número de DNI.';
-        const isLimit = err.error?.code === 'ATTENDANCE_LIMIT_REACHED' || errMsg.includes('completó sus 4 marcaciones');
+        const errCode = String(err.error?.code || '');
+        const isLimit = errCode === 'ATTENDANCE_LIMIT_REACHED' || errMsg.includes('completó sus 4 marcaciones');
+        const isCooldown = errCode === 'ATTENDANCE_DUPLICATE_COOLDOWN' || errCode === 'ATTENDANCE_DUPLICATE_IN_FLIGHT';
+        if (isLimit || isCooldown) {
+          this.kioskPunchCooldownByDoc[doc] = Date.now();
+          this.kioskDocumentInput.set('');
+        }
         this.kioskLastPunchResult.set({
           success: false,
           message: errMsg,
-          punchLabel: isLimit ? 'Jornada Completa (4/4)' : undefined,
+          punchLabel: isLimit ? 'Jornada Completa (4/4)' : (isCooldown ? 'Doble Marcación Bloqueada' : undefined),
           employee: localEmp ? {
             id: localEmp.id,
             fullName: localEmp.fullName,
