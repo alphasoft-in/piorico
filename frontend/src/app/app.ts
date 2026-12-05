@@ -11102,9 +11102,14 @@ export class App implements OnInit {
         this.isCalculatingPayroll.set(false);
         if (res.success) {
           const isQuincenal = periodCode.endsWith('-Q1') || periodCode.endsWith('-Q2');
+          const [pYearStr, pMonthStr] = periodCode.replace(/-Q[12]$/, '').split('-');
+          const pYear = parseInt(pYearStr, 10) || new Date().getFullYear();
+          const pMonth = Math.max(1, Math.min(12, parseInt(pMonthStr, 10) || (new Date().getMonth() + 1)));
+          const monthShort = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][pMonth - 1];
+          const lastDayOfMonth = new Date(pYear, pMonth, 0).getDate();
           const label = isQuincenal
-            ? (periodCode.endsWith('-Q1') ? '1ª Quincena (01 al 15 Nov)' : '2ª Quincena (16 al 30 Nov)')
-            : 'Mes Completo';
+            ? (periodCode.endsWith('-Q1') ? `1ª Quincena (01 al 15 ${monthShort})` : `2ª Quincena (16 al ${lastDayOfMonth} ${monthShort})`)
+            : `Mes Completo (${monthShort} ${pYear})`;
           this.alertService.success('¡Planilla Procesada con Éxito!', `El cálculo de nómina para ${label} (${periodCode}) ha sido completado.`);
           if (res.data) {
             this.selectedPayrollPeriod.set(res.data);
@@ -11119,6 +11124,21 @@ export class App implements OnInit {
         this.alertService.error('Error al Calcular Planilla', err.error?.message || 'Error al procesar cálculo de nómina.');
       }
     });
+  }
+
+  private computeNightSurchargeResidual(det: any): number {
+    if (!det) return 0;
+    const knownIncome =
+      (Number(det.basicSalary) || 0) +
+      (Number(det.familyAllowance) || 0) +
+      (Number(det.overtimeAmount25) || 0) +
+      (Number(det.overtimeAmount35) || 0) +
+      (Number(det.bonuses) || 0) +
+      (Number(det.commissions) || 0) +
+      (Number(det.mobilityAllowance) || 0) +
+      (Number(det.agrarianBeta) || 0) +
+      (Number(det.agrarianBenefits) || 0);
+    return Math.max(0, Math.round(((Number(det.grossSalary) || 0) - knownIncome) * 100) / 100);
   }
 
   openPayslipModal(detail: PayrollDetail): void {
@@ -11245,6 +11265,18 @@ export class App implements OnInit {
         name: 'TRABAJO EN FERIADO O DÍA DE DESCANSO (35% / DSO)',
         category: 'INGRESO',
         amount: detail.overtimeAmount35 || 0
+      });
+    }
+
+    // 2b. Bonificación por Turno Nocturno (35% D.S. 007-2002-TR)
+    const nightPayResidual = this.computeNightSurchargeResidual(detail);
+    if (nightPayResidual > 0 && !customList.some(c => c.code === '0309')) {
+      customList.push({
+        id: 'cc_noct_' + detail.id,
+        code: '0309',
+        name: 'BONIFICACIÓN POR TURNO NOCTURNO (20% / 35%)',
+        category: 'INGRESO',
+        amount: nightPayResidual
       });
     }
 
@@ -11380,6 +11412,7 @@ export class App implements OnInit {
     const customList = this.customConceptsList();
     const ot25 = customList.find(c => c.code === '0105')?.amount || 0;
     const ot35 = (customList.find(c => c.code === '0107')?.amount || 0) + (customList.find(c => c.code === '0106')?.amount || 0);
+    const nightPay = customList.filter(c => c.code === '0309').reduce((s, c) => s + (c.amount || 0), 0);
     const bon = customList.filter(c => c.code === '0402' || c.code === '0313' || c.code === '0306').reduce((s, c) => s + (c.amount || 0), 0);
     const commissions = customList.filter(c => c.code === '0103').reduce((s, c) => s + (c.amount || 0), 0);
     const mobilityAllowance = customList.filter(c => c.code === '0909').reduce((s, c) => s + (c.amount || 0), 0);
@@ -11398,6 +11431,7 @@ export class App implements OnInit {
       overtimeAmount25: ot25,
       overtimeHours35: Number(this.conceptOvertimeHours35()) || 0,
       overtimeAmount35: ot35,
+      nightPay,
       bonuses: bon,
       commissions,
       mobilityAllowance,
@@ -11839,6 +11873,7 @@ export class App implements OnInit {
     const customConcepts = this.getCustomConceptsForDetail(payslip?.id);
     const hasCustom0105 = customConcepts.some(c => c.code === '0105');
     const hasCustom0107 = customConcepts.some(c => c.code === '0107' || c.code === '0106');
+    const hasCustom0309 = customConcepts.some(c => c.code === '0309');
     const hasCustom0402 = customConcepts.some(c => c.code === '0402');
     const hasCustom0605 = customConcepts.some(c => c.code === '0605');
     const hasCustom0705 = customConcepts.some(c => c.code === '0705');
@@ -11856,6 +11891,10 @@ export class App implements OnInit {
     }
     if (!hasCustom0107 && (payslip.overtimeAmount35 || 0) > 0) {
       incomeItems.push({ code: '0107', desc: `Trabajo Feriado / 35% (${payslip.holidayOvertimeStr || payslip.overtimeHours35 || 0} hrs)`, amount: payslip.overtimeAmount35 || 0 });
+    }
+    const nightResidualPayslip = this.computeNightSurchargeResidual(payslip);
+    if (!hasCustom0309 && nightResidualPayslip > 0) {
+      incomeItems.push({ code: '0309', desc: 'Bonificación por Turno Nocturno (35%)', amount: nightResidualPayslip });
     }
     if (!hasCustom0402 && (payslip.bonuses || 0) > 0) {
       incomeItems.push({ code: '0402', desc: 'Bonificaciones / Incentivos', amount: payslip.bonuses || 0 });
@@ -13613,6 +13652,7 @@ export class App implements OnInit {
         const customConcepts = this.getCustomConceptsForDetail(det.id);
         const hasCustom0105 = customConcepts.some(c => c.code === '0105');
         const hasCustom0107 = customConcepts.some(c => c.code === '0107' || c.code === '0106');
+        const hasCustom0309 = customConcepts.some(c => c.code === '0309');
         const hasCustom0104 = customConcepts.some(c => c.code === '0104');
         const hasCustom0103 = customConcepts.some(c => c.code === '0103');
         const hasCustom0909 = customConcepts.some(c => c.code === '0909');
@@ -13643,6 +13683,12 @@ export class App implements OnInit {
         if (!hasCustom0107 && (det.overtimeAmount35 || 0) > 0) {
           const val = (det.overtimeAmount35 || 0).toFixed(2);
           content += `${docType}|${docNum}|0107|${val}|${val}|\r\n`;
+        }
+        // 0309 - Bonificación por Turno Nocturno (35% D.S. 007-2002-TR)
+        const nightValRem = this.computeNightSurchargeResidual(det);
+        if (!hasCustom0309 && nightValRem > 0) {
+          const val = nightValRem.toFixed(2);
+          content += `${docType}|${docNum}|0309|${val}|${val}|\r\n`;
         }
         // 0104 - Bonificaciones Extraordinarias o Regulares
         if (!hasCustom0104 && (det.bonuses || 0) > 0) {
@@ -14147,10 +14193,7 @@ export class App implements OnInit {
           (Number((d as any).agrarianBenefits) || 0)
         ).toFixed(2));
         const bonusesVal = Math.round(((Number(d.bonuses) || 0) + extraIncomesVal) * 100) / 100;
-        const nightResidual = Math.max(
-          0,
-          Math.round(((d.grossSalary || 0) - ((d.basicSalary || 0) + (d.familyAllowance || 0) + rawOvertimePay + bonusesVal)) * 100) / 100
-        );
+        const nightResidual = this.computeNightSurchargeResidual(d);
         const overtimePay = Math.round((rawOvertimePay + nightResidual) * 100) / 100;
         const regimeLabel = e?.regime === 'DL_728' ? 'D.L. 728' : (e?.regime === 'DL_1057' ? 'CAS' : (e?.regime || 'D.L. 728'));
 

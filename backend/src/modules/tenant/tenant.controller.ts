@@ -2554,8 +2554,19 @@ router.put('/payroll/details/:id', requireModuleAccess('payroll', 'TOTAL'), asyn
     const agrarianBeta = typeof body.agrarianBeta === 'number' ? Math.max(0, Math.round(body.agrarianBeta * 100) / 100) : ((existing as any).agrarianBeta || 0);
     const agrarianBenefits = typeof body.agrarianBenefits === 'number' ? Math.max(0, Math.round(body.agrarianBenefits * 100) / 100) : ((existing as any).agrarianBenefits || 0);
 
+    const existingKnownIncome =
+      (existing.basicSalary || 0) +
+      (existing.familyAllowance || 0) +
+      (existing.overtimeAmount25 || 0) +
+      (existing.overtimeAmount35 || 0) +
+      (existing.bonuses || 0) +
+      ((existing as any).commissions || 0) +
+      ((existing as any).nonRemunerativeTotal || 0);
+    const existingNightPay = Math.max(0, Math.round(((existing.grossSalary || 0) - existingKnownIncome) * 100) / 100);
+    const nightPay = typeof body.nightPay === 'number' ? Math.max(0, Math.round(body.nightPay * 100) / 100) : existingNightPay;
+
     const nonRemunerativeTotal = Math.round((mobilityAllowance + agrarianBeta + agrarianBenefits) * 100) / 100;
-    const remunerativeGross = Math.round((basicSalary + familyAllowance + overtimeAmount25 + overtimeAmount35 + bonuses + commissions) * 100) / 100;
+    const remunerativeGross = Math.round((basicSalary + familyAllowance + overtimeAmount25 + overtimeAmount35 + nightPay + bonuses + commissions) * 100) / 100;
     const grossSalary = Math.round((remunerativeGross + nonRemunerativeTotal) * 100) / 100;
 
     // 2. Descuentos laborales
