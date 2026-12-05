@@ -6824,6 +6824,7 @@ async function buildKioskLiveData(tenantId: string) {
         documentNumber: true,
         position: true,
         department: true,
+        birthDate: true,
         biometric: {
           select: {
             faceDescriptor: true,
@@ -6927,6 +6928,7 @@ async function buildKioskLiveData(tenantId: string) {
         documentNumber: e.documentNumber,
         position: e.position,
         department: e.department,
+        birthDate: e.birthDate ? e.birthDate.toISOString() : null,
         photoUrl: bioPhoto,
         biometricEnrolled: Boolean(bioPhoto),
         enrolledAt: e.biometric?.deviceSyncDate ? e.biometric.deviceSyncDate.toISOString() : null,

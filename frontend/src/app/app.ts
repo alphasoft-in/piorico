@@ -5245,6 +5245,7 @@ export class App implements OnInit {
   };
 
   upcomingEmployeeBirthdays = computed(() => {
+    this.kioskClockDate();
     const todayStr = getLocalTodayDateStr();
     const [ty, tm, td] = todayStr.split('-').map(Number);
     const todayUtc = new Date(Date.UTC(ty, tm - 1, td));
