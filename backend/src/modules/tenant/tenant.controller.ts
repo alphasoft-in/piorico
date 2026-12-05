@@ -2036,13 +2036,15 @@ router.post('/payroll/calculate', requireModuleAccess('payroll', 'TOTAL'), async
       },
     });
 
+    const mm = String(month).padStart(2, '0');
+    const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const periodLabel = isQ1
-      ? `1ª Quincena (01/11 al 15/11) del periodo ${cleanPeriod}`
-      : (isQ2 ? `2ª Quincena (16/11 al 30/11) del periodo ${cleanPeriod}` : `Mes Completo ${cleanPeriod}`);
+      ? `1ª Quincena (01/${mm} al 15/${mm}) del periodo ${cleanPeriod}`
+      : (isQ2 ? `2ª Quincena (16/${mm} al ${lastDayOfMonth}/${mm}) del periodo ${cleanPeriod}` : `Mes Completo ${cleanPeriod}`);
 
     res.json({
       success: true,
-      message: `Planilla ${periodLabel} calculada con éxito para ${employees.length} colaboradores (${daysWorked} días computados).`,
+      message: `Planilla ${periodLabel} calculada con éxito para ${employees.length} colaboradores (${daysWorked} días base).`,
       data: updatedPeriod,
     });
   } catch (error: any) {
@@ -2479,16 +2481,18 @@ router.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp
         item.sctrContribution = Math.round((item.sctrContribution + (Number((det as any).sctrContribution) || 0)) * 100) / 100;
         item.vidaLeyContribution = Math.round((item.vidaLeyContribution + (Number((det as any).vidaLeyContribution) || 0)) * 100) / 100;
 
-        item.daysWorked += (det.daysWorked || 15);
+        item.daysWorked += (det.daysWorked ?? 15);
         item.daysUnworked += (det.daysUnworked || 0);
         item.daysSubsidized += ((det as any).daysSubsidized || 0);
 
-        let h = (det.daysWorked || 15) * 8;
+        let h = (det.daysWorked ?? 15) * 8;
         let m = 0;
         if (det.normalHours && typeof det.normalHours === 'string' && det.normalHours.includes(':')) {
           const parts = det.normalHours.split(':');
-          h = parseInt(parts[0], 10) || h;
-          m = parseInt(parts[1], 10) || 0;
+          const parsedH = parseInt(parts[0], 10);
+          const parsedM = parseInt(parts[1], 10);
+          if (!Number.isNaN(parsedH)) h = parsedH;
+          if (!Number.isNaN(parsedM)) m = parsedM;
         }
         item.normalHoursInt += h;
         item.normalMinutesInt += m;

@@ -2176,7 +2176,7 @@ export class App implements OnInit {
   warehouseMetrics = computed(() => {
     const items = this.warehouseItems();
     const movements = this.warehouseMovements();
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalTodayDateStr();
 
     const totalValuation = items.reduce((acc, item) => acc + (item.currentStock * item.unitCost), 0);
     const criticalCount = items.filter(item => item.currentStock <= item.minStock).length;
@@ -4436,7 +4436,7 @@ export class App implements OnInit {
   async exportWarehouseToExcel(): Promise<void> {
     const items = this.warehouseItems();
     const movements = this.warehouseMovements();
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalTodayDateStr();
     const tenant = this.currentTenant();
     const companyHeader = `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`;
 
@@ -13995,6 +13995,10 @@ export class App implements OnInit {
         const hasCustom0105 = customConcepts.some(c => c.code === '0105');
         const hasCustom0107 = customConcepts.some(c => c.code === '0107' || c.code === '0106');
         const hasCustom0104 = customConcepts.some(c => c.code === '0104');
+        const hasCustom0103 = customConcepts.some(c => c.code === '0103');
+        const hasCustom0909 = customConcepts.some(c => c.code === '0909');
+        const hasCustom0314 = customConcepts.some(c => c.code === '0314');
+        const hasCustom0408 = customConcepts.some(c => c.code === '0408');
         const hasCustom0605 = customConcepts.some(c => c.code === '0605');
         const hasCustom0701 = customConcepts.some(c => c.code === '0701');
         const hasCustom0703 = customConcepts.some(c => c.code === '0703');
@@ -14025,6 +14029,26 @@ export class App implements OnInit {
         if (!hasCustom0104 && (det.bonuses || 0) > 0) {
           const val = (det.bonuses || 0).toFixed(2);
           content += `${docType}|${docNum}|0104|${val}|${val}|\r\n`;
+        }
+        // 0103 - Comisiones o Destajo
+        if (!hasCustom0103 && ((det as any).commissions || 0) > 0) {
+          const val = Number((det as any).commissions).toFixed(2);
+          content += `${docType}|${docNum}|0103|${val}|${val}|\r\n`;
+        }
+        // 0909 - Movilidad Supeditada a Asistencia (No Remunerativa)
+        if (!hasCustom0909 && ((det as any).mobilityAllowance || 0) > 0) {
+          const val = Number((det as any).mobilityAllowance).toFixed(2);
+          content += `${docType}|${docNum}|0909|${val}|${val}|\r\n`;
+        }
+        // 0314 - BETA Agrario 30% RMV (Ley N° 31110)
+        if (!hasCustom0314 && ((det as any).agrarianBeta || 0) > 0) {
+          const val = Number((det as any).agrarianBeta).toFixed(2);
+          content += `${docType}|${docNum}|0314|${val}|${val}|\r\n`;
+        }
+        // 0408 - CTS + Gratificación Prorrateadas Ley 31110
+        if (!hasCustom0408 && ((det as any).agrarianBenefits || 0) > 0) {
+          const val = Number((det as any).agrarianBenefits).toFixed(2);
+          content += `${docType}|${docNum}|0408|${val}|${val}|\r\n`;
         }
         // 0605 - Renta de Quinta Categoría Retenciones
         if (!hasCustom0605 && det.incomeTax5thCategory > 0) {
@@ -14157,12 +14181,14 @@ export class App implements OnInit {
         const docNum = det.employee?.documentNumber || '';
 
         // Horas ordinarias reales consolidadas
-        let ordH = (det.daysWorked || 30) * 8;
+        let ordH = (det.daysWorked ?? 30) * 8;
         let ordM = 0;
         if (det.normalHours && typeof det.normalHours === 'string' && det.normalHours.includes(':')) {
           const parts = det.normalHours.split(':');
-          ordH = parseInt(parts[0], 10) || ordH;
-          ordM = parseInt(parts[1], 10) || 0;
+          const parsedH = parseInt(parts[0], 10);
+          const parsedM = parseInt(parts[1], 10);
+          if (!Number.isNaN(parsedH)) ordH = parsedH;
+          if (!Number.isNaN(parsedM)) ordM = parsedM;
         }
 
         // Horas de sobretiempo reales (25% + 35%) consolidadas
@@ -14417,8 +14443,8 @@ export class App implements OnInit {
         { col: 'O', text: 'CANT. H. EXT.' },
         { col: 'P', text: 'BÁSICO' },
         { col: 'Q', text: 'ASIG. FAM.' },
-        { col: 'R', text: 'H. EXTRAS (S/)' },
-        { col: 'S', text: 'BONIFICAC.' },
+        { col: 'R', text: 'H. EXT. / NOCT.' },
+        { col: 'S', text: 'BONIF. / COM. / OTROS' },
         { col: 'T', text: 'TOTAL BRUTO' },
         { col: 'U', text: 'FALTAS' },
         { col: 'V', text: 'TARDANZAS' },
@@ -14492,20 +14518,32 @@ export class App implements OnInit {
         const birthDateStr = e?.birthDate ? new Date(e.birthDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
         const genderVal = e?.gender || 'M';
 
-        // Horas Extras calculadas
+        // Horas Extras, nocturno y demás ingresos devengados para congruencia exacta con Total Bruto (D.S. 001-98-TR)
         const totalOtHours = +((d.overtimeHours25 || 0) + (d.overtimeHours35 || 0)).toFixed(2);
-        const overtimePay = Math.max(0, +((d.overtimeAmount25 || 0) + (d.overtimeAmount35 || 0)).toFixed(2));
-        const bonusesVal = Number(d.bonuses) || 0;
+        const rawOvertimePay = Math.max(0, +((d.overtimeAmount25 || 0) + (d.overtimeAmount35 || 0)).toFixed(2));
+        const extraIncomesVal = Math.max(0, +(
+          (Number((d as any).commissions) || 0) +
+          (Number((d as any).mobilityAllowance) || 0) +
+          (Number((d as any).agrarianBeta) || 0) +
+          (Number((d as any).agrarianBenefits) || 0)
+        ).toFixed(2));
+        const bonusesVal = Math.round(((Number(d.bonuses) || 0) + extraIncomesVal) * 100) / 100;
+        const nightResidual = Math.max(
+          0,
+          Math.round(((d.grossSalary || 0) - ((d.basicSalary || 0) + (d.familyAllowance || 0) + rawOvertimePay + bonusesVal)) * 100) / 100
+        );
+        const overtimePay = Math.round((rawOvertimePay + nightResidual) * 100) / 100;
         const regimeLabel = e?.regime === 'DL_728' ? 'D.L. 728' : (e?.regime === 'DL_1057' ? 'CAS' : (e?.regime || 'D.L. 728'));
 
         // Horas ordinarias
-        let normalHoursVal = (d.daysWorked || 30) * 8;
+        let normalHoursVal = (d.daysWorked ?? 30) * 8;
         if (d.normalHours && typeof d.normalHours === 'string' && d.normalHours.includes(':')) {
-          normalHoursVal = parseInt(d.normalHours.split(':')[0], 10) || normalHoursVal;
+          const parsedNorm = parseInt(d.normalHours.split(':')[0], 10);
+          if (!Number.isNaN(parsedNorm)) normalHoursVal = parsedNorm;
         }
 
         // Días de asistencia
-        const daysWorkedVal = d.daysWorked || 30;
+        const daysWorkedVal = d.daysWorked ?? 30;
         const daysUnworkedVal = d.daysUnworked || 0;
         const daysSubsidVal = (d as any).daysSubsidized || 0;
 
