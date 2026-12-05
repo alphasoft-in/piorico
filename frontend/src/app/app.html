@@ -4440,6 +4440,13 @@
                           </span>
                           }
                         </div>
+                        } @else if (!rec.checkIn && rec.checkOut) {
+                        <span
+                          class="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200/80"
+                          [title]="rec.notes || 'Cierre registrado sin 1° ingreso previo — Regularizar en Corregir'">
+                          <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>
+                          Sin 1° ingreso
+                        </span>
                         } @else {
                         <span
                           class="inline-flex items-center gap-1 text-[11px] font-normal text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
@@ -4465,6 +4472,12 @@
                         <span
                           class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/80">
                           Tardanza
+                        </span>
+                        } @else if (!rec.checkIn && rec.checkOut) {
+                        <span
+                          class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/80"
+                          [title]="rec.notes || 'Cierre nocturno sin 1° ingreso previo — Regularizar'">
+                          Por regularizar
                         </span>
                         } @else {
                         <span

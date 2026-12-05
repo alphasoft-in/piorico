@@ -5408,6 +5408,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         }
       });
 
+      let orphanYesterdayCloseShift: Awaited<ReturnType<typeof ensureAndGetShifts>>[number] | null = null;
+
       // Soporte para turnos que cruzan medianoche (ej. 16:00 -> 01:00 AM):
       // Si marca entre 00:00 y 06:59 AM sin tener ingreso hoy, revisar si cerró o continúa una jornada abierta de ayer
       if ((!record || !record.checkIn) && limaNow.hour < 7) {
@@ -5419,14 +5421,24 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
             }
           }
         });
+        const allShifts = await ensureAndGetShifts(tenantId);
         if (yesterdayRecord && yesterdayRecord.checkIn && !yesterdayRecord.checkOut) {
-          const allShifts = await ensureAndGetShifts(tenantId);
           const yShift =
             allShifts.find((s) => s.id === yesterdayRecord.shiftId) ||
             (await getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts, { isCalendarUtcDate: true })).shift;
           const yCheckInLima = getLimaDateInfo(yesterdayRecord.checkIn);
           if (yShift?.crossesMidnight || yCheckInLima.hour >= 13) {
             record = yesterdayRecord;
+          }
+        } else if (!record && (!yesterdayRecord || (!yesterdayRecord.checkIn && !yesterdayRecord.checkOut && yesterdayRecord.status !== 'ABSENT'))) {
+          const [ySchedule, todaySchedule] = await Promise.all([
+            getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts, { isCalendarUtcDate: true }),
+            getEmployeeScheduleForDate(tenantId, employee.id, now, allShifts),
+          ]);
+          const todayStartHour = parseInt((todaySchedule.shift?.startTime || '08:00').split(':')[0], 10);
+          const safeTodayStartHour = Number.isFinite(todayStartHour) ? todayStartHour : 8;
+          if (!ySchedule.isRestDay && ySchedule.shift?.crossesMidnight && safeTodayStartHour >= 7) {
+            orphanYesterdayCloseShift = ySchedule.shift;
           }
         }
       }
@@ -5491,61 +5503,108 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
     let detailMessage = '';
 
     if (!record || !record.checkIn) {
-      // 1ra Marcación: Ingreso
-      punchStep = 1;
-      punchLabel = '1ra Marcación: Ingreso';
+      if (orphanYesterdayCloseShift && !record) {
+        // Cierre en madrugada (00:00-06:59) correspondiente al turno nocturno del día anterior sin 1° ingreso previo
+        punchStep = 4;
+        punchLabel = '4ta Marcación: Salida (Cierre día anterior)';
+        const prevYmd = yesterday.toISOString().slice(0, 10);
+        const closeTag = `[Cierre nocturno (${prevYmd}) sin 1° ingreso previo — Regularizar en RRHH]`;
+        const combinedCloseNote = [closeTag, auditNote].filter(Boolean).join(' | ');
 
-      // Resolver el turno programado para ESTA fecha/día específico (soporta rol semanal L-D)
-      const [settings, shifts] = await Promise.all([
-        getEffectiveTenantSettings(tenantId),
-        ensureAndGetShifts(tenantId),
-      ]);
-      const schedule = await getEmployeeScheduleForDate(tenantId, employee.id, now, shifts);
-      const shift = schedule.shift || shifts[0];
+        record = await prisma.attendanceRecord.upsert({
+          where: { employeeId_date: { employeeId: employee.id, date: yesterday } },
+          update: {
+            shiftId: orphanYesterdayCloseShift.id,
+            checkOut: now,
+            status: 'PRESENT',
+            lateMinutes: 0,
+            deviceSource: device,
+            notes: combinedCloseNote,
+          },
+          create: {
+            tenantId,
+            employeeId: employee.id,
+            shiftId: orphanYesterdayCloseShift.id,
+            date: yesterday,
+            checkOut: now,
+            status: 'PRESENT',
+            lateMinutes: 0,
+            deviceSource: device,
+            notes: combinedCloseNote,
+          },
+        });
 
-      const totalMin = limaNow.totalMinutes;
+        const outTimeStr = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
+        detailMessage = `Salida de cierre del día anterior (${prevYmd}) registrada a las ${outTimeStr} [Turno: ${orphanYesterdayCloseShift.name} ${orphanYesterdayCloseShift.hours}]. ⚠️ No se encontró 1° ingreso previo; regularizar en RRHH.`;
+      } else {
+        // 1ra Marcación: Ingreso
+        punchStep = 1;
+        punchLabel = '1ra Marcación: Ingreso';
 
-      // Horario programado de inicio y tolerancia desde Configuración/Turno
-      const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
-      const startHour = parseInt(startHourStr, 10) || 7;
-      const startMinute = parseInt(startMinStr, 10) || 0;
-      const scheduledStartMinutes = startHour * 60 + startMinute;
-      const rawGrace = Number(settings.graceMinutes);
-      const toleranceMinutes = Number.isFinite(rawGrace) && rawGrace >= 0
-        ? rawGrace
-        : Math.max(0, Number(shift.toleranceMinutes ?? 15));
-      const limitMin = scheduledStartMinutes + toleranceMinutes;
+        // Resolver el turno programado para ESTA fecha/día específico (soporta rol semanal L-D)
+        const [settings, shifts] = await Promise.all([
+          getEffectiveTenantSettings(tenantId),
+          ensureAndGetShifts(tenantId),
+        ]);
+        const schedule = await getEmployeeScheduleForDate(tenantId, employee.id, now, shifts);
+        const shift = schedule.shift || shifts[0];
 
-      // Si excede la tolerancia, la tardanza se computa desde la hora de inicio programada
-      const lateMinutes = totalMin > limitMin ? (totalMin - scheduledStartMinutes) : 0;
-      const status = lateMinutes > 0 ? 'LATE' : 'PRESENT';
-      const dsoNote = schedule.isRestDay ? '[TRABAJO EN DSO]' : '';
-      const combinedNote = [dsoNote, auditNote].filter(Boolean).join(' | ');
+        const totalMin = limaNow.totalMinutes;
 
-      record = await prisma.attendanceRecord.upsert({
-        where: { employeeId_date: { employeeId: employee.id, date: today } },
-        update: {
-          shiftId: shift.id,
-          checkIn: now,
-          status,
-          lateMinutes,
-          deviceSource: device,
-          ...(combinedNote ? { notes: record?.notes ? `${record.notes} | ${combinedNote}` : combinedNote } : {})
-        },
-        create: {
-          tenantId,
-          employeeId: employee.id,
-          shiftId: shift.id,
-          date: today,
-          checkIn: now,
-          status,
-          lateMinutes,
-          deviceSource: device,
-          notes: combinedNote || null,
+        // Horario programado de inicio y tolerancia desde Configuración/Turno
+        const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
+        const startHour = parseInt(startHourStr, 10) || 7;
+        const startMinute = parseInt(startMinStr, 10) || 0;
+        const scheduledStartMinutes = startHour * 60 + startMinute;
+
+        // Evita marcar como "Ingreso Puntual" un toque de madrugada cuando el turno de hoy inicia > 4h después
+        if (device !== 'MANUAL_RRHH' && limaNow.hour < 7 && (scheduledStartMinutes - totalMin) > 240) {
+          const nowStr = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
+          res.status(400).json({
+            success: false,
+            code: 'ATTENDANCE_OUT_OF_WINDOW',
+            message: `Tu turno de hoy (${shift.name} ${shift.hours}) inicia a las ${shift.startTime}. No corresponde registrar 1° Ingreso a las ${nowStr}; si es cierre de una jornada previa, regulariza en RRHH.`,
+          });
+          return;
         }
-      });
 
-      detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}${schedule.isRestDay ? ' - DSO' : ''}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
+        const rawGrace = Number(settings.graceMinutes);
+        const toleranceMinutes = Number.isFinite(rawGrace) && rawGrace >= 0
+          ? rawGrace
+          : Math.max(0, Number(shift.toleranceMinutes ?? 15));
+        const limitMin = scheduledStartMinutes + toleranceMinutes;
+
+        // Si excede la tolerancia, la tardanza se computa desde la hora de inicio programada
+        const lateMinutes = totalMin > limitMin ? (totalMin - scheduledStartMinutes) : 0;
+        const status = lateMinutes > 0 ? 'LATE' : 'PRESENT';
+        const dsoNote = schedule.isRestDay ? '[TRABAJO EN DSO]' : '';
+        const combinedNote = [dsoNote, auditNote].filter(Boolean).join(' | ');
+
+        record = await prisma.attendanceRecord.upsert({
+          where: { employeeId_date: { employeeId: employee.id, date: today } },
+          update: {
+            shiftId: shift.id,
+            checkIn: now,
+            status,
+            lateMinutes,
+            deviceSource: device,
+            ...(combinedNote ? { notes: record?.notes ? `${record.notes} | ${combinedNote}` : combinedNote } : {})
+          },
+          create: {
+            tenantId,
+            employeeId: employee.id,
+            shiftId: shift.id,
+            date: today,
+            checkIn: now,
+            status,
+            lateMinutes,
+            deviceSource: device,
+            notes: combinedNote || null,
+          }
+        });
+
+        detailMessage = `Ingreso laboral registrado a las ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' })} [Turno: ${shift.name} ${shift.hours}${schedule.isRestDay ? ' - DSO' : ''}]. ${lateMinutes > 0 ? `(Tardanza detectada: +${lateMinutes} min sobre tolerancia)` : '(✓ Marcación puntual)'}`;
+      }
     } else if (!record.lunchOut) {
       // 2da Marcación: Salida a Refrigerio o Fin de Bloque 1 (si es Turno Partido)
       const activeRecord = record!;
