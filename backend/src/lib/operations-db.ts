@@ -303,10 +303,21 @@ export async function getEmployeeScheduleForDate(
   tenantId: string,
   employeeId: string,
   targetDate: Date,
-  shifts?: TenantWorkShift[]
+  shifts?: TenantWorkShift[],
+  options?: { isCalendarUtcDate?: boolean }
 ): Promise<{ shift: TenantWorkShift; isRestDay: boolean; source: 'SPECIFIC_DATE' | 'WEEKLY_TEMPLATE' | 'DEFAULT' }> {
   const allShifts = shifts || (await ensureAndGetShifts(tenantId));
-  const { utcDate, dayOfWeek } = getLimaDateInfo(targetDate);
+  let utcDate: Date;
+  let dayOfWeek: number;
+  if (options?.isCalendarUtcDate) {
+    const ymd = targetDate.toISOString().slice(0, 10);
+    utcDate = new Date(`${ymd}T00:00:00.000Z`);
+    dayOfWeek = utcDate.getUTCDay();
+  } else {
+    const info = getLimaDateInfo(targetDate);
+    utcDate = info.utcDate;
+    dayOfWeek = info.dayOfWeek;
+  }
 
   const empShifts = await prisma.employeeShift.findMany({
     where: { tenantId, employeeId },

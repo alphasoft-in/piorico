@@ -1547,7 +1547,7 @@ export class App implements OnInit {
   isSavingWeeklySchedule = signal<boolean>(false);
   hasWeeklyScheduleChanges = signal<boolean>(false);
   weeklySelectedEmployeeIds = signal<string[]>([]);
-  weeklySaveAsTemplate = signal<boolean>(true);
+  weeklySaveAsTemplate = signal<boolean>(false);
   bulkWeekdayShiftId = signal<string>('');
   bulkSaturdayShiftId = signal<string>('');
   bulkSundayShiftId = signal<string>('');
@@ -7439,15 +7439,8 @@ export class App implements OnInit {
       this.loadWeeklySchedule(undefined, undefined);
       return;
     }
-    if (deltaDays > 0) {
-      const anchor = this.weeklyScheduleWeekEnd() || this.weeklyScheduleWeekStart();
-      const base = new Date(`${anchor}T00:00:00.000Z`);
-      base.setUTCDate(base.getUTCDate() + 1);
-      this.loadWeeklySchedule(undefined, base.toISOString().slice(0, 10));
-      return;
-    }
     const base = new Date(`${this.weeklyScheduleWeekStart()}T00:00:00.000Z`);
-    base.setUTCDate(base.getUTCDate() - 1);
+    base.setUTCDate(base.getUTCDate() + deltaDays);
     this.loadWeeklySchedule(undefined, base.toISOString().slice(0, 10));
   }
 
@@ -7495,7 +7488,9 @@ export class App implements OnInit {
       }
       const shift = shifts.find((s) => s.id === cell.shiftId) || shifts[0];
       const gross = shift?.durationHours || 8;
-      const breakHrs = gross >= 6 ? ((shift?.breakMinutes ?? 30) / 60) : 0;
+      const breakHrs = shift?.isSplitShift
+        ? ((shift?.breakMinutes ?? 0) / 60)
+        : (gross >= 6 ? ((shift?.breakMinutes ?? 45) / 60) : 0);
       const net = parseFloat(Math.max(0, gross - breakHrs).toFixed(2));
       const night = shift?.nightHours || 0;
       totalWorkDays++;

@@ -3363,18 +3363,19 @@ router.post('/attendance/shifts/assign', requireModuleAccess('attendance', 'TOTA
   }
 });
 
-// Helper: obtener inicio del bloque semanal alineado al primer día de cada mes (01, 08, 15, 22, 29)
-function getMonthBlockStartStr(dateInput?: string): string {
+// Helper: obtener lunes de la semana calendario (Lunes a Domingo) en formato YYYY-MM-DD
+function getWeekStartMondayStr(dateInput?: string): string {
   const baseStr = dateInput && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())
     ? dateInput.trim()
     : getLimaDateInfo(new Date()).dateStr;
-  const [yearStr, monthStr, dayStr] = baseStr.split('-');
-  const dayNum = Math.max(1, parseInt(dayStr, 10) || 1);
-  const blockStartDay = Math.floor((dayNum - 1) / 7) * 7 + 1;
-  return `${yearStr}-${monthStr}-${String(blockStartDay).padStart(2, '0')}`;
+  const d = new Date(`${baseStr}T00:00:00.000Z`);
+  const dow = d.getUTCDay(); // 0=Dom, 1=Lun, ..., 6=Sab
+  const offsetToMonday = dow === 0 ? 6 : dow - 1;
+  d.setUTCDate(d.getUTCDate() - offsetToMonday);
+  return d.toISOString().slice(0, 10);
 }
 
-function buildWeekDays(blockStartStr: string): Array<{
+function buildWeekDays(weekStartStr: string): Array<{
   date: string;
   dayOfWeek: number;
   label: string;
@@ -3383,15 +3384,11 @@ function buildWeekDays(blockStartStr: string): Array<{
 }> {
   const dayLabels = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const fullLabels = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-  const [yStr, mStr, dStr] = blockStartStr.split('-');
-  const year = parseInt(yStr, 10);
-  const monthIdx = parseInt(mStr, 10) - 1;
-  const startDay = parseInt(dStr, 10);
-  const lastDayOfMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
-  const endDay = Math.min(lastDayOfMonth, startDay + 6);
+  const base = new Date(`${weekStartStr}T00:00:00.000Z`);
   const days = [];
-  for (let day = startDay; day <= endDay; day++) {
-    const d = new Date(Date.UTC(year, monthIdx, day));
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base.getTime());
+    d.setUTCDate(base.getUTCDate() + i);
     const date = d.toISOString().slice(0, 10);
     const dow = d.getUTCDay();
     const [, mm, dd] = date.split('-');
@@ -3415,7 +3412,7 @@ router.get('/attendance/weekly-schedule', requireModuleAccess('attendance', 'OWN
       return;
     }
 
-    const weekStart = getMonthBlockStartStr(req.query.weekStart as string | undefined);
+    const weekStart = getWeekStartMondayStr(req.query.weekStart as string | undefined);
     const days = buildWeekDays(weekStart);
     const weekEnd = days[days.length - 1]?.date || weekStart;
     const weekUtcDates = days.map((d) => new Date(`${d.date}T00:00:00.000Z`));
@@ -3550,7 +3547,7 @@ router.post('/attendance/weekly-schedule/save', requireModuleAccess('attendance'
       return;
     }
 
-    const weekStart = getMonthBlockStartStr(rawWeekStart);
+    const weekStart = getWeekStartMondayStr(rawWeekStart);
     const weekDays = buildWeekDays(weekStart);
     const shifts = await ensureAndGetShifts(tenantId);
     const fallbackShiftId = shifts[0]?.id;
@@ -3659,7 +3656,7 @@ router.post('/attendance/weekly-schedule/clone-previous', requireModuleAccess('a
       return;
     }
 
-    const targetWeekStart = getMonthBlockStartStr(req.body?.targetWeekStart);
+    const targetWeekStart = getWeekStartMondayStr(req.body?.targetWeekStart);
     const targetDays = buildWeekDays(targetWeekStart);
     const prevUtcDates = targetDays.map((d) => new Date(new Date(`${d.date}T00:00:00.000Z`).getTime() - 7 * 86400000));
     const targetUtcDates = targetDays.map((d) => new Date(`${d.date}T00:00:00.000Z`));
@@ -5416,7 +5413,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           const allShifts = await ensureAndGetShifts(tenantId);
           const yShift =
             allShifts.find((s) => s.id === yesterdayRecord.shiftId) ||
-            (await getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts)).shift;
+            (await getEmployeeScheduleForDate(tenantId, employee.id, yesterday, allShifts, { isCalendarUtcDate: true })).shift;
           const yCheckInLima = getLimaDateInfo(yesterdayRecord.checkIn);
           if (yShift?.crossesMidnight || yCheckInLima.hour >= 13) {
             record = yesterdayRecord;
@@ -5545,7 +5542,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       ]);
       const shift =
         shifts.find((s) => s.id === activeRecord.shiftId) ||
-        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
+        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts, { isCalendarUtcDate: true })).shift ||
         shifts[0];
 
       punchStep = 2;
@@ -5596,7 +5593,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       ]);
       const shift =
         shifts.find((s) => s.id === activeRecord.shiftId) ||
-        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
+        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts, { isCalendarUtcDate: true })).shift ||
         shifts[0];
 
       punchStep = 3;
@@ -5665,7 +5662,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       const shifts = await ensureAndGetShifts(tenantId);
       const shift =
         shifts.find((s) => s.id === activeRecord.shiftId) ||
-        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts)).shift ||
+        (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts, { isCalendarUtcDate: true })).shift ||
         shifts[0];
 
       const effectiveEndTime = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : (shift.endTime || '15:00');
@@ -5888,7 +5885,7 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
     ]);
     const shift =
       shifts.find((s) => s.id === existing.shiftId) ||
-      (await getEmployeeScheduleForDate(tenantId, existing.employeeId, existing.date, shifts)).shift ||
+      (await getEmployeeScheduleForDate(tenantId, existing.employeeId, existing.date, shifts, { isCalendarUtcDate: true })).shift ||
       shifts[0];
 
     const lunchAllowedMin = Math.max(45, Number(settings.lunchMinutes) || 45);
@@ -6070,7 +6067,7 @@ router.post('/attendance/auto-detect-absences', requireModuleAccess('attendance'
       const onVac = vacRecords.some((v) => v.employeeId === emp.id && v.grantType === 'GOCE_FISICO' && dateIso >= v.startDate && dateIso <= v.endDate);
       if (onVac) continue;
 
-      const sched = await getEmployeeScheduleForDate(tenantId, emp.id, targetUtc, shifts);
+      const sched = await getEmployeeScheduleForDate(tenantId, emp.id, targetUtc, shifts, { isCalendarUtcDate: true });
       if (sched.isRestDay || !sched.shift) continue;
 
       await prisma.attendanceRecord.create({
