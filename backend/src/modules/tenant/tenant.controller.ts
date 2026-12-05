@@ -2999,16 +2999,29 @@ router.get('/attendance', requireModuleAccess('attendance', 'OWN'), async (req: 
     ]);
 
     const enrichedAttendances = attendances.map((a) => {
-      let resolvedShift = a.shift
+      const catalogShift = a.shiftId ? shifts.find((s) => s.id === a.shiftId) : null;
+      let resolvedShift = catalogShift
         ? {
-            id: a.shift.id,
-            code: a.shift.code,
-            name: a.shift.name,
-            startTime: a.shift.startTime,
-            endTime: a.shift.endTime,
-            hours: `${a.shift.startTime} - ${a.shift.endTime}`,
+            id: catalogShift.id,
+            code: catalogShift.code,
+            name: catalogShift.name,
+            startTime: catalogShift.startTime,
+            endTime: catalogShift.endTime,
+            isSplitShift: Boolean(catalogShift.isSplitShift),
+            startTime2: catalogShift.startTime2,
+            endTime2: catalogShift.endTime2,
+            hours: catalogShift.hours || `${catalogShift.startTime} - ${catalogShift.endTime}`,
           }
-        : null;
+        : a.shift
+          ? {
+              id: a.shift.id,
+              code: a.shift.code,
+              name: a.shift.name,
+              startTime: a.shift.startTime,
+              endTime: a.shift.endTime,
+              hours: `${a.shift.startTime} - ${a.shift.endTime}`,
+            }
+          : null;
 
       if (!resolvedShift && a.date) {
         const ymd = a.date.toISOString().slice(0, 10);
@@ -5959,14 +5972,15 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
       return;
     }
 
-    const [settings, shifts] = await Promise.all([
+    const [settings, shifts, scheduledForDay] = await Promise.all([
       getEffectiveTenantSettings(tenantId),
       ensureAndGetShifts(tenantId),
+      getEmployeeScheduleForDate(tenantId, existing.employeeId, existing.date, undefined, { isCalendarUtcDate: true }),
     ]);
     const shift =
-      shifts.find((s) => s.id === existing.shiftId) ||
-      (await getEmployeeScheduleForDate(tenantId, existing.employeeId, existing.date, shifts, { isCalendarUtcDate: true })).shift ||
-      shifts[0];
+      (scheduledForDay.source === 'SPECIFIC_DATE' && !scheduledForDay.isRestDay && scheduledForDay.shift)
+        ? scheduledForDay.shift
+        : (shifts.find((s) => s.id === existing.shiftId) || scheduledForDay.shift || shifts[0]);
 
     const { lunchAllowedMin, lunchGraceMin, lunchExcessAsLate } = resolveLunchRules(settings);
 
@@ -5984,23 +5998,51 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
     let effectiveHours = existing.effectiveHours || 0;
     let overtimeHours = existing.overtimeHours || 0;
 
+    const rawGrace = Number(settings.graceMinutes);
+    const tolMin = Number.isFinite(rawGrace) && rawGrace >= 0
+      ? rawGrace
+      : Math.max(0, Number(shift?.toleranceMinutes ?? 15));
+
     if (nextCheckIn && shift) {
       const ciLima = getLimaDateInfo(nextCheckIn);
       const [sh, sm] = (shift.startTime || '08:00').split(':').map(Number);
       const schedStartMin = (sh || 8) * 60 + (sm || 0);
-      const rawGrace = Number(settings.graceMinutes);
-      const tolMin = Number.isFinite(rawGrace) && rawGrace >= 0
-        ? rawGrace
-        : Math.max(0, Number(shift.toleranceMinutes ?? 15));
       const entryLate = ciLima.totalMinutes > (schedStartMin + tolMin) ? (ciLima.totalMinutes - schedStartMin) : 0;
-      lateMinutes = entryLate + (lunchExcessAsLate ? lunchExcessMinutes : 0);
+      let block2Late = 0;
+      if (shift.isSplitShift && shift.startTime2 && nextLunchReturn) {
+        const lrLima = getLimaDateInfo(nextLunchReturn);
+        const [s2h, s2m] = shift.startTime2.split(':').map(Number);
+        const start2Min = (s2h || 20) * 60 + (s2m || 0);
+        let effLrMin = lrLima.totalMinutes;
+        if (effLrMin < start2Min - 360) effLrMin += 24 * 60;
+        block2Late = effLrMin > (start2Min + tolMin) ? (effLrMin - start2Min) : 0;
+      }
+      lateMinutes = entryLate + block2Late + (lunchExcessAsLate ? lunchExcessMinutes : 0);
     }
 
     if (nextCheckIn && nextCheckOut && shift) {
       const totalMin = Math.max(0, Math.round((nextCheckOut.getTime() - nextCheckIn.getTime()) / (60 * 1000)));
-      const breakDeduction = (shift.durationHours || 8) >= 6 ? (lunchDurationMinutes || shift.breakMinutes || lunchAllowedMin) : 0;
-      const effMin = Math.max(0, totalMin - breakDeduction);
-      const normalMin = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
+      let effMin = 0;
+      let normalMin = 480;
+      let earlyBlock1 = 0;
+
+      if (shift.isSplitShift) {
+        const unpaidGapMinutes = nextLunchOut && nextLunchReturn
+          ? Math.max(0, Math.round((nextLunchReturn.getTime() - nextLunchOut.getTime()) / (60 * 1000)))
+          : 0;
+        effMin = Math.max(0, totalMin - unpaidGapMinutes - (shift.breakMinutes || 0));
+        normalMin = Math.max(60, Math.round(((shift.durationHours || 8) * 60) - (shift.breakMinutes || 0)));
+        if (nextLunchOut) {
+          const loLima = getLimaDateInfo(nextLunchOut);
+          const [e1h, e1m] = (shift.endTime || '17:00').split(':').map(Number);
+          const b1EndMin = (e1h || 17) * 60 + (e1m || 0);
+          earlyBlock1 = loLima.totalMinutes < b1EndMin ? (b1EndMin - loLima.totalMinutes) : 0;
+        }
+      } else {
+        const breakDeduction = (shift.durationHours || 8) >= 6 ? (lunchDurationMinutes || shift.breakMinutes || lunchAllowedMin) : 0;
+        effMin = Math.max(0, totalMin - breakDeduction);
+        normalMin = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
+      }
       effectiveHours = parseFloat((effMin / 60).toFixed(2));
       overtimeHours = parseFloat((Math.max(0, effMin - normalMin) / 60).toFixed(2));
 
@@ -6015,7 +6057,8 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
         schedEnd += 24 * 60;
         if (actualEnd < schedStart - 120) actualEnd += 24 * 60;
       }
-      earlyLeaveMinutes = actualEnd < schedEnd ? (schedEnd - actualEnd) : 0;
+      const earlyBlockFinal = actualEnd < schedEnd ? (schedEnd - actualEnd) : 0;
+      earlyLeaveMinutes = earlyBlock1 + earlyBlockFinal;
     }
 
     const allowedStatuses = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED', 'HOLIDAY', 'VACATION'];
@@ -6028,6 +6071,7 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
     const updated = await prisma.attendanceRecord.update({
       where: { id: existing.id },
       data: {
+        shiftId: shift?.id || existing.shiftId,
         checkIn: nextCheckIn,
         lunchOut: nextLunchOut,
         lunchReturn: nextLunchReturn,
