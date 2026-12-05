@@ -14851,11 +14851,10 @@
         generado por RRHH o Administración.' }}
       </p>
       <div
-        class="mt-5 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 text-left text-[11px] text-slate-400 space-y-1">
-        <div class="font-semibold text-amber-300">¿Cómo habilitar o reconectar esta tablet?</div>
-        <p>1. En RRHH abre <span class="text-slate-200 font-medium">Asistencia → Vincular Tablet / Móvil</span>.</p>
-        <p>2. Si este equipo ya está registrado, pulsa <span class="text-blue-300 font-medium">Conectar</span> sobre él
-          y escanea su QR (no crea duplicados).</p>
+        class="mt-5 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 text-left text-[11px] text-slate-400 space-y-1.5">
+        <div class="font-semibold text-amber-300">¿Cómo habilitar esta tablet de forma segura?</div>
+        <p>1. Pulsa <span class="text-slate-200 font-medium">Ir al Portal Web (Personal / RRHH)</span> e inicia sesión con tu cuenta de administrador.</p>
+        <p>2. Entra a <span class="text-blue-300 font-medium">Asistencia → Vincular Tablet / Móvil → Generar Enlace Único</span> y pulsa <span class="text-emerald-300 font-medium">Abrir Kiosko</span> (la sesión admin se cerrará automáticamente al terminar).</p>
       </div>
       <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
         <button type="button" (click)="retryKioskTerminalConnection()"
@@ -15370,7 +15369,7 @@
               <div class="flex flex-wrap items-center gap-1.5">
                 <a [href]="kioskProvisionUrl()"
                   class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition inline-flex items-center">
-                  Abrir Kiosko
+                  Abrir Kiosko en Este Equipo
                 </a>
                 <button type="button" (click)="copyKioskProvisionUrl()"
                   class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-medium cursor-pointer transition">

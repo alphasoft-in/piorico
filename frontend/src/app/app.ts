@@ -751,10 +751,7 @@ export class App implements OnInit {
   companyLogoUrl = signal<string>(localStorage.getItem('piorico_logo_url') || '');
 
   // Señales reactivas de perfil de usuario activo
-  userDisplayName = computed(() => this.getUserDisplayName());
   userEmail = computed(() => this.getUserEmail());
-  userInitials = computed(() => this.getUserInitials());
-  userRoleLabel = computed(() => this.getUserRoleLabel());
   editTradeName = signal<string>(this.companyTradeName());
   editBusinessName = signal<string>(localStorage.getItem('piorico_business_name') || this.currentTenant()?.businessName || 'PÍO RICO S.A.C.');
   editLogoUrl = signal<string>(this.companyLogoUrl());
@@ -6805,13 +6802,6 @@ export class App implements OnInit {
     });
   }
 
-  checkUrlForTenant(): void {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const tenantId = params.get('tenantId') || params.get('tenant') || 'piorico';
-    this.loadTenantData(tenantId);
-  }
-
   private toastTimer: any = null;
 
   showToast(msg: string, type: 'success' | 'info' | 'warning' | 'error' = 'success'): void {
@@ -6826,13 +6816,6 @@ export class App implements OnInit {
     if (msg && (msg.toLowerCase().includes('expirad') || msg.toLowerCase().includes('inactividad')) && this.auth.isAuthenticated()) {
       this.auth.logout(msg);
     }
-  }
-
-  fillCredentials(type: 'superadmin' | 'tenant'): void {
-    this.auth.sessionExpiredReason.set(null);
-    this.email.set('rtipiani@gmail.com');
-    this.password.set('password123');
-    this.loginError.set(null);
   }
 
   onLogin(): void {
@@ -7239,36 +7222,6 @@ export class App implements OnInit {
   getTenantPanelUrl(tenant: Tenant | null): string {
     if (!tenant) return '#';
     return `/?tenantId=${tenant.id}`;
-  }
-
-  enterTenantPanel(tenant: Tenant, openInNewTab = true): void {
-    if (openInNewTab && typeof window !== 'undefined') {
-      const url = this.getTenantPanelUrl(tenant);
-      window.open(url, '_blank');
-      return;
-    }
-    this.currentTenant.set(tenant);
-    this.viewMode.set('TENANT_PANEL');
-    this.tenantTab.set('dashboard');
-    this.loadTenantData(tenant.id);
-  }
-
-  returnToSuperAdmin(): void {
-    if (typeof window !== 'undefined' && (window.location.search.includes('tenantId') || window.location.search.includes('tenant'))) {
-      window.location.href = '/';
-      return;
-    }
-    this.viewMode.set('SUPER_ADMIN');
-    this.currentTenant.set(null);
-    this.loadAllData();
-  }
-
-  switchTenant(tenantId: string): void {
-    const target = this.tenants().find(t => t.id === tenantId);
-    if (target) {
-      this.currentTenant.set(target);
-      this.loadTenantData(target.id);
-    }
   }
 
   loadTenantData(tenantId: string): void {
@@ -8734,19 +8687,6 @@ export class App implements OnInit {
     }
   }
 
-  isIosSafari(): boolean {
-    if (typeof navigator === 'undefined') return false;
-    const ua = navigator.userAgent;
-    const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isStandalone = (window.navigator as any)?.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
-    return isIos && !isStandalone;
-  }
-
-  isKioskRunningStandalone(): boolean {
-    if (typeof window === 'undefined') return false;
-    return (window.navigator as any)?.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
-  }
-
   private injectKioskPwaManifest(): void {
     if (typeof document === 'undefined') return;
     if (!document.getElementById('piorico-kiosk-manifest')) {
@@ -8891,9 +8831,6 @@ export class App implements OnInit {
     if (kioskToken && this.auth.isAuthenticated()) {
       // Nunca mantener una sesión administrativa activa en un navegador vinculado como Kiosko
       this.auth.clearSessionSilentlyForKiosk();
-    } else if (!kioskToken && !this.isDesktopOrLaptop() && this.auth.isAuthenticated()) {
-      // En tablets o móviles sin token de Kiosko tampoco permitir saltar la autorización usando una sesión admin residual
-      this.auth.clearSessionSilentlyForKiosk();
     }
     const hasAdminSession = this.auth.isAuthenticated();
 
@@ -8901,34 +8838,40 @@ export class App implements OnInit {
       this.isKioskVerifying.set(false);
       this.kioskTerminalAuthorized.set(false);
       this.removeKioskPwaManifest();
-      this.kioskLockReason.set('Este dispositivo aún no tiene credenciales activas en este navegador. En RRHH use "Conectar" en su equipo registrado o escanee un enlace.');
+      this.kioskLockReason.set('Este dispositivo aún no tiene credenciales activas en este navegador. Inicia sesión una vez en el Portal RRHH y genera un Enlace Único para vincular esta tablet.');
       return;
     }
 
     this.tenantPanelService.verifyKioskTerminal(this.currentTenant()?.id || '').subscribe({
       next: (res) => {
-        this.isKioskVerifying.set(false);
         if (res.success && res.data?.valid) {
-          const tenantMeta = {
-            id: res.data.tenantId,
-            businessName: res.data.businessName,
-            tradeName: res.data.tradeName,
-            deviceSerialCode: res.data.deviceSerialCode || null,
-            deviceName: res.data.deviceName || null,
-            hardwareSerial: res.data.hardwareSerial || null,
-          };
-          this.kioskVerifiedTenant.set(tenantMeta);
-          localStorage.setItem('piorico_kiosk_tenant_cache', JSON.stringify(tenantMeta));
-          if (res.data.resolvedDeviceId) {
-            this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_device_id', res.data.resolvedDeviceId);
+          // Si abrió /kiosko desde sesión RRHH sin credencial dedicada, generar token KIOSK_TERMINAL para este equipo y cerrar sesión admin
+          if (!kioskToken && res.data.mode === 'SUPERVISOR_SESSION' && res.data.tenantId) {
+            const label = this.isDesktopOrLaptop() ? 'Terminal Kiosko Web' : 'Tablet Pío Rico';
+            this.tenantPanelService.getKioskProvisioningLink(res.data.tenantId, { deviceName: label }).subscribe({
+              next: (linkRes) => {
+                if (linkRes.success && linkRes.data?.kioskToken) {
+                  this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', linkRes.data.kioskToken);
+                  this.auth.clearSessionSilentlyForKiosk();
+                  this.verifyStoredKioskToken();
+                  return;
+                }
+                this.finishAuthorizedKioskVerification(res.data);
+              },
+              error: () => {
+                this.isKioskVerifying.set(false);
+                this.auth.clearSessionSilentlyForKiosk();
+                this.kioskTerminalAuthorized.set(false);
+                this.removeKioskPwaManifest();
+                this.kioskLockReason.set('No se pudo emitir la credencial de tablet. Genera un Enlace Único desde Asistencia → Vincular Tablet / Móvil.');
+              }
+            });
+            return;
           }
-          if (res.data.liveData) {
-            this.applyKioskLiveData(res.data.liveData);
-          }
-          this.kioskTerminalAuthorized.set(true);
-          this.injectKioskPwaManifest();
-          this.openAttendanceKiosk();
+          this.isKioskVerifying.set(false);
+          this.finishAuthorizedKioskVerification(res.data);
         } else {
+          this.isKioskVerifying.set(false);
           this.kioskTerminalAuthorized.set(false);
           this.removeKioskPwaManifest();
           this.kioskLockReason.set('Terminal no autorizada.');
@@ -8967,6 +8910,28 @@ export class App implements OnInit {
         this.kioskLockReason.set(err.error?.message || 'Vínculo inválido o revocado por el administrador.');
       }
     });
+  }
+
+  private finishAuthorizedKioskVerification(data: any): void {
+    const tenantMeta = {
+      id: data.tenantId,
+      businessName: data.businessName,
+      tradeName: data.tradeName,
+      deviceSerialCode: data.deviceSerialCode || null,
+      deviceName: data.deviceName || null,
+      hardwareSerial: data.hardwareSerial || null,
+    };
+    this.kioskVerifiedTenant.set(tenantMeta);
+    localStorage.setItem('piorico_kiosk_tenant_cache', JSON.stringify(tenantMeta));
+    if (data.resolvedDeviceId) {
+      this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_device_id', data.resolvedDeviceId);
+    }
+    if (data.liveData) {
+      this.applyKioskLiveData(data.liveData);
+    }
+    this.kioskTerminalAuthorized.set(true);
+    this.injectKioskPwaManifest();
+    this.openAttendanceKiosk();
   }
 
   openKioskProvisionModal(): void {
@@ -9218,40 +9183,6 @@ export class App implements OnInit {
     } catch {
       this.kioskProvisionQrDataUrl.set(null);
     }
-  }
-
-  saveKioskPinOrRotate(rotateToken: boolean): void {
-    const tenant = this.currentTenant();
-    if (!tenant) return;
-    const pin = this.kioskCustomPinInput().trim();
-    if (pin.length < 4) {
-      this.showToast('El PIN de supervisor debe tener al menos 4 dígitos o caracteres.', 'warning');
-      return;
-    }
-    this.isLoadingKioskProvision.set(true);
-    this.tenantPanelService.rotateKioskSecret(tenant.id, { exitPin: pin, rotateToken }).subscribe({
-      next: (res) => {
-        this.isLoadingKioskProvision.set(false);
-        if (res.success && res.data) {
-          const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          const fullUrl = res.data.activationPath ? `${origin}${res.data.activationPath}` : '';
-          this.kioskProvisionUrl.set(fullUrl);
-          this.updateKioskProvisionQr(fullUrl);
-          this.kioskCustomPinInput.set(res.data.exitPin);
-          if (res.data.devices) {
-            this.kioskAuthorizedDevices.set(res.data.devices);
-          }
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('piorico_kiosk_exit_pin_cache', res.data.exitPin);
-          }
-          this.showToast(res.message || 'Seguridad de Kiosko actualizada.', 'success');
-        }
-      },
-      error: (err) => {
-        this.isLoadingKioskProvision.set(false);
-        this.showToast(err.error?.message || 'Error al actualizar configuración de Kiosko.', 'error');
-      }
-    });
   }
 
   private isSyncingOfflineKiosk = false;
@@ -10190,10 +10121,6 @@ export class App implements OnInit {
         this.showToast(err.error?.message || 'Error al conectar con la API del marcador biométrico', 'error');
       }
     });
-  }
-
-  openWorkeraConfig(): void {
-    this.isWorkeraConfigModalOpen.set(true);
   }
 
   closeWorkeraConfig(): void {
@@ -11427,28 +11354,6 @@ export class App implements OnInit {
     this.editingPayrollDetail.set(null);
     this.customConceptsList.set([]);
     this.customConceptAmount.set(null);
-  }
-
-  autoCalculateOvertime25(hours: number): void {
-    const cleanHours = Math.max(0, Number(hours) || 0);
-    this.conceptOvertimeHours25.set(cleanHours);
-    const det = this.editingPayrollDetail();
-    if (!det || !det.employee) return;
-    const salary = det.employee.basicSalary || 1230;
-    const valorHora = (salary / 30) / 8;
-    const amount = Math.round(cleanHours * valorHora * 1.25 * 100) / 100;
-    this.conceptOvertimeAmount25.set(amount);
-  }
-
-  autoCalculateOvertime35(hours: number): void {
-    const cleanHours = Math.max(0, Number(hours) || 0);
-    this.conceptOvertimeHours35.set(cleanHours);
-    const det = this.editingPayrollDetail();
-    if (!det || !det.employee) return;
-    const salary = det.employee.basicSalary || 1230;
-    const valorHora = (salary / 30) / 8;
-    const amount = Math.round(cleanHours * valorHora * 1.35 * 100) / 100;
-    this.conceptOvertimeAmount35.set(amount);
   }
 
   saveConcepts(): void {
@@ -13643,10 +13548,6 @@ export class App implements OnInit {
     }
   }
 
-  exportPlameFile(): void {
-    this.exportPlameRemFile();
-  }
-
   async exportPlameRemFile(): Promise<void> {
     const period = this.selectedPayrollPeriod();
     const tenant = this.currentTenant();
@@ -14461,10 +14362,6 @@ export class App implements OnInit {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  }
-
-  openPayrollSummaryModal(): void {
-    this.isPayrollSummaryModalOpen.set(true);
   }
 
   closePayrollSummaryModal(): void {
