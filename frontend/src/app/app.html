@@ -15081,7 +15081,7 @@
                 <span>Verificación Facial Activa</span>
               </div>
               <span class="text-[11px] text-slate-400 mt-1">
-                Enfoque su rostro al centro del círculo y digite su DNI
+                Enfoque su rostro al centro del círculo e ingrese su documento
               </span>
             </div>
             } @else {
@@ -15107,22 +15107,35 @@
         <!-- Columna Derecha: DNI + Teclado Compacto + Botón de Marcación (7 cols) -->
         <div class="md:col-span-7 flex flex-col justify-center max-w-md mx-auto w-full">
 
-          <!-- Pantalla Display de DNI -->
+          <!-- Pantalla Display de DNI / C.E. / Pasaporte -->
           <div class="mb-2.5 sm:mb-3">
-            <label
-              class="block text-[10px] sm:text-xs uppercase tracking-widest text-slate-400 font-semibold mb-1 text-center">
-              DIGITE SU NÚMERO DE DNI
-            </label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label
+                class="text-[10px] sm:text-xs uppercase tracking-widest text-slate-400 font-semibold">
+                DNI / C.E. / PASAPORTE
+              </label>
+              <button type="button" (click)="toggleKioskAlphaMode()"
+                [class]="isKioskAlphaMode()
+                  ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50 transition cursor-pointer'
+                  : 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/80 text-slate-300 hover:text-white border border-slate-700 transition cursor-pointer'">
+                {{ isKioskAlphaMode() ? 'Teclado Numérico' : 'Letras / Pasaporte (A-Z)' }}
+              </button>
+            </div>
             <div
               class="relative bg-slate-950 border-2 border-slate-700/80 focus-within:border-amber-400 rounded-2xl p-2.5 sm:p-3 transition shadow-xl flex items-center justify-center min-h-[50px] sm:min-h-[60px]">
-              @if (kioskDocumentInput().length === 0) {
+              @if (isKioskAlphaMode()) {
+              <input id="kioskAlphaInput" type="text" [value]="kioskDocumentInput()" (input)="onKioskAlphaInput($event)"
+                maxlength="20" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false"
+                placeholder="Ej. PA1234567"
+                class="w-full bg-transparent text-amber-400 placeholder:text-slate-600 font-mono font-bold text-xl sm:text-3xl tracking-widest text-center uppercase outline-none pr-8" />
+              } @else if (kioskDocumentInput().length === 0) {
               <span class="text-slate-600 font-mono text-xl sm:text-3xl tracking-widest text-center">_ _ _ _ _ _ _ _</span>
               } @else {
               <span class="text-amber-400 font-mono font-bold text-xl sm:text-3xl tracking-widest text-center">{{
                 kioskDocumentInput() }}</span>
               }
               @if (kioskDocumentInput().length > 0) {
-              <button type="button" (click)="kioskKeypadClear()" aria-label="Borrar DNI"
+              <button type="button" (click)="kioskKeypadClear()" aria-label="Borrar Documento"
                 class="absolute right-2.5 p-1.5 text-slate-500 hover:text-white rounded-full hover:bg-slate-800 transition cursor-pointer">
                 <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -15131,12 +15144,12 @@
               }
             </div>
             <div class="mt-1 text-center text-[11px] font-medium h-4">
-              @if (kioskDocumentInput().length > 0 && kioskDocumentInput().length < 8) {
-              <span class="text-amber-400">Faltan {{ 8 - kioskDocumentInput().length }} dígito(s) · DNI de 8 dígitos ({{ kioskDocumentInput().length }}/8)</span>
-              } @else if (kioskDocumentInput().length === 8) {
-              <span class="text-emerald-400">✓ 8 dígitos completos</span>
-              } @else if (kioskDocumentInput().length > 8) {
-              <span class="text-sky-400">Documento extendido ({{ kioskDocumentInput().length }} dígitos · C.E. / Pasaporte)</span>
+              @if (kioskDocumentInput().length > 0 && !isKioskDocumentValidFormat()) {
+              <span class="text-amber-400">DNI: 8 dígitos ({{ kioskDocumentInput().length }}/8) · C.E./Pasaporte: mínimo 6 caracteres</span>
+              } @else if (kioskDocumentInput().length === 8 && !isKioskAlphaMode()) {
+              <span class="text-emerald-400">✓ Documento completo (8 dígitos)</span>
+              } @else if (isKioskDocumentValidFormat()) {
+              <span class="text-sky-400">✓ C.E. / Pasaporte ({{ kioskDocumentInput().length }} caracteres)</span>
               }
             </div>
           </div>
@@ -15174,8 +15187,8 @@
 
           <!-- Botón de Marcar Asistencia -->
           <button type="button" (click)="submitKioskPunch()"
-            [disabled]="kioskDocumentInput().length < 8 || isKioskPunching() || isKioskAlertOpen()"
-            [class]="kioskDocumentInput().length >= 8 && !isKioskPunching() && !isKioskAlertOpen()
+            [disabled]="!canSubmitKioskPunch()"
+            [class]="canSubmitKioskPunch()
                 ? 'mt-2.5 sm:mt-3 w-full py-3 sm:py-4 min-h-[50px] bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 text-slate-950 font-bold text-sm sm:text-lg rounded-xl sm:rounded-2xl shadow-xl shadow-amber-500/25 transition flex items-center justify-center gap-2.5 cursor-pointer'
                 : 'mt-2.5 sm:mt-3 w-full py-3 sm:py-4 min-h-[50px] bg-slate-800/60 text-slate-500 font-semibold text-sm sm:text-base rounded-xl sm:rounded-2xl border border-slate-800 cursor-not-allowed flex items-center justify-center gap-2'">
             @if (isKioskPunching()) {

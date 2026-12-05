@@ -5324,10 +5324,10 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       employee = await prisma.employee.findFirst({ where: { id: employeeId, tenantId } });
     } else if (documentNumber) {
       const cleanDoc = String(documentNumber).trim().toUpperCase().replace(/\s+/g, '');
-      if (cleanDoc.length < 8) {
+      if (!/^[A-Z0-9-]{6,20}$/.test(cleanDoc)) {
         res.status(400).json({
           success: false,
-          message: `Documento incompleto (${cleanDoc.length} ${cleanDoc.length === 1 ? 'dígito' : 'dígitos'}). El DNI peruano debe tener exactamente 8 dígitos numéricos (o ingrese su Carné de Extranjería completo).`,
+          message: `Documento incompleto o inválido (${cleanDoc.length} caracteres). El DNI tiene 8 dígitos y el Carné de Extranjería / Pasaporte entre 6 y 20 caracteres.`,
         });
         return;
       }
@@ -5337,6 +5337,28 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
           documentNumber: cleanDoc,
         }
       });
+      if (!employee) {
+        if (/^\d{1,7}$/.test(cleanDoc)) {
+          res.status(400).json({
+            success: false,
+            message: `Documento incompleto (${cleanDoc.length} ${cleanDoc.length === 1 ? 'dígito' : 'dígitos'}). El DNI peruano debe tener exactamente 8 dígitos numéricos.`,
+          });
+          return;
+        }
+        res.status(404).json({ success: false, message: 'Colaborador no encontrado con el documento proporcionado.' });
+        return;
+      }
+      if (employee.status !== 'ACTIVE') {
+        res.status(403).json({ success: false, message: 'El colaborador no se encuentra activo para registrar asistencia.' });
+        return;
+      }
+      if (employee.documentType === '01' && !/^\d{8}$/.test(cleanDoc)) {
+        res.status(400).json({
+          success: false,
+          message: `DNI inválido (${cleanDoc.length} caracteres). El DNI peruano debe tener exactamente 8 dígitos numéricos.`,
+        });
+        return;
+      }
     }
 
     if (!employee) {
@@ -6884,6 +6906,7 @@ async function buildKioskLiveData(tenantId: string) {
       select: {
         id: true,
         fullName: true,
+        documentType: true,
         documentNumber: true,
         position: true,
         department: true,
@@ -6988,6 +7011,7 @@ async function buildKioskLiveData(tenantId: string) {
       return {
         id: e.id,
         fullName: e.fullName,
+        documentType: e.documentType || '01',
         documentNumber: e.documentNumber,
         position: e.position,
         department: e.department,

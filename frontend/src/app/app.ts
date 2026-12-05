@@ -1756,6 +1756,7 @@ export class App implements OnInit {
   kioskDocumentInput = signal<string>('');
   isKioskPunching = signal<boolean>(false);
   isKioskAlertOpen = signal<boolean>(false);
+  isKioskAlphaMode = signal<boolean>(false);
   kioskLastPunchResult = signal<{
     success: boolean;
     message: string;
@@ -9247,7 +9248,7 @@ export class App implements OnInit {
   private readonly KIOSK_LOCAL_COOLDOWN_MS = 5 * 60 * 1000;
 
   private handleKioskKeydown = (e: KeyboardEvent): void => {
-    if (!this.isAttendanceKioskOpen() || this.kioskExitPinModalOpen() || this.isKioskAlertOpen()) return;
+    if (!this.isAttendanceKioskOpen() || this.kioskExitPinModalOpen() || this.isKioskAlertOpen() || this.isKioskPunching()) return;
     this.kioskLastInteractionMs = Date.now();
     if (this.kioskSuspended()) {
       this.wakeKioskFromStandby();
@@ -9260,16 +9261,26 @@ export class App implements OnInit {
       return;
     }
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (this.canSubmitKioskPunch()) {
+          this.submitKioskPunch();
+        }
+      } else if (e.key === 'Escape') {
+        this.kioskKeypadClear();
+      }
+      return;
+    }
 
-    if (e.key >= '0' && e.key <= '9') {
-      this.kioskKeypadPress(e.key);
+    if (/^[a-zA-Z0-9-]$/.test(e.key)) {
+      this.kioskKeypadPress(e.key.toUpperCase());
     } else if (e.key === 'Backspace') {
       this.kioskKeypadBackspace();
     } else if (e.key === 'Enter') {
       this.submitKioskPunch();
     } else if (e.key === 'Escape') {
-      if (this.kioskDocumentInput().length > 0) {
+      if (this.kioskDocumentInput().length > 0 || this.isKioskAlphaMode()) {
         this.kioskKeypadClear();
       } else if (!this.isKioskStandaloneRoute()) {
         this.closeAttendanceKiosk(true);
@@ -9321,6 +9332,8 @@ export class App implements OnInit {
 
   kioskKeypadPress(digit: string): void {
     if (this.isKioskAlertOpen() || this.isKioskPunching()) return;
+    const cleanChar = String(digit || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (!cleanChar) return;
     this.kioskLastInteractionMs = Date.now();
     this.playKioskSound('click');
     this.triggerKioskHaptic(10);
@@ -9329,9 +9342,46 @@ export class App implements OnInit {
       this.kioskDocumentInput.set('');
     }
     const current = this.kioskDocumentInput();
-    if (current.length < 10) {
-      this.kioskDocumentInput.set(current + digit);
+    if (current.length < 20) {
+      this.kioskDocumentInput.set((current + cleanChar).slice(0, 20));
     }
+  }
+
+  toggleKioskAlphaMode(): void {
+    if (this.isKioskAlertOpen() || this.isKioskPunching()) return;
+    this.kioskLastInteractionMs = Date.now();
+    this.playKioskSound('click');
+    const next = !this.isKioskAlphaMode();
+    this.isKioskAlphaMode.set(next);
+    if (next && typeof document !== 'undefined') {
+      setTimeout(() => {
+        const inputEl = document.getElementById('kioskAlphaInput') as HTMLInputElement | null;
+        inputEl?.focus();
+      }, 40);
+    }
+  }
+
+  onKioskAlphaInput(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    if (!input) return;
+    this.kioskLastInteractionMs = Date.now();
+    const cleaned = input.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+    input.value = cleaned;
+    this.kioskDocumentInput.set(cleaned);
+  }
+
+  isKioskDocumentValidFormat(): boolean {
+    const doc = this.kioskDocumentInput().trim().toUpperCase();
+    if (!doc || !/^[A-Z0-9-]{6,20}$/.test(doc)) return false;
+    if (doc.length >= 8) return true;
+    if (/[A-Z-]/.test(doc)) return true;
+    return this.tenantEmployees().some(
+      (e: any) => e.documentNumber?.trim().toUpperCase() === doc && e.documentType && e.documentType !== '01'
+    );
+  }
+
+  canSubmitKioskPunch(): boolean {
+    return this.isKioskDocumentValidFormat() && !this.isKioskPunching() && !this.isKioskAlertOpen();
   }
 
   kioskKeypadBackspace(): void {
@@ -9354,6 +9404,7 @@ export class App implements OnInit {
     }
     this.kioskAutoResetCountdown.set(0);
     this.kioskDocumentInput.set('');
+    this.isKioskAlphaMode.set(false);
     this.kioskLastPunchResult.set(null);
   }
 
@@ -9363,7 +9414,7 @@ export class App implements OnInit {
       return;
     }
     navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } },
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
       audio: false
     }).then(stream => {
       this.kioskCameraStream = stream;
@@ -9393,15 +9444,15 @@ export class App implements OnInit {
       const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
       if (!videoEl || !this.isKioskCameraActive() || videoEl.videoWidth === 0) return null;
       const canvas = document.createElement('canvas');
-      canvas.width = 320;
-      canvas.height = 320;
+      canvas.width = 400;
+      canvas.height = 400;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       const minDim = Math.min(videoEl.videoWidth, videoEl.videoHeight);
       const startX = (videoEl.videoWidth - minDim) / 2;
       const startY = (videoEl.videoHeight - minDim) / 2;
-      ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, 320, 320);
-      return canvas.toDataURL('image/jpeg', 0.84);
+      ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, 400, 400);
+      return canvas.toDataURL('image/jpeg', 0.90);
     } catch (_) {
       return null;
     }
@@ -9791,6 +9842,7 @@ export class App implements OnInit {
     });
     this.kioskPunchCooldownByDoc[doc] = Date.now();
     this.kioskDocumentInput.set('');
+    this.isKioskAlphaMode.set(false);
     this.isKioskPunching.set(false);
     this.playKioskSound('success');
     this.showKioskSwal({
@@ -9803,21 +9855,25 @@ export class App implements OnInit {
     });
   }
 
+  private waitKioskMs(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
   async submitKioskPunch(): Promise<void> {
     if (this.isKioskPunching() || this.isKioskAlertOpen() || this.kioskLastPunchResult()) return;
     const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
     if (!tenantId) return;
 
-    const doc = this.kioskDocumentInput().trim().toUpperCase();
-    if (!doc || doc.length < 8) {
+    const doc = this.kioskDocumentInput().trim().toUpperCase().replace(/\s+/g, '');
+    if (!doc || !/^[A-Z0-9-]{6,20}$/.test(doc) || !this.isKioskDocumentValidFormat()) {
       this.playKioskSound('error');
       this.showKioskSwal({
         icon: 'warning',
         title: 'Documento Incompleto',
         html: doc.length === 0
-          ? 'Digite los <strong>8 dígitos</strong> de su DNI para registrar su asistencia.'
-          : `Ingresó <strong>${doc.length}</strong> ${doc.length === 1 ? 'dígito' : 'dígitos'}. El DNI debe tener exactamente 8 dígitos (o Carné de Extranjería completo).`,
-        timerMs: 3800,
+          ? 'Ingrese los <strong>8 dígitos</strong> de su DNI, o su <strong>Carné de Extranjería / Pasaporte</strong> completo.'
+          : `Ingresó <strong>${doc.length}</strong> caracteres. El DNI requiere <strong>8 dígitos</strong> exactos; si usa Pasaporte alfanumérico toque <strong>Letras (A-Z)</strong>.`,
+        timerMs: 4000,
         confirmButtonColor: '#d97706'
       });
       return;
@@ -9825,10 +9881,9 @@ export class App implements OnInit {
 
     this.isKioskPunching.set(true);
 
-    // 1. Cámara activa y captura facial OBLIGATORIA (anti-suplantación)
+    // 1. Cámara activa OBLIGATORIA (anti-suplantación)
     const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
-    const snapshot = this.captureKioskSnapshot();
-    if (!this.isKioskCameraActive() || !videoEl || !snapshot) {
+    if (!this.isKioskCameraActive() || !videoEl || videoEl.videoWidth === 0) {
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.showKioskSwal({
@@ -9840,8 +9895,12 @@ export class App implements OnInit {
       return;
     }
 
-    // 2. Detección neural de rostro vivo (anti-obstrucción y calidad visual)
-    const facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
+    // 2. Detección neural de rostro vivo con 1 reintento automático de estabilización (evita falsos fallos al mirar el botón)
+    let facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
+    if (!facePresence.isValid) {
+      await this.waitKioskMs(180);
+      facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
+    }
     if (!facePresence.isValid) {
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
@@ -9854,7 +9913,7 @@ export class App implements OnInit {
       return;
     }
 
-    // 3. Buscar perfil oficial enrolado desde Panel (si falta en memoria y hay red, refrescar una vez)
+    // 3. Buscar perfil oficial enrolado desde Panel (incluye DNI, Carné de Extranjería '04' y Pasaporte '07')
     let localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
     if ((!localEmp || !localEmp.photoUrl) && this.kioskWifiOnline()) {
       try {
@@ -9870,28 +9929,59 @@ export class App implements OnInit {
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.kioskDocumentInput.set('');
+      this.isKioskAlphaMode.set(false);
       this.showKioskSwal({
         icon: 'error',
         title: 'Biometría Oficial Requerida',
         html: !localEmp
-          ? 'No existe un colaborador activo con ese documento habilitado en este equipo.'
-          : 'Este documento aún no tiene fotografía biométrica oficial registrada. Solicite el enrolamiento desde el <strong>Panel Administrativo</strong>.',
+          ? 'No existe un colaborador activo con ese DNI / C.E. / Pasaporte habilitado en este equipo.'
+          : 'Este colaborador aún no tiene fotografía biométrica oficial registrada. Solicite el enrolamiento desde el <strong>Panel Administrativo</strong>.',
         timerMs: 4600
       });
       return;
     }
 
-    // 4. Comparación facial estricta 1:1 contra la fotografía oficial del Panel (nunca se filtra el nombre si falla)
-    const comparison = await this.biometricVisionService.compareBiometricFaces(localEmp.photoUrl, snapshot);
+    if ((localEmp as any).documentType === '01' && !/^\d{8}$/.test(doc)) {
+      this.isKioskPunching.set(false);
+      this.playKioskSound('error');
+      this.showKioskSwal({
+        icon: 'warning',
+        title: 'DNI Inválido',
+        html: 'El DNI peruano debe contener exactamente <strong>8 dígitos numéricos</strong>.',
+        timerMs: 3800,
+        confirmButtonColor: '#d97706'
+      });
+      return;
+    }
+
+    // 4. Comparación facial estricta 1:1 usando captura nítida tras confirmar rostro (+ 1 reintento ante desenfoque/parpadeo)
+    let snapshot = this.captureKioskSnapshot();
+    let comparison = snapshot
+      ? await this.biometricVisionService.compareBiometricFaces(localEmp.photoUrl, snapshot)
+      : { match: false, score: 0, confidence: 'FAILED' as const, message: 'No se pudo capturar el cuadro facial.' };
+
+    if (!comparison.match) {
+      await this.waitKioskMs(200);
+      const retrySnapshot = this.captureKioskSnapshot();
+      if (retrySnapshot) {
+        const retryComparison = await this.biometricVisionService.compareBiometricFaces(localEmp.photoUrl, retrySnapshot);
+        if (retryComparison.match || retryComparison.score > comparison.score) {
+          comparison = retryComparison;
+          snapshot = retrySnapshot;
+        }
+      }
+    }
+
     const verifiedScore = comparison.score;
     if (!comparison.match) {
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.kioskDocumentInput.set('');
+      this.isKioskAlphaMode.set(false);
       this.showKioskSwal({
         icon: 'error',
         title: 'Identidad Facial No Verificada',
-        html: `El rostro capturado no coincide con la fotografía oficial registrada para este documento (Coincidencia: <strong>${verifiedScore}%</strong> · Mínimo: 60%).<br><span class="text-xs text-slate-400 mt-1 block">Marcación bloqueada por seguridad anti-suplantación.</span>`,
+        html: `El rostro capturado no coincide con la fotografía oficial registrada para este documento (Coincidencia: <strong>${verifiedScore}%</strong> · Mínimo: 60%).<br><span class="text-xs text-slate-400 mt-1 block">Coloque su rostro frente a la luz e intente nuevamente.</span>`,
         timerMs: 4600
       });
       return;
@@ -9906,6 +9996,7 @@ export class App implements OnInit {
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.kioskDocumentInput.set('');
+      this.isKioskAlphaMode.set(false);
       this.showKioskSwal({
         icon: 'warning',
         title: 'Doble Marcación Bloqueada',
@@ -9933,6 +10024,7 @@ export class App implements OnInit {
         if (res.success) {
           this.kioskPunchCooldownByDoc[doc] = Date.now();
           this.kioskDocumentInput.set('');
+          this.isKioskAlphaMode.set(false);
           this.playKioskSound('success');
           const pData = res.data;
           const emp = pData.employee;
@@ -9948,7 +10040,7 @@ export class App implements OnInit {
           this.showKioskSwal({
             icon: 'success',
             title: this.escapeKioskHtml(pData.punchLabel || 'Marcación Registrada'),
-            html: `<div class="space-y-1.5"><p class="text-base font-bold text-white">${this.escapeKioskHtml(emp.fullName)}</p><p class="text-xs text-slate-300">DNI: <strong>${this.escapeKioskHtml(emp.documentNumber)}</strong> · Hora exacta: <strong class="text-emerald-300">${exactLimaSec}</strong></p><p class="text-xs font-semibold text-emerald-400">Biometría facial verificada (${verifiedScore}%)</p><p class="text-xs text-slate-400 pt-1">${this.escapeKioskHtml(res.message)}</p></div>`,
+            html: `<div class="space-y-1.5"><p class="text-base font-bold text-white">${this.escapeKioskHtml(emp.fullName)}</p><p class="text-xs text-slate-300">Doc.: <strong>${this.escapeKioskHtml(emp.documentNumber)}</strong> · Hora exacta: <strong class="text-emerald-300">${exactLimaSec}</strong></p><p class="text-xs font-semibold text-emerald-400">Biometría facial verificada (${verifiedScore}%)</p><p class="text-xs text-slate-400 pt-1">${this.escapeKioskHtml(res.message)}</p></div>`,
             timerMs: 4200,
             confirmButtonText: 'Listo',
             confirmButtonColor: '#10b981'
@@ -9975,6 +10067,7 @@ export class App implements OnInit {
         if (isLimit || isCooldown) {
           this.kioskPunchCooldownByDoc[doc] = Date.now();
           this.kioskDocumentInput.set('');
+          this.isKioskAlphaMode.set(false);
         }
         this.showKioskSwal({
           icon: isLimit ? 'info' : (isCooldown ? 'warning' : 'error'),

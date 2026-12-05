@@ -105,6 +105,44 @@ export class BiometricVisionService {
     return canvas;
   }
 
+  private drawContainedSquare(source: HTMLCanvasElement | HTMLVideoElement | HTMLImageElement, size: number, flipX = false): HTMLCanvasElement | null {
+    const srcW = source instanceof HTMLVideoElement
+      ? source.videoWidth
+      : (source instanceof HTMLImageElement ? (source.naturalWidth || source.width) : source.width);
+    const srcH = source instanceof HTMLVideoElement
+      ? source.videoHeight
+      : (source instanceof HTMLImageElement ? (source.naturalHeight || source.height) : source.height);
+
+    if (!srcW || !srcH) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, size, size);
+
+    const scale = Math.min(size / srcW, size / srcH);
+    const dw = srcW * scale;
+    const dh = srcH * scale;
+    const dx = (size - dw) / 2;
+    const dy = (size - dh) / 2;
+
+    if (flipX) {
+      ctx.save();
+      ctx.translate(size, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(source, 0, 0, srcW, srcH, dx, dy, dw, dh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(source, 0, 0, srcW, srcH, dx, dy, dw, dh);
+    }
+
+    return canvas;
+  }
+
   private getOpticalMetrics(canvasOrVideo: HTMLCanvasElement | HTMLVideoElement): {
     avgLuminance: number;
     stdDev: number;
@@ -205,19 +243,25 @@ export class BiometricVisionService {
         };
       }
 
-      const workCanvas = this.drawCenteredSquare(sourceCanvasOrVideo, 320, false);
+      const workCanvas = this.drawCenteredSquare(sourceCanvasOrVideo, 360, false);
+      const containedCanvas = this.drawContainedSquare(sourceCanvasOrVideo, 360, false);
       const hasNeural = await this.waitForModels(4500);
 
       if (hasNeural && this.faceApi && workCanvas) {
         let detection = await this.faceApi
-          .detectSingleFace(workCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.30 }));
+          .detectSingleFace(workCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.25 }));
 
         if (!detection) {
           detection = await this.faceApi
-            .detectSingleFace(workCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.22 }));
+            .detectSingleFace(workCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.16 }));
         }
 
-        if (!detection || detection.box.width < 38 || detection.box.height < 38) {
+        if (!detection && containedCanvas) {
+          detection = await this.faceApi
+            .detectSingleFace(containedCanvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.16 }));
+        }
+
+        if (!detection || detection.box.width < 28 || detection.box.height < 28) {
           return {
             isValid: false,
             reason: 'NO_FACE',
@@ -269,30 +313,38 @@ export class BiometricVisionService {
     const detectFromCanvas = async (canvas: HTMLCanvasElement): Promise<Float32Array | null> => {
       if (!this.faceApi) return null;
       const attempt1 = await this.faceApi
-        .detectSingleFace(canvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.28 }))
+        .detectSingleFace(canvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.25 }))
         .withFaceLandmarks(true)
         .withFaceDescriptor();
       if (attempt1?.descriptor) return attempt1.descriptor;
 
       const attempt2 = await this.faceApi
-        .detectSingleFace(canvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.20 }))
+        .detectSingleFace(canvas, new this.faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.14 }))
         .withFaceLandmarks(true)
         .withFaceDescriptor();
       return attempt2?.descriptor || null;
     };
 
-    const normalCanvas = this.drawCenteredSquare(input, 320, false);
-    if (normalCanvas) {
-      const descNormal = await detectFromCanvas(normalCanvas);
-      if (descNormal) results.push(descNormal);
-    }
+    const tryVariants = async (flipX: boolean) => {
+      const squareCanvas = this.drawCenteredSquare(input, 360, flipX);
+      if (squareCanvas) {
+        const dSquare = await detectFromCanvas(squareCanvas);
+        if (dSquare) {
+          results.push(dSquare);
+          return;
+        }
+      }
+      const containedCanvas = this.drawContainedSquare(input, 360, flipX);
+      if (containedCanvas) {
+        const dContained = await detectFromCanvas(containedCanvas);
+        if (dContained) results.push(dContained);
+      }
+    };
+
+    await tryVariants(false);
 
     if (includeMirrored) {
-      const flippedCanvas = this.drawCenteredSquare(input, 320, true);
-      if (flippedCanvas) {
-        const descFlipped = await detectFromCanvas(flippedCanvas);
-        if (descFlipped) results.push(descFlipped);
-      }
+      await tryVariants(true);
     }
 
     return results;
@@ -350,17 +402,18 @@ export class BiometricVisionService {
             }
           }
 
-          // Calibración estándar ResNet-34 (umbral operativo d <= 0.60):
-          // d <= 0.60 -> 65%..99.6% (Aprobado); d > 0.60 -> <60% (Rechazado)
+          // Calibración ResNet-34 optimizada para cámaras tablet/kitchen (umbral operativo d <= 0.63):
+          // d <= 0.63 -> 64%..99.6% (Aprobado); d > 0.63 -> <58% (Rechazado)
+          const thresholdDist = 0.63;
           let calibratedScore = 0;
-          if (bestDist <= 0.60) {
-            calibratedScore = 65 + ((0.60 - bestDist) / 0.42) * 34.6;
+          if (bestDist <= thresholdDist) {
+            calibratedScore = 64 + ((thresholdDist - bestDist) / 0.45) * 35.6;
           } else {
-            calibratedScore = Math.max(0, 58 - ((bestDist - 0.60) / 0.35) * 58);
+            calibratedScore = Math.max(0, 58 - ((bestDist - thresholdDist) / 0.35) * 58);
           }
 
           const finalScore = Math.round(Math.max(0, Math.min(99.6, calibratedScore)) * 10) / 10;
-          const match = bestDist <= 0.60;
+          const match = bestDist <= thresholdDist;
 
           return {
             match,
