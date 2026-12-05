@@ -5735,7 +5735,11 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
 
       // Usar el turno exacto asignado al iniciar la jornada (soporta cruce de medianoche y turno partido)
       const activeRecord = record!;
-      const shifts = await ensureAndGetShifts(tenantId);
+      const [settings, shifts] = await Promise.all([
+        getEffectiveTenantSettings(tenantId),
+        ensureAndGetShifts(tenantId),
+      ]);
+      const { lunchAllowedMin } = resolveLunchRules(settings);
       const shift =
         shifts.find((s) => s.id === activeRecord.shiftId) ||
         (await getEmployeeScheduleForDate(tenantId, employee.id, activeRecord.date, shifts, { isCalendarUtcDate: true })).shift ||
@@ -5770,7 +5774,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         effectiveWorkMinutes = Math.max(0, totalMinutes - unpaidGapMinutes - (shift.breakMinutes || 0));
         normalDurationMinutes = Math.max(60, Math.round(((shift.durationHours || 8) * 60) - (shift.breakMinutes || 0)));
       } else {
-        const defaultBreak = (shift.durationHours || 8) >= 6 ? (activeRecord.lunchDurationMinutes || shift.breakMinutes || 45) : (activeRecord.lunchDurationMinutes || 0);
+        const defaultBreak = (shift.durationHours || 8) >= 6 ? (activeRecord.lunchDurationMinutes || shift.breakMinutes || lunchAllowedMin) : (activeRecord.lunchDurationMinutes || 0);
         effectiveWorkMinutes = Math.max(0, totalMinutes - defaultBreak);
         normalDurationMinutes = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
       }
@@ -5994,7 +5998,7 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
 
     if (nextCheckIn && nextCheckOut && shift) {
       const totalMin = Math.max(0, Math.round((nextCheckOut.getTime() - nextCheckIn.getTime()) / (60 * 1000)));
-      const breakDeduction = (shift.durationHours || 8) >= 6 ? (lunchDurationMinutes || shift.breakMinutes || 45) : 0;
+      const breakDeduction = (shift.durationHours || 8) >= 6 ? (lunchDurationMinutes || shift.breakMinutes || lunchAllowedMin) : 0;
       const effMin = Math.max(0, totalMin - breakDeduction);
       const normalMin = Math.max(60, ((shift.durationHours || 8) * 60) - ((shift.durationHours || 8) >= 6 ? (shift.breakMinutes || 0) : 0));
       effectiveHours = parseFloat((effMin / 60).toFixed(2));

@@ -4290,7 +4290,7 @@
                 <span><strong class="font-medium text-slate-700">Empleador:</strong> {{ th.businessName }}</span>
                 <span><strong class="font-medium text-slate-700">RUC:</strong> {{ th.ruc }}</span>
               </div>
-              <span class="text-slate-500">Registro Permanente D.S. N° 004-2006-TR · Refrigerio mín. 45 min ·
+              <span class="text-slate-500">Registro Permanente D.S. N° 004-2006-TR · Refrigerio {{ editLunchMinutes() }} min ·
                 Conservación histórica ≥ 5 años</span>
             </div>
             }
@@ -16964,7 +16964,7 @@
             <div class="text-base font-mono font-medium text-slate-800 mt-1">
               {{ formatTime(rec.lunchReturn) }}
             </div>
-            <div class="text-[10px] text-slate-500 font-normal mt-0.5">45 minutos reglamentarios</div>
+            <div class="text-[10px] text-slate-500 font-normal mt-0.5">{{ editLunchMinutes() }} minutos asignados</div>
           </div>
 
           <div class="p-3 bg-white border border-slate-200 rounded-xl">
