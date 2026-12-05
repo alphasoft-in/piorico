@@ -1755,6 +1755,7 @@ export class App implements OnInit {
   kioskClockDate = signal<string>('');
   kioskDocumentInput = signal<string>('');
   isKioskPunching = signal<boolean>(false);
+  isKioskAlertOpen = signal<boolean>(false);
   kioskLastPunchResult = signal<{
     success: boolean;
     message: string;
@@ -8543,10 +8544,16 @@ export class App implements OnInit {
       ) {
         this.kioskLiveRefreshCounter = 0;
         this.refreshKioskLiveData();
+        if (this.kioskOfflinePendingCount() > 0) {
+          this.syncOfflineKioskPunches();
+        }
       }
     }, 1000);
 
     this.refreshOfflineKioskCount();
+    if (this.kioskWifiOnline() && this.kioskOfflinePendingCount() > 0) {
+      this.syncOfflineKioskPunches();
+    }
     this.refreshKioskLiveData();
     this.biometricVisionService.preloadModels();
     this.startKioskCamera();
@@ -9223,12 +9230,15 @@ export class App implements OnInit {
     });
   }
 
+  private isSyncingOfflineKiosk = false;
+
   private handleKioskOnlineStatus = (): void => {
     if (typeof navigator !== 'undefined') {
       const online = navigator.onLine;
       this.kioskWifiOnline.set(online);
       if (online) {
         this.syncOfflineKioskPunches();
+        this.refreshKioskLiveData();
       }
     }
   };
@@ -9237,7 +9247,7 @@ export class App implements OnInit {
   private readonly KIOSK_LOCAL_COOLDOWN_MS = 5 * 60 * 1000;
 
   private handleKioskKeydown = (e: KeyboardEvent): void => {
-    if (!this.isAttendanceKioskOpen() || this.kioskExitPinModalOpen()) return;
+    if (!this.isAttendanceKioskOpen() || this.kioskExitPinModalOpen() || this.isKioskAlertOpen()) return;
     this.kioskLastInteractionMs = Date.now();
     if (this.kioskSuspended()) {
       this.wakeKioskFromStandby();
@@ -9310,6 +9320,7 @@ export class App implements OnInit {
   }
 
   kioskKeypadPress(digit: string): void {
+    if (this.isKioskAlertOpen() || this.isKioskPunching()) return;
     this.kioskLastInteractionMs = Date.now();
     this.playKioskSound('click');
     this.triggerKioskHaptic(10);
@@ -9718,160 +9729,201 @@ export class App implements OnInit {
     return elapsed >= 0 && elapsed < this.KIOSK_LOCAL_COOLDOWN_MS ? (this.KIOSK_LOCAL_COOLDOWN_MS - elapsed) : 0;
   }
 
+  private escapeKioskHtml(raw: string): string {
+    return String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private showKioskSwal(opts: {
+    icon: 'success' | 'error' | 'warning' | 'info';
+    title: string;
+    html: string;
+    timerMs?: number;
+    confirmButtonText?: string;
+    confirmButtonColor?: string;
+  }): void {
+    this.isKioskAlertOpen.set(true);
+    void Swal.fire({
+      icon: opts.icon,
+      title: opts.title,
+      html: opts.html,
+      background: '#0f172a',
+      color: '#f8fafc',
+      timer: opts.timerMs ?? 4200,
+      timerProgressBar: true,
+      showConfirmButton: true,
+      confirmButtonText: opts.confirmButtonText ?? 'Entendido',
+      confirmButtonColor: opts.confirmButtonColor ?? (opts.icon === 'success' ? '#10b981' : '#e11d48'),
+      allowOutsideClick: true,
+      allowEscapeKey: true,
+      customClass: {
+        popup: 'rounded-3xl border border-slate-700/80 shadow-2xl',
+        title: 'text-xl font-black text-white',
+        htmlContainer: 'text-sm text-slate-300',
+        confirmButton: 'rounded-xl font-bold px-6 py-2.5'
+      },
+      didOpen: () => {
+        this.isKioskAlertOpen.set(true);
+      },
+      didClose: () => {
+        this.isKioskAlertOpen.set(false);
+        this.kioskLastPunchResult.set(null);
+      }
+    });
+  }
+
+  private completeOfflineKioskPunch(doc: string, employeeName: string, verifiedScore: number, nowIso: string): void {
+    const exactTime = new Date(nowIso).toLocaleTimeString('es-PE', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'America/Lima'
+    });
+    this.queueOfflinePunch({
+      documentNumber: doc,
+      punchTime: nowIso,
+      device: 'KIOSKO_TABLET_OFFLINE'
+    });
+    this.kioskPunchCooldownByDoc[doc] = Date.now();
+    this.kioskDocumentInput.set('');
+    this.isKioskPunching.set(false);
+    this.playKioskSound('success');
+    this.showKioskSwal({
+      icon: 'success',
+      title: 'Marcación Guardada (Sin Internet)',
+      html: `<div class="space-y-2"><p class="text-base font-bold text-white">${this.escapeKioskHtml(employeeName)}</p><p class="text-xs font-semibold text-emerald-300">Identidad facial verificada (${verifiedScore}%) · Hora: ${exactTime}</p><p class="text-xs text-amber-300">Almacenado localmente en la tablet. Se sincronizará automáticamente con la base de datos al detectar internet.</p></div>`,
+      timerMs: 4600,
+      confirmButtonText: 'Listo',
+      confirmButtonColor: '#10b981'
+    });
+  }
+
   async submitKioskPunch(): Promise<void> {
-    if (this.isKioskPunching() || this.kioskLastPunchResult()) return;
+    if (this.isKioskPunching() || this.isKioskAlertOpen() || this.kioskLastPunchResult()) return;
     const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
     if (!tenantId) return;
 
     const doc = this.kioskDocumentInput().trim().toUpperCase();
     if (!doc || doc.length < 8) {
       this.playKioskSound('error');
-      this.kioskLastPunchResult.set({
-        success: false,
-        message: doc.length === 0
-          ? 'Digite los 8 dígitos de su DNI para registrar su asistencia.'
-          : `Documento incompleto (ingresó ${doc.length} ${doc.length === 1 ? 'dígito' : 'dígitos'}). El DNI tiene exactamente 8 dígitos (o ingrese su Carné de Extranjería completo).`
+      this.showKioskSwal({
+        icon: 'warning',
+        title: 'Documento Incompleto',
+        html: doc.length === 0
+          ? 'Digite los <strong>8 dígitos</strong> de su DNI para registrar su asistencia.'
+          : `Ingresó <strong>${doc.length}</strong> ${doc.length === 1 ? 'dígito' : 'dígitos'}. El DNI debe tener exactamente 8 dígitos (o Carné de Extranjería completo).`,
+        timerMs: 3800,
+        confirmButtonColor: '#d97706'
       });
-      this.startKioskAutoReset(4);
-      return;
-    }
-
-    const localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
-
-    // Bloqueo preventivo local (5 minutos) si acaba de marcar hace instantes (evita doble marca offline/online)
-    const cooldownRemMs = this.getLocalCooldownRemainingMs(doc);
-    if (cooldownRemMs > 0) {
-      const remSec = Math.ceil(cooldownRemMs / 1000);
-      const remMin = Math.floor(remSec / 60);
-      const secPart = remSec % 60;
-      this.playKioskSound('error');
-      this.kioskDocumentInput.set('');
-      this.kioskLastPunchResult.set({
-        success: false,
-        punchLabel: 'Doble Marcación Bloqueada',
-        employee: localEmp ? {
-          id: localEmp.id,
-          fullName: localEmp.fullName,
-          documentNumber: localEmp.documentNumber,
-          position: localEmp.position,
-          department: localEmp.department,
-          photoUrl: localEmp.photoUrl
-        } : undefined,
-        message: `${localEmp ? localEmp.fullName : 'Este DNI ' + doc} ya registró una marcación hace menos de 5 minutos. Para no agotar tus marcaciones, espera ${remMin}m ${secPart}s.`
-      });
-      this.startKioskAutoReset(5);
       return;
     }
 
     this.isKioskPunching.set(true);
 
-    // 1. Capturar instantánea de la cámara
-    const snapshot = this.captureKioskSnapshot();
-    const nowIso = new Date().toISOString();
-
+    // 1. Cámara activa y captura facial OBLIGATORIA (anti-suplantación)
     const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
-
-    // 3. VALIDACIÓN 1: PRESENCIA DE ROSTRO REAL Y ANTI-OBSTRUCCIÓN (DETECTOR NEURAL + ÓPTICO)
-    if (this.isKioskCameraActive() && videoEl) {
-      const facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
-      if (!facePresence.isValid) {
-        this.isKioskPunching.set(false);
-        this.playKioskSound('error');
-        this.kioskLastPunchResult.set({
-          success: false,
-          message: facePresence.message || 'Validación biométrica no superada. Debe enfocar su rostro frente al lente.',
-          snapshotUrl: snapshot,
-          enrolledPhotoUrl: localEmp?.photoUrl || null,
-          biometricMatchScore: 0
-        });
-        this.startKioskAutoReset(5);
-        return;
-      }
-    }
-
-    // 4. VALIDACIÓN 2: COINCIDENCIA BIOMÉTRICA CON PERFIL ENROLADO
-    let verifiedScore = 98.4;
-    if (localEmp?.photoUrl && snapshot) {
-      const gallery = this.getEmployeeBiometricGallery(localEmp);
-      const comparison = await this.biometricVisionService.compareBiometricFacesMulti(gallery, snapshot);
-      verifiedScore = comparison.score;
-
-      // Si no coincide o la similitud es menor al 60%, RECHAZAR LA MARCACIÓN
-      if (!comparison.match) {
-        this.isKioskPunching.set(false);
-        this.playKioskSound('error');
-        this.kioskLastPunchResult.set({
-          success: false,
-          message: `Rostro no coincide con el perfil oficial de ${localEmp.fullName} (Coincidencia: ${comparison.score}% - Mínimo requerido: 60%). Marcación rechazada por seguridad biométrica.`,
-          snapshotUrl: snapshot,
-          enrolledPhotoUrl: localEmp.photoUrl,
-          biometricMatchScore: comparison.score
-        });
-        this.startKioskAutoReset(5);
-        return;
-      }
-
-      // Si coincide con buena calidad (>= 72%), incorporar snapshot a la galería adaptativa del colaborador
-      if (comparison.match && comparison.score >= 72) {
-        this.updateEmployeeBiometricGallery(localEmp.documentNumber, snapshot);
-      }
-    }
-
-    // 5. SI SUPERA LA BIOMETRÍA: PROCEDER CON EL REGISTRO (OFFLINE U ONLINE)
-    const enrolledPhoto = localEmp?.photoUrl || null;
-
-    if (!this.kioskWifiOnline()) {
-      this.queueOfflinePunch({
-        documentNumber: doc,
-        punchTime: nowIso,
-        device: 'KIOSKO_TABLET_OFFLINE'
-      });
-      this.kioskPunchCooldownByDoc[doc] = Date.now();
-      this.kioskDocumentInput.set('');
+    const snapshot = this.captureKioskSnapshot();
+    if (!this.isKioskCameraActive() || !videoEl || !snapshot) {
       this.isKioskPunching.set(false);
-      this.playKioskSound('success');
-
-      this.kioskLastPunchResult.set({
-        success: true,
-        message: enrolledPhoto
-          ? `Biometría facial verificada (${verifiedScore}% de coincidencia). Marcación guardada offline.`
-          : 'Marcación guardada localmente sin conexión.',
-        punchStep: 1,
-        punchLabel: 'Marcación Offline Registrada',
-        isOffline: true,
-        employee: localEmp ? {
-          id: localEmp.id,
-          fullName: localEmp.fullName,
-          documentNumber: localEmp.documentNumber,
-          position: localEmp.position,
-          department: localEmp.department,
-          photoUrl: localEmp.photoUrl
-        } : {
-          id: 'offline',
-          fullName: `Colaborador DNI ${doc}`,
-          documentNumber: doc,
-          position: 'Personal Pío Rico'
-        },
-        time: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'America/Lima' }),
-        snapshotUrl: snapshot,
-        enrolledPhotoUrl: enrolledPhoto,
-        biometricMatchScore: verifiedScore
+      this.playKioskSound('error');
+      this.showKioskSwal({
+        icon: 'error',
+        title: 'Cámara Facial Requerida',
+        html: 'Para proteger tu identidad, debes activar la cámara y enfocar tu rostro frente al lente antes de marcar.',
+        timerMs: 4200
       });
-
-      this.pushRecentKioskPunch(
-        localEmp ? localEmp.fullName : `DNI ${doc}`,
-        doc,
-        'Marcación Offline',
-        new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' }),
-        'on_time',
-        'Offline',
-        snapshot
-      );
-
-      this.startKioskAutoReset(5);
       return;
     }
 
+    // 2. Detección neural de rostro vivo (anti-obstrucción y calidad visual)
+    const facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
+    if (!facePresence.isValid) {
+      this.isKioskPunching.set(false);
+      this.playKioskSound('error');
+      this.showKioskSwal({
+        icon: 'error',
+        title: 'Rostro No Detectado',
+        html: this.escapeKioskHtml(facePresence.message || 'Enfoque su rostro claramente frente a la cámara, sin cubrir el lente.'),
+        timerMs: 4200
+      });
+      return;
+    }
+
+    // 3. Buscar perfil oficial enrolado desde Panel (si falta en memoria y hay red, refrescar una vez)
+    let localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
+    if ((!localEmp || !localEmp.photoUrl) && this.kioskWifiOnline()) {
+      try {
+        const liveRes = await firstValueFrom(this.tenantPanelService.getKioskLiveData(tenantId));
+        if (liveRes?.success && liveRes.data) {
+          this.applyKioskLiveData(liveRes.data);
+          localEmp = this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc);
+        }
+      } catch (_) { }
+    }
+
+    if (!localEmp || !localEmp.photoUrl) {
+      this.isKioskPunching.set(false);
+      this.playKioskSound('error');
+      this.kioskDocumentInput.set('');
+      this.showKioskSwal({
+        icon: 'error',
+        title: 'Biometría Oficial Requerida',
+        html: !localEmp
+          ? 'No existe un colaborador activo con ese documento habilitado en este equipo.'
+          : 'Este documento aún no tiene fotografía biométrica oficial registrada. Solicite el enrolamiento desde el <strong>Panel Administrativo</strong>.',
+        timerMs: 4600
+      });
+      return;
+    }
+
+    // 4. Comparación facial estricta 1:1 contra la fotografía oficial del Panel (nunca se filtra el nombre si falla)
+    const comparison = await this.biometricVisionService.compareBiometricFaces(localEmp.photoUrl, snapshot);
+    const verifiedScore = comparison.score;
+    if (!comparison.match) {
+      this.isKioskPunching.set(false);
+      this.playKioskSound('error');
+      this.kioskDocumentInput.set('');
+      this.showKioskSwal({
+        icon: 'error',
+        title: 'Identidad Facial No Verificada',
+        html: `El rostro capturado no coincide con la fotografía oficial registrada para este documento (Coincidencia: <strong>${verifiedScore}%</strong> · Mínimo: 60%).<br><span class="text-xs text-slate-400 mt-1 block">Marcación bloqueada por seguridad anti-suplantación.</span>`,
+        timerMs: 4600
+      });
+      return;
+    }
+
+    // 5. Bloqueo preventivo local (5 minutos) luego de verificar identidad (no revela estado de terceros)
+    const cooldownRemMs = this.getLocalCooldownRemainingMs(doc);
+    if (cooldownRemMs > 0) {
+      const remSec = Math.ceil(cooldownRemMs / 1000);
+      const remMin = Math.floor(remSec / 60);
+      const secPart = remSec % 60;
+      this.isKioskPunching.set(false);
+      this.playKioskSound('error');
+      this.kioskDocumentInput.set('');
+      this.showKioskSwal({
+        icon: 'warning',
+        title: 'Doble Marcación Bloqueada',
+        html: `<p class="font-semibold text-white mb-1">${this.escapeKioskHtml(localEmp.fullName)}</p><p>Ya registraste una marcación hace menos de 5 minutos. Para no agotar tus marcaciones del día, espera <strong>${remMin}m ${secPart}s</strong>.</p>`,
+        timerMs: 4500,
+        confirmButtonColor: '#d97706'
+      });
+      return;
+    }
+
+    // 6. Guardar en cola offline local si no hay conexión
+    const nowIso = new Date().toISOString();
+    if (!this.kioskWifiOnline()) {
+      this.completeOfflineKioskPunch(doc, localEmp.fullName, verifiedScore, nowIso);
+      return;
+    }
+
+    // 7. Enviar marcación online con respaldo offline automático si se corta la red durante la petición
     this.tenantPanelService.punchAttendance(tenantId, {
       documentNumber: doc,
       device: 'KIOSKO_TABLET_PIORICO'
@@ -9892,60 +9944,31 @@ export class App implements OnInit {
             pData.record?.checkOut;
           const exactDateObj = new Date(exactStepIso || pData.serverTime || Date.now());
           const exactLimaSec = exactDateObj.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'America/Lima' });
-          const exactLimaMin = exactDateObj.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
-          let statusLabel = 'A tiempo';
-          let statusType: 'on_time' | 'late' | 'break' | 'checkout' = 'on_time';
 
-          if (step === 1) {
-            statusType = (pData.record?.lateMinutes > 0) ? 'late' : 'on_time';
-            statusLabel = (pData.record?.lateMinutes > 0) ? `Tardanza (+${this.formatDurationMinutes(pData.record.lateMinutes)})` : 'Puntual';
-          } else if (step === 2) {
-            statusType = 'break';
-            statusLabel = `Refrigerio (${this.kioskLiveRules()?.lunchMinutes || 45}m)`;
-          } else if (step === 3) {
-            statusType = (pData.record?.lunchExcessMinutes > 0) ? 'late' : 'on_time';
-            statusLabel = (pData.record?.lunchExcessMinutes > 0) ? `Exceso (+${this.formatDurationMinutes(pData.record.lunchExcessMinutes)})` : 'Retorno puntual';
-          } else {
-            statusType = 'checkout';
-            statusLabel = pData.record?.overtimeHours > 0 ? `+${pData.record.overtimeHours}h extra` : 'Salida';
-          }
-
-          this.kioskLastPunchResult.set({
-            success: true,
-            message: enrolledPhoto
-              ? `Biometría facial verificada exitosamente (${verifiedScore}% de coincidencia). ${res.message}`
-              : res.message,
-            punchStep: step,
-            punchLabel: pData.punchLabel,
-            employee: localEmp ? { ...emp, photoUrl: localEmp.photoUrl } : emp,
-            time: exactLimaSec,
-            isOffline: false,
-            snapshotUrl: snapshot,
-            enrolledPhotoUrl: enrolledPhoto,
-            biometricMatchScore: verifiedScore
+          this.showKioskSwal({
+            icon: 'success',
+            title: this.escapeKioskHtml(pData.punchLabel || 'Marcación Registrada'),
+            html: `<div class="space-y-1.5"><p class="text-base font-bold text-white">${this.escapeKioskHtml(emp.fullName)}</p><p class="text-xs text-slate-300">DNI: <strong>${this.escapeKioskHtml(emp.documentNumber)}</strong> · Hora exacta: <strong class="text-emerald-300">${exactLimaSec}</strong></p><p class="text-xs font-semibold text-emerald-400">Biometría facial verificada (${verifiedScore}%)</p><p class="text-xs text-slate-400 pt-1">${this.escapeKioskHtml(res.message)}</p></div>`,
+            timerMs: 4200,
+            confirmButtonText: 'Listo',
+            confirmButtonColor: '#10b981'
           });
-
-          this.pushRecentKioskPunch(
-            emp.fullName,
-            emp.documentNumber,
-            pData.punchLabel,
-            exactLimaMin,
-            statusType,
-            statusLabel,
-            snapshot
-          );
 
           if (this.auth.isAuthenticated() && !this.isKioskStandaloneRoute()) {
             this.loadTenantAttendance(tenantId);
           }
           this.refreshKioskLiveData();
-          this.startKioskAutoReset(5);
         }
       },
       error: (err) => {
+        if (err?.status === 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          this.kioskWifiOnline.set(false);
+          this.completeOfflineKioskPunch(doc, localEmp!.fullName, verifiedScore, nowIso);
+          return;
+        }
         this.isKioskPunching.set(false);
         this.playKioskSound('error');
-        const errMsg = err.error?.message || 'Colaborador no encontrado con este número de DNI.';
+        const errMsg = err.error?.message || 'No se pudo procesar la marcación para este documento.';
         const errCode = String(err.error?.code || '');
         const isLimit = errCode === 'ATTENDANCE_LIMIT_REACHED' || errMsg.includes('completó sus 4 marcaciones');
         const isCooldown = errCode === 'ATTENDANCE_DUPLICATE_COOLDOWN' || errCode === 'ATTENDANCE_DUPLICATE_IN_FLIGHT';
@@ -9953,20 +9976,13 @@ export class App implements OnInit {
           this.kioskPunchCooldownByDoc[doc] = Date.now();
           this.kioskDocumentInput.set('');
         }
-        this.kioskLastPunchResult.set({
-          success: false,
-          message: errMsg,
-          punchLabel: isLimit ? 'Jornada Completa (4/4)' : (isCooldown ? 'Doble Marcación Bloqueada' : undefined),
-          employee: localEmp ? {
-            id: localEmp.id,
-            fullName: localEmp.fullName,
-            documentNumber: localEmp.documentNumber,
-            position: localEmp.position,
-            department: localEmp.department,
-            photoUrl: localEmp.photoUrl
-          } : undefined
+        this.showKioskSwal({
+          icon: isLimit ? 'info' : (isCooldown ? 'warning' : 'error'),
+          title: isLimit ? 'Jornada Completa (4/4)' : (isCooldown ? 'Doble Marcación Bloqueada' : 'Marcación Rechazada'),
+          html: this.escapeKioskHtml(errMsg),
+          timerMs: 4500,
+          confirmButtonColor: isLimit ? '#0284c7' : (isCooldown ? '#d97706' : '#e11d48')
         });
-        this.startKioskAutoReset(5);
       }
     });
   }
@@ -10287,6 +10303,7 @@ export class App implements OnInit {
   }
 
   syncOfflineKioskPunches(): void {
+    if (this.isSyncingOfflineKiosk || !this.kioskWifiOnline()) return;
     const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id;
     if (!tenantId || typeof window === 'undefined') return;
     const raw = localStorage.getItem('piorico_kiosk_offline_queue');
@@ -10294,6 +10311,31 @@ export class App implements OnInit {
     try {
       const queue: any[] = JSON.parse(raw);
       if (!Array.isArray(queue) || queue.length === 0) return;
+      this.isSyncingOfflineKiosk = true;
+      this.processNextOfflineKioskPunch(tenantId);
+    } catch (_) {
+      this.isSyncingOfflineKiosk = false;
+    }
+  }
+
+  private processNextOfflineKioskPunch(tenantId: string): void {
+    if (typeof window === 'undefined') {
+      this.isSyncingOfflineKiosk = false;
+      return;
+    }
+    const raw = localStorage.getItem('piorico_kiosk_offline_queue');
+    if (!raw) {
+      this.isSyncingOfflineKiosk = false;
+      this.kioskOfflinePendingCount.set(0);
+      return;
+    }
+    try {
+      const queue: any[] = JSON.parse(raw);
+      if (!Array.isArray(queue) || queue.length === 0) {
+        this.isSyncingOfflineKiosk = false;
+        this.kioskOfflinePendingCount.set(0);
+        return;
+      }
 
       const item = queue[0];
       this.tenantPanelService.punchAttendance(tenantId, item).subscribe({
@@ -10302,9 +10344,11 @@ export class App implements OnInit {
           localStorage.setItem('piorico_kiosk_offline_queue', JSON.stringify(queue));
           this.kioskOfflinePendingCount.set(queue.length);
           if (queue.length > 0) {
-            this.syncOfflineKioskPunches();
+            this.processNextOfflineKioskPunch(tenantId);
           } else {
+            this.isSyncingOfflineKiosk = false;
             this.showToast('Marcaciones offline sincronizadas con éxito.', 'success');
+            this.refreshKioskLiveData();
             if (this.auth.isAuthenticated() && !this.isKioskStandaloneRoute()) {
               this.loadTenantAttendance(tenantId);
             }
@@ -10317,12 +10361,19 @@ export class App implements OnInit {
             localStorage.setItem('piorico_kiosk_offline_queue', JSON.stringify(queue));
             this.kioskOfflinePendingCount.set(queue.length);
             if (queue.length > 0) {
-              this.syncOfflineKioskPunches();
+              this.processNextOfflineKioskPunch(tenantId);
+            } else {
+              this.isSyncingOfflineKiosk = false;
+              this.refreshKioskLiveData();
             }
+          } else {
+            this.isSyncingOfflineKiosk = false;
           }
         }
       });
-    } catch (_) { }
+    } catch (_) {
+      this.isSyncingOfflineKiosk = false;
+    }
   }
 
   handleSyncWorkera(): void {
