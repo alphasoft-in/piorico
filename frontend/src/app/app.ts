@@ -1,12 +1,12 @@
 import { Component, signal, computed, inject, OnInit, effect, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AuthService, User } from './core/services/auth.service';
+import { AuthService } from './core/services/auth.service';
 import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS } from './core/services/tenants.service';
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, AttendanceResponse, WorkShift, ShiftRosterItem, ControlItemRow, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, SendPayslipResult, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, WorkShift, ShiftRosterItem, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
 import { Workbook } from 'exceljs';
 import { addStyledExcelSheet, downloadExcelWorkbook } from './core/utils/excel-export.util';
 import { firstValueFrom } from 'rxjs';
@@ -1783,38 +1783,11 @@ export class App implements OnInit {
   kioskWifiOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   kioskOfflinePendingCount = signal<number>(0);
   isKioskCameraActive = signal<boolean>(false);
-  kioskCameraSnapshot = signal<string | null>(null);
   kioskCameraStream: MediaStream | null = null;
-  isKioskQuickEnrollModalOpen = signal<boolean>(false);
-  kioskQuickEnrollMode = signal<'NEW' | 'EXISTING'>('NEW');
-  kioskQuickDocType = signal<'DNI' | 'CE' | 'PASAPORTE'>('DNI');
-  kioskQuickDocNumber = signal<string>('');
-  kioskQuickFirstName = signal<string>('');
-  kioskQuickPaternalSurname = signal<string>('');
-  kioskQuickMaternalSurname = signal<string>('');
-  kioskQuickPosition = signal<string>('Atención al Cliente / Cajero');
-  kioskQuickDepartment = signal<string>('Operaciones');
-  kioskQuickShiftId = signal<string>('');
-  kioskQuickRestDay = signal<string>('Domingo');
-  kioskQuickSelectedEmployeeId = signal<string>('');
-  kioskQuickPhotoPreview = signal<string | null>(null);
-  isKioskQuickCameraActive = signal<boolean>(false);
-  kioskQuickCameraError = signal<string | null>(null);
-  isSavingKioskQuickEnroll = signal<boolean>(false);
-  kioskQuickCameraStream: MediaStream | null = null;
   kioskClockInterval: any = null;
   kioskAutoResetTimer: any = null;
   kioskExitPinModalOpen = signal<boolean>(false);
   kioskExitPinInput = signal<string>('');
-  kioskRecentPunches = signal<Array<{
-    employeeName: string;
-    documentNumber: string;
-    step: string;
-    time: string;
-    status: 'on_time' | 'late' | 'break' | 'checkout';
-    statusLabel: string;
-    snapshotUrl?: string | null;
-  }>>([]);
 
   // MODO KIOSKO EXCLUSIVO Y APROVISIONAMIENTO DE TERMINAL (/kiosko)
   isKioskStandaloneRoute = signal<boolean>(
@@ -8539,7 +8512,6 @@ export class App implements OnInit {
         !this.kioskSuspended() &&
         !this.isKioskPunching() &&
         !this.kioskExitPinModalOpen() &&
-        !this.isKioskQuickEnrollModalOpen() &&
         !this.kioskSupervisorUnlocked() &&
         Date.now() - this.kioskLastInteractionMs >= this.kioskIdleTimeoutSec * 1000
       ) {
@@ -8587,8 +8559,6 @@ export class App implements OnInit {
     this.setKioskViewportLock(false);
     this.kioskSuspended.set(false);
     this.kioskExitPinModalOpen.set(false);
-    this.isKioskQuickEnrollModalOpen.set(false);
-    this.stopKioskQuickCamera();
     if (typeof window !== 'undefined') {
       try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch {}
     }
@@ -8653,8 +8623,6 @@ export class App implements OnInit {
 
   suspendKioskToStandby(): void {
     if (!this.isAttendanceKioskOpen() || this.kioskSuspended()) return;
-    this.isKioskQuickEnrollModalOpen.set(false);
-    this.stopKioskQuickCamera();
     this.kioskSuspended.set(true);
     this.stopKioskCamera();
   }
@@ -8812,9 +8780,6 @@ export class App implements OnInit {
 
   private applyKioskLiveData(liveData: any): void {
     if (!liveData) return;
-    if (Array.isArray(liveData.recentPunches)) {
-      this.kioskRecentPunches.set(liveData.recentPunches);
-    }
     if (liveData.summary) {
       this.kioskLiveSummary.set(liveData.summary);
     }
@@ -9516,251 +9481,6 @@ export class App implements OnInit {
     }
   }
 
-  openKioskQuickEnrollModal(mode: 'NEW' | 'EXISTING' = 'NEW'): void {
-    this.kioskLastInteractionMs = Date.now();
-    this.playKioskSound('click');
-    this.triggerKioskHaptic(10);
-    this.kioskQuickEnrollMode.set(mode);
-    this.kioskQuickDocType.set('DNI');
-    this.kioskQuickDocNumber.set('');
-    this.kioskQuickFirstName.set('');
-    this.kioskQuickPaternalSurname.set('');
-    this.kioskQuickMaternalSurname.set('');
-    this.kioskQuickPosition.set('Atención al Cliente / Cajero');
-    this.kioskQuickDepartment.set('Operaciones');
-    this.kioskQuickShiftId.set(this.officialShifts()[0]?.id || '');
-    this.kioskQuickRestDay.set('Domingo');
-    const firstActive = this.tenantEmployees().find((e) => e.status === 'ACTIVE');
-    this.kioskQuickSelectedEmployeeId.set(firstActive?.id || '');
-    this.kioskQuickPhotoPreview.set(null);
-    this.kioskQuickCameraError.set(null);
-    this.isSavingKioskQuickEnroll.set(false);
-    this.isKioskQuickEnrollModalOpen.set(true);
-
-    this.refreshKioskLiveData();
-    this.biometricVisionService.preloadModels();
-    this.stopKioskCamera();
-    setTimeout(() => this.startKioskQuickCamera(), 150);
-  }
-
-  closeKioskQuickEnrollModal(): void {
-    this.kioskLastInteractionMs = Date.now();
-    this.stopKioskQuickCamera();
-    this.isKioskQuickEnrollModalOpen.set(false);
-    if (this.isAttendanceKioskOpen() && !this.kioskSuspended()) {
-      setTimeout(() => this.startKioskCamera(), 150);
-    }
-  }
-
-  switchKioskQuickEnrollMode(mode: 'NEW' | 'EXISTING'): void {
-    this.kioskLastInteractionMs = Date.now();
-    this.kioskQuickEnrollMode.set(mode);
-    if (mode === 'EXISTING' && !this.kioskQuickSelectedEmployeeId()) {
-      const firstActive = this.tenantEmployees().find((e) => e.status === 'ACTIVE');
-      if (firstActive) this.kioskQuickSelectedEmployeeId.set(firstActive.id);
-    }
-    if (!this.kioskQuickPhotoPreview() && !this.isKioskQuickCameraActive()) {
-      setTimeout(() => this.startKioskQuickCamera(), 100);
-    }
-  }
-
-  startKioskQuickCamera(): void {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      this.isKioskQuickCameraActive.set(false);
-      this.kioskQuickCameraError.set('Este dispositivo no permite acceso directo a la cámara.');
-      return;
-    }
-    this.stopKioskQuickCamera();
-    this.kioskQuickCameraError.set(null);
-    navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } },
-      audio: false,
-    }).then((stream) => {
-      this.stopKioskQuickCamera();
-      if (!this.isKioskQuickEnrollModalOpen()) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      this.kioskQuickCameraStream = stream;
-      this.isKioskQuickCameraActive.set(true);
-      setTimeout(() => {
-        const videoEl = document.getElementById('kioskQuickEnrollVideo') as HTMLVideoElement | null;
-        if (videoEl) {
-          videoEl.srcObject = stream;
-          videoEl.play().catch(() => {});
-        }
-      }, 150);
-    }).catch(() => {
-      this.isKioskQuickCameraActive.set(false);
-      this.kioskQuickCameraError.set('Permiso de cámara denegado o cámara ocupada.');
-    });
-  }
-
-  stopKioskQuickCamera(): void {
-    if (this.kioskQuickCameraStream) {
-      this.kioskQuickCameraStream.getTracks().forEach((t) => t.stop());
-      this.kioskQuickCameraStream = null;
-    }
-    this.isKioskQuickCameraActive.set(false);
-  }
-
-  private captureKioskQuickSnapshotFromVideo(): string | null {
-    try {
-      const videoEl = document.getElementById('kioskQuickEnrollVideo') as HTMLVideoElement | null;
-      if (!videoEl || !this.isKioskQuickCameraActive() || videoEl.videoWidth === 0) return null;
-      const canvas = document.createElement('canvas');
-      canvas.width = 320;
-      canvas.height = 320;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
-      const minDim = Math.min(videoEl.videoWidth, videoEl.videoHeight);
-      const startX = (videoEl.videoWidth - minDim) / 2;
-      const startY = (videoEl.videoHeight - minDim) / 2;
-      ctx.drawImage(videoEl, startX, startY, minDim, minDim, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.85);
-    } catch {
-      return null;
-    }
-  }
-
-  captureKioskQuickPhoto(): void {
-    this.kioskLastInteractionMs = Date.now();
-    const photo = this.captureKioskQuickSnapshotFromVideo();
-    if (!photo) {
-      this.showToast('Espere un momento a que la cámara enfoque o verifique permisos.', 'warning');
-      return;
-    }
-    this.kioskQuickPhotoPreview.set(photo);
-    this.playKioskSound('click');
-    this.triggerKioskHaptic(15);
-    this.stopKioskQuickCamera();
-  }
-
-  retakeKioskQuickPhoto(): void {
-    this.kioskLastInteractionMs = Date.now();
-    this.kioskQuickPhotoPreview.set(null);
-    setTimeout(() => this.startKioskQuickCamera(), 100);
-  }
-
-  getSelectedKioskQuickEmployee(): Employee | undefined {
-    const id = this.kioskQuickSelectedEmployeeId();
-    return this.tenantEmployees().find((e) => e.id === id);
-  }
-
-  onKioskQuickDocTypeChange(docType: 'DNI' | 'CE' | 'PASAPORTE'): void {
-    this.kioskQuickDocType.set(docType);
-    const current = this.kioskQuickDocNumber().trim();
-    if (docType === 'DNI') {
-      this.kioskQuickDocNumber.set(current.replace(/\D/g, '').slice(0, 8));
-    } else {
-      this.kioskQuickDocNumber.set(current.replace(/[^a-zA-Z0-9-]/g, '').toUpperCase().slice(0, 15));
-    }
-  }
-
-  onKioskQuickDocInput(raw: string): void {
-    const docType = this.kioskQuickDocType();
-    if (docType === 'DNI') {
-      this.kioskQuickDocNumber.set(String(raw || '').replace(/\D/g, '').slice(0, 8));
-    } else {
-      this.kioskQuickDocNumber.set(String(raw || '').replace(/[^a-zA-Z0-9-]/g, '').toUpperCase().slice(0, 15));
-    }
-  }
-
-  submitKioskQuickEnroll(): void {
-    this.kioskLastInteractionMs = Date.now();
-    const mode = this.kioskQuickEnrollMode();
-    let photo = this.kioskQuickPhotoPreview();
-    if (!photo && this.isKioskQuickCameraActive()) {
-      photo = this.captureKioskQuickSnapshotFromVideo();
-      if (photo) this.kioskQuickPhotoPreview.set(photo);
-    }
-
-    if (mode === 'EXISTING') {
-      const selected = this.getSelectedKioskQuickEmployee();
-      if (!selected) {
-        this.showToast('Seleccione un colaborador activo.', 'warning');
-        return;
-      }
-      if (!photo) {
-        this.showToast('Capture primero la fotografía facial del colaborador.', 'warning');
-        return;
-      }
-    } else {
-      const docType = this.kioskQuickDocType();
-      const rawInput = this.kioskQuickDocNumber().trim().replace(/\s+/g, '').toUpperCase();
-      const cleanDoc = docType === 'DNI' ? rawInput.replace(/\D/g, '') : rawInput.replace(/[^A-Z0-9-]/g, '');
-      this.kioskQuickDocNumber.set(cleanDoc);
-      const firstName = this.kioskQuickFirstName().trim();
-      const paternalSurname = this.kioskQuickPaternalSurname().trim();
-      const maternalSurname = this.kioskQuickMaternalSurname().trim();
-      const position = this.kioskQuickPosition().trim();
-
-      if (docType === 'DNI') {
-        if (!/^\d{8}$/.test(cleanDoc)) {
-          this.playKioskSound('error');
-          this.showToast(
-            `DNI inválido (ingresó ${cleanDoc.length} ${cleanDoc.length === 1 ? 'dígito' : 'dígitos'}). El DNI peruano debe tener exactamente 8 dígitos numéricos.`,
-            'error'
-          );
-          return;
-        }
-      } else if (!/^[A-Z0-9-]{6,15}$/.test(cleanDoc)) {
-        this.playKioskSound('error');
-        this.showToast(`El ${docType} debe tener entre 6 y 15 caracteres alfanuméricos válidos.`, 'error');
-        return;
-      }
-      if (!firstName || !paternalSurname || !position) {
-        this.showToast('Complete nombres, apellido paterno y cargo del colaborador.', 'warning');
-        return;
-      }
-    }
-
-    const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id || '';
-    const selectedEmp = this.getSelectedKioskQuickEmployee();
-    this.isSavingKioskQuickEnroll.set(true);
-
-    this.tenantPanelService.kioskEnrollEmployee(tenantId, {
-      mode,
-      employeeId: mode === 'EXISTING' ? selectedEmp?.id : undefined,
-      documentType: this.kioskQuickDocType(),
-      documentNumber: mode === 'EXISTING' ? (selectedEmp?.documentNumber || '') : this.kioskQuickDocNumber().trim().replace(/\s+/g, '').toUpperCase(),
-      firstName: this.kioskQuickFirstName().trim(),
-      paternalSurname: this.kioskQuickPaternalSurname().trim(),
-      maternalSurname: this.kioskQuickMaternalSurname().trim(),
-      position: this.kioskQuickPosition().trim(),
-      department: this.kioskQuickDepartment().trim() || 'Operaciones',
-      photoDataUrl: photo,
-    }).subscribe({
-      next: (res) => {
-        this.isSavingKioskQuickEnroll.set(false);
-        if (res.success && res.data) {
-          const enrolledEmp = res.data.employee;
-          if (photo && enrolledEmp?.documentNumber) {
-            try {
-              localStorage.setItem(`piorico_bio_${enrolledEmp.documentNumber}`, JSON.stringify({
-                photoUrl: photo,
-                enrolledAt: new Date().toISOString(),
-                score: 98,
-              }));
-            } catch {}
-          }
-          if (res.data.liveData) {
-            this.applyKioskLiveData(res.data.liveData);
-          }
-          this.playKioskSound('success');
-          this.triggerKioskHaptic(25);
-          this.showToast(res.message || 'Colaborador enrolado correctamente.', 'success');
-          this.closeKioskQuickEnrollModal();
-        }
-      },
-      error: (err) => {
-        this.isSavingKioskQuickEnroll.set(false);
-        this.playKioskSound('error');
-        this.showToast(err.error?.message || 'No se pudo registrar o enrolar al colaborador.', 'error');
-      },
-    });
-  }
-
   playKioskSound(type: 'click' | 'success' | 'error'): void {
     try {
       if (typeof window === 'undefined') return;
@@ -10138,41 +9858,6 @@ export class App implements OnInit {
     });
   }
 
-  private pushRecentKioskPunch(
-    employeeName: string,
-    documentNumber: string,
-    step: string,
-    time: string,
-    status: 'on_time' | 'late' | 'break' | 'checkout',
-    statusLabel: string,
-    snapshotUrl?: string | null
-  ): void {
-    const list = this.kioskRecentPunches();
-    const updated = [
-      { employeeName, documentNumber, step, time, status, statusLabel, snapshotUrl },
-      ...list.slice(0, 5)
-    ];
-    this.kioskRecentPunches.set(updated);
-  }
-
-  private startKioskAutoReset(seconds = 4): void {
-    if (this.kioskAutoResetTimer) clearInterval(this.kioskAutoResetTimer);
-    this.kioskAutoResetCountdown.set(seconds);
-
-    this.kioskAutoResetTimer = setInterval(() => {
-      const current = this.kioskAutoResetCountdown();
-      if (current <= 1) {
-        clearInterval(this.kioskAutoResetTimer);
-        this.kioskAutoResetTimer = null;
-        this.kioskAutoResetCountdown.set(0);
-        this.kioskLastPunchResult.set(null);
-        this.kioskDocumentInput.set('');
-      } else {
-        this.kioskAutoResetCountdown.set(current - 1);
-      }
-    }, 1000);
-  }
-
   private queueOfflinePunch(item: { documentNumber: string; punchTime: string; device: string }): void {
     try {
       if (typeof window === 'undefined') return;
@@ -10411,46 +10096,6 @@ export class App implements OnInit {
         this.alertService.error('Error al Eliminar', err.error?.message || 'No se pudo eliminar el perfil biométrico del servidor.');
       }
     });
-  }
-
-  getEmployeeBiometricGallery(emp: any): string[] {
-    const list: string[] = [];
-    if (emp?.photoUrl) {
-      list.push(emp.photoUrl);
-    }
-    const doc = (emp?.documentNumber || '').trim();
-    if (doc && typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(`piorico_bio_gallery_${doc}`);
-        if (stored) {
-          const gallery = JSON.parse(stored) as string[];
-          if (Array.isArray(gallery)) {
-            for (const item of gallery) {
-              if (item && !list.includes(item)) {
-                list.push(item);
-              }
-            }
-          }
-        }
-      } catch (_) { }
-    }
-    return list;
-  }
-
-  updateEmployeeBiometricGallery(documentNumber: string, newPhoto: string): void {
-    if (!documentNumber || !newPhoto || typeof window === 'undefined') return;
-    try {
-      const doc = documentNumber.trim();
-      const key = `piorico_bio_gallery_${doc}`;
-      let gallery: string[] = [];
-      const stored = localStorage.getItem(key);
-      if (stored) {
-        gallery = JSON.parse(stored);
-        if (!Array.isArray(gallery)) gallery = [];
-      }
-      gallery = [newPhoto, ...gallery.filter(p => p !== newPhoto)].slice(0, 3);
-      localStorage.setItem(key, JSON.stringify(gallery));
-    } catch (_) { }
   }
 
   syncOfflineKioskPunches(): void {
@@ -15258,14 +14903,6 @@ export class App implements OnInit {
   getMissingCtsAccounts(run: StoredBenefitRun): BenefitEmployeeRow[] {
     if (!run || run.type !== 'CTS' || !run.rows) return [];
     return run.rows.filter(r => this.getCtsLiveAccountInfo(r).missing);
-  }
-
-  private escapeHtml(str: string): string {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 
   blockingBankModal = signal<{

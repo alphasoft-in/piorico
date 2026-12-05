@@ -3,8 +3,6 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import fs from 'fs';
-import path from 'path';
 import { prisma } from '../../lib/prisma.js';
 import { config } from '../../config/index.js';
 import { AuthRequest, authenticate, requireRoles } from '../../middleware/auth.js';
@@ -26,10 +24,8 @@ import {
 } from '../../lib/system-config.js';
 import {
   ensureAndGetShifts,
-  getEmployeeAssignedShift,
   getEmployeeScheduleForDate,
   getLimaDateInfo,
-  computeNightOverlapMinutes,
   saveShiftSplitMeta,
   assignEmployeeShiftInDb,
   ensureAndGetWarehouse,
@@ -4811,7 +4807,7 @@ router.post('/attendance/workera/import', requireModuleAccess('attendance', 'TOT
       return;
     }
 
-    const { records, autoCreateEmployees = true, statistics, shiftsMatrix, exceptions, daysHeader, daysNameHeader } = req.body;
+    const { records, autoCreateEmployees = true } = req.body;
     if (!records || !Array.isArray(records) || records.length === 0) {
       res.status(400).json({ success: false, message: 'No se recibieron registros de marcación válidos para importar.' });
       return;

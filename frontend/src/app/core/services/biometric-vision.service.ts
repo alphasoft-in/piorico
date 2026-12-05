@@ -550,39 +550,6 @@ export class BiometricVisionService {
     };
   }
 
-  /**
-   * Compara la captura viva contra una galería de plantillas enroladas del colaborador,
-   * retornando la mejor coincidencia encontrada.
-   */
-  async compareBiometricFacesMulti(
-    referenceUrls: string[],
-    liveCanvasOrDataUrl: HTMLCanvasElement | string
-  ): Promise<BiometricComparisonResult> {
-    if (!referenceUrls || referenceUrls.length === 0) {
-      return { match: false, score: 0, confidence: 'FAILED', message: 'No hay plantilla de referencia enrolada.' };
-    }
-
-    let bestResult: BiometricComparisonResult = {
-      match: false,
-      score: 0,
-      confidence: 'FAILED',
-      message: 'Rostro no coincide con las plantillas registradas.'
-    };
-
-    for (const refUrl of referenceUrls) {
-      if (!refUrl) continue;
-      const res = await this.compareBiometricFaces(refUrl, liveCanvasOrDataUrl);
-      if (res.score > bestResult.score) {
-        bestResult = res;
-      }
-      if (bestResult.match && bestResult.score >= 85) {
-        break;
-      }
-    }
-
-    return bestResult;
-  }
-
   private computeGradients(gray: Float32Array, w: number, h: number): Float32Array {
     const grad = new Float32Array(w * h);
     for (let y = 1; y < h - 1; y++) {

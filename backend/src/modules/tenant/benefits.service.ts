@@ -726,7 +726,6 @@ export class BenefitsService {
   ): Promise<{ kardex: VacationKardexRow[]; records: VacationGrantRecord[] }> {
     const rmv = Number(settings.rmv) || 1230.0;
     const asigFamUnit = Number(settings.asigFam) || this.round2(rmv * 0.10);
-    const onpPct = Number(settings.onpPct) || 13.0;
 
     // Fecha actual en hora Lima (UTC-5)
     const limaNow = new Date(Date.now() - 5 * 60 * 60 * 1000);
@@ -870,7 +869,6 @@ export class BenefitsService {
 
     const rmv = Number(settings.rmv) || 1230.0;
     const asigFamUnit = Number(settings.asigFam) || this.round2(rmv * 0.10);
-    const onpPct = Number(settings.onpPct) || 13.0;
     const essaludPct = Number(settings.essaludPct) || 9.0;
 
     const basicSalary = Number(emp.basicSalary) || rmv;

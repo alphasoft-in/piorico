@@ -1,6 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { prisma } from '../../lib/prisma.js';
-import { config } from '../../config/index.js';
 
 export interface SendPayslipResult {
   detailId: string;

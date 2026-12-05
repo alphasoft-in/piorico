@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import { prisma } from './prisma.js';
 
 export interface TenantWorkShift {
@@ -380,28 +378,6 @@ export async function assignEmployeeShiftInDb(
 }
 
 // ==================== ALMACÉN & KARDEX (PostgreSQL) ====================
-
-const DEFAULT_WAREHOUSE_CATALOG = [
-  { code: 'INS-001', name: 'Pollo Entero Eviscerado (1.8 - 2.0 kg)', category: 'carnes', unit: 'Unid', currentStock: 85, minimumStock: 30, costPrice: 17.5, salePrice: 120 },
-  { code: 'INS-002', name: 'Molleja de Pollo Fresca', category: 'carnes', unit: 'Kg', currentStock: 14, minimumStock: 10, costPrice: 12.0, salePrice: 35 },
-  { code: 'INS-003', name: 'Corazón de Pollo / Res (Anticuchera)', category: 'carnes', unit: 'Kg', currentStock: 18, minimumStock: 12, costPrice: 22.0, salePrice: 40 },
-  { code: 'INS-004', name: 'Filete de Pechuga de Pollo', category: 'carnes', unit: 'Kg', currentStock: 25, minimumStock: 15, costPrice: 19.8, salePrice: 50 },
-  { code: 'INS-005', name: 'Chuleta Parrillera de Cerdo', category: 'carnes', unit: 'Kg', currentStock: 12, minimumStock: 10, costPrice: 18.5, salePrice: 30 },
-  { code: 'INS-006', name: 'Lomo Fino / Bife Parrillero', category: 'carnes', unit: 'Kg', currentStock: 8, minimumStock: 10, costPrice: 38.0, salePrice: 25 },
-  { code: 'INS-007', name: 'Chorizo Parrillero Ahumado', category: 'carnes', unit: 'Kg', currentStock: 16, minimumStock: 8, costPrice: 24.0, salePrice: 30 },
-  { code: 'INS-008', name: 'Papa Canchán / Yungay Seleccionada', category: 'verduras', unit: 'Saco 50kg', currentStock: 12, minimumStock: 5, costPrice: 95.0, salePrice: 20 },
-  { code: 'INS-009', name: 'Lechuga Criolla e Hidropónica Fresca', category: 'verduras', unit: 'Docena', currentStock: 6, minimumStock: 8, costPrice: 14.0, salePrice: 25 },
-  { code: 'INS-010', name: 'Limón Sutil Seleccionado', category: 'verduras', unit: 'Malla 20kg', currentStock: 5, minimumStock: 3, costPrice: 75.0, salePrice: 10 },
-  { code: 'INS-011', name: 'Cebolla Roja Calidad A', category: 'verduras', unit: 'Saco 50kg', currentStock: 4, minimumStock: 2, costPrice: 80.0, salePrice: 8 },
-  { code: 'INS-012', name: 'Carbón Vegetal de Algarrobo', category: 'abarrotes', unit: 'Saco 40kg', currentStock: 35, minimumStock: 15, costPrice: 65.0, salePrice: 60 },
-  { code: 'INS-013', name: 'Aceite Vegetal Gran Cocina', category: 'abarrotes', unit: 'Bidón 20L', currentStock: 14, minimumStock: 6, costPrice: 135.0, salePrice: 25 },
-  { code: 'INS-014', name: 'Ají Panca Especial Molido Puro', category: 'abarrotes', unit: 'Balde 10kg', currentStock: 3, minimumStock: 4, costPrice: 68.0, salePrice: 12 },
-  { code: 'INS-018', name: 'Inca Kola 1.5L No Retornable', category: 'bebidas', unit: 'Paq. 6u', currentStock: 28, minimumStock: 10, costPrice: 32.5, salePrice: 45 },
-  { code: 'INS-020', name: 'Coca Cola 1.5L No Retornable', category: 'bebidas', unit: 'Paq. 6u', currentStock: 24, minimumStock: 10, costPrice: 33.0, salePrice: 40 },
-  { code: 'INS-021', name: 'Cerveza Cusqueña Trigo / Dorada 330ml', category: 'bebidas', unit: 'Caja 24u', currentStock: 15, minimumStock: 8, costPrice: 88.0, salePrice: 30 },
-  { code: 'INS-024', name: 'Caja Pollo a la Brasa Térmica Pío Rico', category: 'descartables', unit: 'Millar', currentStock: 4, minimumStock: 2, costPrice: 380.0, salePrice: 8 },
-  { code: 'INS-028', name: 'Desengrasante Industrial Horno Parrillero', category: 'limpieza', unit: 'Galón 4L', currentStock: 6, minimumStock: 3, costPrice: 48.0, salePrice: 12 },
-];
 
 export function computeStockStatus(currentStock: number, minimumStock: number): 'OPTIMO' | 'POR_AGOTAR' | 'CRITICO' {
   if (currentStock <= minimumStock) return 'CRITICO';
