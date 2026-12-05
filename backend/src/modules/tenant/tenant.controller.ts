@@ -5424,8 +5424,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
       let orphanYesterdayCloseShift: Awaited<ReturnType<typeof ensureAndGetShifts>>[number] | null = null;
 
       // Soporte para turnos que cruzan medianoche (ej. 16:00 -> 01:00 AM):
-      // Si marca entre 00:00 y 06:59 AM sin tener ingreso hoy, revisar si cerró o continúa una jornada abierta de ayer
-      if ((!record || !record.checkIn) && limaNow.hour < 7) {
+      // Ventana de cierre de madrugada (00:00 a 04:59 AM) para no interferir con ingresos tempranos (05:00 AM+) del turno diurno siguiente
+      if ((!record || !record.checkIn) && limaNow.hour < 5) {
         const yesterdayRecord = await prisma.attendanceRecord.findUnique({
           where: {
             employeeId_date: {
@@ -5570,8 +5570,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         const startMinute = parseInt(startMinStr, 10) || 0;
         const scheduledStartMinutes = startHour * 60 + startMinute;
 
-        // Evita marcar como "Ingreso Puntual" un toque de madrugada cuando el turno de hoy inicia > 4h después
-        if (device !== 'MANUAL_RRHH' && limaNow.hour < 7 && (scheduledStartMinutes - totalMin) > 240) {
+        // Evita marcar como "Ingreso Puntual" un toque de madrugada (00:00–04:59) cuando el turno de hoy inicia > 4h después
+        if (device !== 'MANUAL_RRHH' && limaNow.hour < 5 && (scheduledStartMinutes - totalMin) > 240) {
           const nowStr = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
           res.status(400).json({
             success: false,
