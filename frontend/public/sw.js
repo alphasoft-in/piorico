@@ -1,5 +1,5 @@
 // Service Worker PWA para Pío Rico RRHH — Soporte Kiosko Tablet / Móvil Offline
-const CACHE_NAME = 'piorico-rrhh-v7';
+const CACHE_NAME = 'piorico-rrhh-v8';
 const PRECACHE_URLS = [
   '/index.html',
   '/kiosko',
@@ -86,10 +86,13 @@ self.addEventListener('fetch', (event) => {
         if (isValidAssetResponse(url.pathname, networkResponse) && !hasEnrollToken) {
           const responseClone = networkResponse.clone();
           const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
+          const htmlClone = (req.mode === 'navigate' && contentType.includes('text/html'))
+            ? networkResponse.clone()
+            : null;
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(req, responseClone).catch(() => {});
-            if (req.mode === 'navigate' && contentType.includes('text/html')) {
-              networkResponse.clone().text().then((html) => precacheHtmlAssets(html, cache)).catch(() => {});
+            if (htmlClone) {
+              htmlClone.text().then((html) => precacheHtmlAssets(html, cache)).catch(() => {});
             }
           });
         }
