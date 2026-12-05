@@ -5542,11 +5542,13 @@
                         <span
                           [class]="row.overLimit48h
                           ? 'inline-block px-2 py-0.5 rounded-full text-[11px] font-medium font-mono bg-amber-50 text-amber-700 border border-amber-200'
-                          : 'inline-block px-2 py-0.5 rounded-full text-[11px] font-medium font-mono bg-emerald-50 text-emerald-700 border border-emerald-200'">
-                          {{ row.totalNetHours }}h
+                          : 'inline-block px-2 py-0.5 rounded-full text-[11px] font-medium font-mono bg-emerald-50 text-emerald-700 border border-emerald-200'"
+                          [title]="row.totalNetHours + 'h netas (descontando refrigerio) · ' + row.totalGrossHours + 'h brutas (presencia)'">
+                          {{ row.totalNetHours }}h netas
                         </span>
+                        <div class="text-[9px] text-slate-500 font-mono mt-0.5">{{ row.totalGrossHours }}h brutas</div>
                         @if (row.totalNightHours > 0) {
-                        <div class="text-[9px] text-purple-600 font-mono mt-0.5">{{ row.totalNightHours }}h noct.</div>
+                        <div class="text-[9px] text-purple-600 font-mono">{{ row.totalNightHours }}h noct.</div>
                         }
                       </td>
 
@@ -14547,7 +14549,7 @@
       </div>
 
       <!-- Resumen semanal del colaborador -->
-      <div class="grid grid-cols-3 gap-2.5 mb-4 shrink-0">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4 shrink-0">
         <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
           <div class="text-[10px] uppercase tracking-wider text-slate-400">Días Laborables</div>
           <div class="text-sm font-semibold text-slate-800 font-mono mt-0.5">{{ detailRow.totalWorkDays }} días</div>
@@ -14559,6 +14561,10 @@
             [class]="detailRow.overLimit48h ? 'text-amber-800' : 'text-emerald-700'">
             {{ detailRow.totalNetHours }}h
           </div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-blue-50/60 border border-blue-200/80 text-center">
+          <div class="text-[10px] uppercase tracking-wider text-blue-600">Horas Brutas / Sem</div>
+          <div class="text-sm font-semibold text-blue-800 font-mono mt-0.5">{{ detailRow.totalGrossHours }}h</div>
         </div>
         <div class="p-2.5 rounded-xl bg-purple-50/60 border border-purple-200/80 text-center">
           <div class="text-[10px] uppercase tracking-wider text-purple-600">Horas Nocturnas</div>
@@ -14589,6 +14595,7 @@
               <span>{{ cell.shiftName }}</span>
               @if (!cell.isRestDay) {
               <span class="font-mono text-slate-600">· {{ cell.netHours }}h netas</span>
+              <span class="font-mono text-blue-600">· {{ cell.grossHours }}h brutas</span>
               @if (cell.nightHours > 0) {
               <span class="font-mono text-purple-600">· {{ cell.nightHours }}h noct.</span>
               }
