@@ -178,7 +178,7 @@
   }
 
   <!-- ==================== CONTENEDOR AUTENTICADO ==================== -->
-  @if (auth.isAuthenticated() && !isKioskStandaloneRoute()) {
+  @if (auth.isAuthenticated() && !isKioskStandaloneRoute() && !isAttendanceKioskOpen()) {
 
   <!-- Estado de carga al abrir inquilino directamente desde URL en pestaña aparte -->
   @if (isOpeningTenantFromUrl()) {
@@ -14874,7 +14874,7 @@
 
   <!-- ========================================================================= -->
   @if (isAttendanceKioskOpen()) {
-  <div class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col overflow-y-auto select-none animate-fade">
+  <div id="kioskRootContainer" class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col overflow-y-auto overscroll-none select-none animate-fade">
 
     <!-- Barra Superior Compacta de Kiosko -->
     <header

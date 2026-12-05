@@ -177,7 +177,8 @@ export class AuthService {
       const effectiveLast = Math.max(this.lastActivityTime, storedLast);
       const idleDuration = Date.now() - effectiveLast;
 
-      if (this.isKioskModeContext() || idleDuration < maxIdleMs) {
+      // No refrescar indefinidamente la sesión administrativa cuando el equipo opera en Modo Kiosko
+      if (!this.isKioskModeContext() && idleDuration < maxIdleMs) {
         this.refreshToken().subscribe({
           next: () => {
             // Actividad y token extendidos con éxito
@@ -239,6 +240,25 @@ export class AuthService {
         }
       })
     );
+  }
+
+  /**
+   * Elimina de inmediato cualquier sesión administrativa residual cuando el navegador opera
+   * como Terminal Kiosko autorizada, impidiendo acceder al panel al deslizar/recargar.
+   */
+  clearSessionSilentlyForKiosk(): void {
+    this.destroyActivityTracker();
+    this.token.set(null);
+    this.currentUser.set(null);
+    this.sessionExpiredReason.set(null);
+    try {
+      localStorage.removeItem('payroll_saas_token');
+      localStorage.removeItem('payroll_saas_user');
+      localStorage.removeItem('piorico_last_activity');
+      localStorage.removeItem('piorico_active_tenant');
+      localStorage.removeItem('piorico_active_view_mode');
+      localStorage.removeItem('piorico_kiosk_open_flag');
+    } catch (_) {}
   }
 
   logout(reason?: string): void {

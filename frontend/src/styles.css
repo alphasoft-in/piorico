@@ -19,7 +19,21 @@ html, body {
   color: #334155;
   font-weight: 400;
   overflow-x: hidden;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+html.kiosk-viewport-lock,
+body.kiosk-viewport-lock {
+  overscroll-behavior: none !important;
+  overscroll-behavior-y: none !important;
+  overflow: hidden !important;
+  height: 100% !important;
+  width: 100% !important;
+  position: fixed !important;
+  inset: 0 !important;
+  background-color: #020617 !important;
 }
 
 button, a, [role="button"] {

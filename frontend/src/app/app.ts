@@ -6672,11 +6672,19 @@ export class App implements OnInit {
     this.setupKioskInstallPromptListener();
 
     if (this.isKioskStandaloneRoute()) {
+      this.setKioskViewportLock(true);
       this.initExclusiveKioskTerminal();
       return;
     }
 
     if (this.auth.isAuthenticated()) {
+      const wasKioskOpen = typeof window !== 'undefined' && localStorage.getItem('piorico_kiosk_open_flag') === '1';
+      if (wasKioskOpen) {
+        try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch {}
+        this.auth.logout('Sesión cerrada por seguridad al recargar o salir del Modo Kiosko. Ingresa tus credenciales.');
+        this.initRecaptcha();
+        return;
+      }
       this.initPioRicoSystem();
       this.loadControlData();
     } else {
@@ -8510,6 +8518,7 @@ export class App implements OnInit {
     }
 
     this.isAttendanceKioskOpen.set(true);
+    this.setKioskViewportLock(true);
     this.kioskSuspended.set(false);
     this.kioskLastInteractionMs = Date.now();
     this.kioskLiveRefreshCounter = 0;
@@ -8560,16 +8569,22 @@ export class App implements OnInit {
     this.startKioskCamera();
 
     if (typeof window !== 'undefined') {
+      try {
+        window.history.pushState({ kioskGuard: true }, '', window.location.href);
+      } catch {}
       window.addEventListener('online', this.handleKioskOnlineStatus);
       window.addEventListener('offline', this.handleKioskOnlineStatus);
       window.addEventListener('keydown', this.handleKioskKeydown);
       window.addEventListener('pointerdown', this.handleKioskActivityEvent, { passive: true });
-      window.addEventListener('touchstart', this.handleKioskActivityEvent, { passive: true });
+      window.addEventListener('touchstart', this.handleKioskTouchStart, { passive: true });
+      window.addEventListener('touchmove', this.handleKioskTouchMove, { passive: false });
+      window.addEventListener('popstate', this.handleKioskPopState);
     }
   }
 
   closeAttendanceKiosk(force = true): void {
     this.isAttendanceKioskOpen.set(false);
+    this.setKioskViewportLock(false);
     this.kioskSuspended.set(false);
     this.kioskExitPinModalOpen.set(false);
     this.isKioskQuickEnrollModalOpen.set(false);
@@ -8591,10 +8606,46 @@ export class App implements OnInit {
       window.removeEventListener('offline', this.handleKioskOnlineStatus);
       window.removeEventListener('keydown', this.handleKioskKeydown);
       window.removeEventListener('pointerdown', this.handleKioskActivityEvent);
-      window.removeEventListener('touchstart', this.handleKioskActivityEvent);
+      window.removeEventListener('touchstart', this.handleKioskTouchStart);
+      window.removeEventListener('touchmove', this.handleKioskTouchMove);
+      window.removeEventListener('popstate', this.handleKioskPopState);
     }
     this.showToast('Marcador digital de asistencia cerrado.', 'info');
   }
+
+  private kioskTouchStartY = 0;
+
+  private setKioskViewportLock(locked: boolean): void {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('kiosk-viewport-lock', locked);
+    document.body.classList.toggle('kiosk-viewport-lock', locked);
+  }
+
+  private handleKioskTouchStart = (e: TouchEvent): void => {
+    this.kioskLastInteractionMs = Date.now();
+    if (e.touches && e.touches.length > 0) {
+      this.kioskTouchStartY = e.touches[0].clientY;
+    }
+  };
+
+  private handleKioskTouchMove = (e: TouchEvent): void => {
+    if (!this.isAttendanceKioskOpen()) return;
+    if (!e.touches || e.touches.length !== 1) return;
+    const container = document.getElementById('kioskRootContainer');
+    const scrollTop = container ? container.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
+    const deltaY = e.touches[0].clientY - this.kioskTouchStartY;
+    // Bloquear swipe de arriba hacia abajo (pull-to-refresh) cuando está arriba de la pantalla
+    if (scrollTop <= 0 && deltaY > 0 && e.cancelable) {
+      e.preventDefault();
+    }
+  };
+
+  private handleKioskPopState = (): void => {
+    if (!this.isAttendanceKioskOpen()) return;
+    try {
+      window.history.pushState({ kioskGuard: true }, '', window.location.href);
+    } catch {}
+  };
 
   private handleKioskActivityEvent = (): void => {
     this.kioskLastInteractionMs = Date.now();
@@ -8666,13 +8717,11 @@ export class App implements OnInit {
   }
 
   requestKioskExitOrMenu(): void {
+    this.kioskExitPinInput.set('');
     if (this.isKioskStandaloneRoute()) {
-      this.kioskExitPinInput.set('');
       this.kioskSupervisorUnlocked.set(false);
-      this.kioskExitPinModalOpen.set(true);
-    } else {
-      this.closeAttendanceKiosk(true);
     }
+    this.kioskExitPinModalOpen.set(true);
   }
 
   unlinkKioskTerminal(): void {
@@ -8834,6 +8883,7 @@ export class App implements OnInit {
     const params = new URLSearchParams(window.location.search);
     const shortCode = params.get('k');
     if (shortCode && shortCode.trim().length >= 6) {
+      this.auth.clearSessionSilentlyForKiosk();
       window.history.replaceState({}, '', '/kiosko');
       this.tenantPanelService.activateKioskShortCode(shortCode.trim()).subscribe({
         next: (res) => {
@@ -8863,6 +8913,7 @@ export class App implements OnInit {
 
     const enrollToken = params.get('enroll');
     if (enrollToken && enrollToken.trim().length > 20) {
+      this.auth.clearSessionSilentlyForKiosk();
       this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', enrollToken.trim());
       window.history.replaceState({}, '', '/kiosko');
     }
@@ -8872,6 +8923,13 @@ export class App implements OnInit {
 
   private verifyStoredKioskToken(): void {
     const kioskToken = this.tenantPanelService.getStoredKioskTerminalToken();
+    if (kioskToken && this.auth.isAuthenticated()) {
+      // Nunca mantener una sesión administrativa activa en un navegador vinculado como Kiosko
+      this.auth.clearSessionSilentlyForKiosk();
+    } else if (!kioskToken && !this.isDesktopOrLaptop() && this.auth.isAuthenticated()) {
+      // En tablets o móviles sin token de Kiosko tampoco permitir saltar la autorización usando una sesión admin residual
+      this.auth.clearSessionSilentlyForKiosk();
+    }
     const hasAdminSession = this.auth.isAuthenticated();
 
     if (!kioskToken && !hasAdminSession) {
@@ -9283,7 +9341,7 @@ export class App implements OnInit {
       if (this.kioskDocumentInput().length > 0 || this.isKioskAlphaMode()) {
         this.kioskKeypadClear();
       } else if (!this.isKioskStandaloneRoute()) {
-        this.closeAttendanceKiosk(true);
+        this.requestKioskExitOrMenu();
       }
     }
   };
