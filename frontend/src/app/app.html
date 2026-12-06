@@ -73,7 +73,7 @@
       <!-- Header -->
       <div class="text-center mb-8">
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-blue-600 text-white shadow-xs mb-3">
-          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg width="24" height="24" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
           </svg>
@@ -185,7 +185,7 @@
   <div class="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
     <div
       class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md mb-4 animate-pulse">
-      <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <svg width="24" height="24" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
           d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
       </svg>
@@ -211,7 +211,7 @@
         </button>
         <div
           class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
-          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg width="20" height="20" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
           </svg>
@@ -1073,8 +1073,9 @@
         </button>
         @if (companyLogoUrl()) {
         <!-- Logotipo oficial de la empresa (sin texto duplicado para evitar redundancia visual) -->
-        <div class="h-9 sm:h-10 max-w-[130px] sm:max-w-[180px] flex items-center">
+        <div class="h-9 sm:h-10 max-w-[130px] sm:max-w-[180px] flex items-center overflow-hidden shrink-0">
           <img [src]="companyLogoUrl()" [alt]="companyTradeName()"
+            style="max-height: 2.5rem; max-width: 180px; width: auto; height: auto; object-fit: contain;"
             class="max-h-9 sm:max-h-10 max-w-full object-contain">
         </div>
         } @else {
