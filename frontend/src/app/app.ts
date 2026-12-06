@@ -1832,6 +1832,8 @@ export class App implements OnInit {
   private kioskProvisionTrackedPendingNonce: string | null = null;
   private kioskProvisionTrackedPendingCode: string | null = null;
   private kioskProvisionTrackedReconnectDeviceId: string | null = null;
+  private kioskAutoReconnectTimer: any = null;
+  private isTryingKioskAutoReconnect = false;
   kioskCustomPinInput = signal<string>('1234');
   kioskSupervisorUnlocked = signal<boolean>(false);
   kioskSuspended = signal<boolean>(false);
@@ -8810,12 +8812,12 @@ export class App implements OnInit {
 
         if (isRevoked && this.isKioskStandaloneRoute()) {
           this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_terminal_token');
-          this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_tenant_cache');
           this.closeAttendanceKiosk(true);
           this.removeKioskPwaManifest();
           this.kioskAuthErrorCode.set(errCode || 'KIOSK_DEVICE_DISCONNECTED');
           this.kioskTerminalAuthorized.set(false);
           this.kioskLockReason.set(err?.error?.message || 'Esta terminal fue desconectada o revocada por Administración.');
+          this.startKioskAutoReconnectWatch();
         }
       },
     });
@@ -8888,6 +8890,10 @@ export class App implements OnInit {
     const hasAdminSession = this.auth.isAuthenticated();
 
     if (!kioskToken && !hasAdminSession) {
+      if (this.tenantPanelService.getStoredKioskDeviceId()) {
+        this.attemptSilentKioskAutoReconnect(false);
+        return;
+      }
       this.isKioskVerifying.set(false);
       this.kioskTerminalAuthorized.set(false);
       this.removeKioskPwaManifest();
@@ -8965,17 +8971,95 @@ export class App implements OnInit {
         }
         if (isExplicitRevocation) {
           this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_terminal_token');
-          this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_tenant_cache');
         }
         this.kioskAuthErrorCode.set(errCode);
         this.removeKioskPwaManifest();
         this.kioskTerminalAuthorized.set(false);
         this.kioskLockReason.set(err.error?.message || 'Vínculo inválido o revocado por el administrador.');
+        this.startKioskAutoReconnectWatch();
       }
     });
   }
 
+  private getLastKnownKioskTenantId(): string {
+    if (this.currentTenant()?.id) return this.currentTenant()!.id;
+    try {
+      const cached = localStorage.getItem('piorico_kiosk_tenant_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.id) return String(parsed.id);
+      }
+    } catch {}
+    return '';
+  }
+
+  private startKioskAutoReconnectWatch(): void {
+    this.stopKioskAutoReconnectWatch();
+    if (!this.isKioskStandaloneRoute() || this.isAttendanceKioskOpen()) return;
+    const code = this.kioskAuthErrorCode();
+    if (code === 'KIOSK_FINGERPRINT_MISMATCH' || code === 'KIOSK_HARDWARE_MISMATCH' || code === 'KIOSK_DEVICE_NOT_FOUND') return;
+    if (!this.tenantPanelService.getStoredKioskDeviceId()) return;
+
+    this.kioskAutoReconnectTimer = setInterval(() => {
+      if (!this.isKioskStandaloneRoute() || this.isAttendanceKioskOpen() || this.kioskTerminalAuthorized()) {
+        this.stopKioskAutoReconnectWatch();
+        return;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      this.attemptSilentKioskAutoReconnect(true);
+    }, 6000);
+  }
+
+  private stopKioskAutoReconnectWatch(): void {
+    if (this.kioskAutoReconnectTimer) {
+      clearInterval(this.kioskAutoReconnectTimer);
+      this.kioskAutoReconnectTimer = null;
+    }
+  }
+
+  private attemptSilentKioskAutoReconnect(background: boolean): void {
+    if (this.isTryingKioskAutoReconnect) return;
+    this.isTryingKioskAutoReconnect = true;
+    const tenantHint = this.getLastKnownKioskTenantId();
+    this.tenantPanelService.autoReconnectKioskDevice(tenantHint).subscribe({
+      next: (res) => {
+        this.isTryingKioskAutoReconnect = false;
+        if (res.success && res.data?.kioskToken) {
+          this.stopKioskAutoReconnectWatch();
+          this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', res.data.kioskToken);
+          if (res.data.resolvedDeviceId) {
+            this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_device_id', res.data.resolvedDeviceId);
+          }
+          this.verifyStoredKioskToken();
+        } else if (!background) {
+          this.isKioskVerifying.set(false);
+          this.kioskTerminalAuthorized.set(false);
+        }
+      },
+      error: (err) => {
+        this.isTryingKioskAutoReconnect = false;
+        const errCode = String(err?.error?.code || '');
+        if (!background) {
+          this.isKioskVerifying.set(false);
+          this.kioskTerminalAuthorized.set(false);
+          this.removeKioskPwaManifest();
+          this.kioskAuthErrorCode.set(errCode);
+          this.kioskLockReason.set(
+            err?.error?.message ||
+            'Este dispositivo aún no tiene credenciales activas en este navegador. Inicia sesión una vez en el Portal RRHH y genera un Enlace Único para vincular esta tablet.'
+          );
+          if (errCode === 'KIOSK_DEVICE_REVOKED' || errCode === 'KIOSK_DEVICE_DISCONNECTED') {
+            this.startKioskAutoReconnectWatch();
+          }
+        } else if (errCode === 'KIOSK_FINGERPRINT_MISMATCH' || errCode === 'KIOSK_HARDWARE_MISMATCH' || errCode === 'KIOSK_DEVICE_NOT_FOUND') {
+          this.stopKioskAutoReconnectWatch();
+        }
+      },
+    });
+  }
+
   private finishAuthorizedKioskVerification(data: any): void {
+    this.stopKioskAutoReconnectWatch();
     const tenantMeta = {
       id: data.tenantId,
       businessName: data.businessName,
@@ -9018,8 +9102,11 @@ export class App implements OnInit {
       }
       this.kioskProvisionPollTicks++;
       const hasOpenQr = !!this.kioskProvisionUrl();
-      // Cuando hay un QR abierto esperando vinculación, consultar cada 3s; en reposo cada 9s
-      if (!hasOpenQr && this.kioskProvisionPollTicks % 3 !== 0) {
+      const hasSearchingDevice = this.kioskAuthorizedDevices().some(
+        (d) => d.status === 'ACTIVE' && d.isConnected !== false && !this.isKioskDeviceOnlineNow(d)
+      );
+      // Cuando hay QR o equipo buscándose, consultar cada 3s; en reposo cada 9s
+      if (!hasOpenQr && !hasSearchingDevice && this.kioskProvisionPollTicks % 3 !== 0) {
         return;
       }
       const activeTenantId = this.currentTenant()?.id;
@@ -9220,9 +9307,6 @@ export class App implements OnInit {
           const localId = this.tenantPanelService.getLocalKioskDeviceIdentity();
           if (dev.deviceId === localId.deviceId || dev.fingerprintHash === localId.fingerprintHash || dev.fingerprintHash === localId.legacyFingerprintHash) {
             this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_terminal_token');
-            if (typeof window !== 'undefined') {
-              localStorage.removeItem('piorico_kiosk_tenant_cache');
-            }
           }
           this.showToast(res.message || 'Dispositivo desconectado.', 'info');
         }
@@ -9281,8 +9365,6 @@ export class App implements OnInit {
         this.isGeneratingKioskLink.set(false);
         if (res.success && res.data) {
           this.kioskAuthorizedDevices.set(res.data.devices || []);
-          const origin = typeof window !== 'undefined' ? window.location.origin : '';
-          const fullUrl = `${origin}${res.data.activationPath}`;
 
           if (shouldAutoOpenHere && typeof window !== 'undefined') {
             this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', res.data.kioskToken);
@@ -9292,13 +9374,12 @@ export class App implements OnInit {
             return;
           }
 
-          this.kioskProvisionTrackedPendingNonce = null;
-          this.kioskProvisionTrackedPendingCode = null;
+          this.clearKioskProvisionQrBox();
           this.kioskProvisionTrackedReconnectDeviceId = dev.deviceId;
-          this.kioskProvisionLabel.set(`Reconexión directa: ${dev.id} · ${dev.name}`);
-          this.kioskProvisionUrl.set(fullUrl);
-          this.updateKioskProvisionQr(fullUrl);
-          this.showToast(`QR y enlace listos para reconectar ${dev.name} (${dev.id}).`, 'success');
+          this.showToast(
+            `Buscando dispositivo "${dev.name}"... Se conectará automáticamente en /kiosko sin escanear QR.`,
+            'info'
+          );
         }
       },
       error: (err) => {

@@ -15508,60 +15508,59 @@
                           d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                       </svg>
                     </button>
-                    @if (dev.status === 'REVOKED') {
-                    <span
-                      class="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                      Bloqueado
-                    </span>
-                    }
                   </div>
                   <div class="text-[11px] text-slate-400 mt-0.5 truncate">
                     {{ dev.platformLabel }} · Últ. señal: {{ formatKioskLastSeenLabel(dev) }}@if (!dev.hardwareSerial) { · <span class="text-amber-600 font-medium">Sin N° Serie</span>}@if (!dev.deviceModel && !dev.detectedModel) { · <span class="text-amber-600 font-medium">Sin modelo</span>}
                   </div>
                 </div>
 
-                <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0">
                   @if (dev.status === 'ACTIVE') {
                   @if (dev.isConnected !== false) {
                   @if (isKioskDeviceOnlineNow(dev)) {
-                  <button type="button" (click)="reconnectKioskDevice(dev)" [disabled]="isGeneratingKioskLink()"
-                    [title]="'Terminal activa (' + formatKioskLastSeenLabel(dev) + ') · Clic para reconectar o ver QR'"
-                    class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-medium cursor-pointer transition inline-flex items-center gap-1">
+                  <span
+                    [title]="'Terminal activa (' + formatKioskLastSeenLabel(dev) + ')'"
+                    class="h-7 px-2.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span>En línea</span>
-                  </button>
+                  </span>
                   } @else {
                   <button type="button" (click)="reconnectKioskDevice(dev)" [disabled]="isGeneratingKioskLink()"
-                    [title]="'Terminal autorizada sin señal reciente (' + formatKioskLastSeenLabel(dev) + ') · Clic para ver QR o reconectar'"
-                    class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-medium cursor-pointer transition inline-flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                    <span>Sin señal</span>
+                    [title]="'Buscando dispositivo (' + formatKioskLastSeenLabel(dev) + ') · Clic para reintentar búsqueda'"
+                    class="h-7 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span>{{ dev.disconnectedAt ? 'Buscando...' : 'Sin señal' }}</span>
                   </button>
                   }
                   <button type="button" (click)="disconnectKioskDevice(dev)"
                     title="Desconectar sesión activa de este equipo sin bloquearlo"
-                    class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] cursor-pointer transition">
+                    class="h-7 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center whitespace-nowrap">
                     Desconectar
                   </button>
                   } @else {
                   <button type="button" (click)="reconnectKioskDevice(dev)" [disabled]="isGeneratingKioskLink()"
-                    title="Conectar este dispositivo al Kiosko Biométrico"
-                    class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium cursor-pointer transition disabled:opacity-50">
+                    title="Buscar y reconectar este dispositivo ya registrado"
+                    class="h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white border border-blue-600 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center whitespace-nowrap disabled:opacity-50">
                     Conectar
                   </button>
                   }
                   <button type="button" (click)="toggleKioskDeviceStatus(dev)"
                     title="Bloquear permanentemente el acceso de este dispositivo al sistema"
-                    class="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-[11px] cursor-pointer transition">
+                    class="h-7 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center whitespace-nowrap">
                     Bloquear
                   </button>
                   } @else {
+                  <span
+                    class="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-medium leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                    <span>Bloqueado</span>
+                  </span>
                   <button type="button" (click)="toggleKioskDeviceStatus(dev)"
-                    class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-medium cursor-pointer transition">
+                    class="h-7 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center whitespace-nowrap">
                     Desbloquear
                   </button>
                   <button type="button" (click)="removeKioskDevice(dev)"
-                    class="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-[11px] cursor-pointer transition">
+                    class="h-7 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center whitespace-nowrap">
                     Eliminar
                   </button>
                   }

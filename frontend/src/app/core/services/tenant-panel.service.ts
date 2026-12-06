@@ -665,6 +665,7 @@ export interface KioskAuthorizedDevice {
   nonce: string;
   boundAt: string;
   lastSeenAt: string;
+  disconnectedAt?: string;
   lastIp?: string;
 }
 
@@ -873,6 +874,10 @@ export class TenantPanelService {
     return this.readPersistentValue('piorico_kiosk_terminal_token');
   }
 
+  getStoredKioskDeviceId(): string {
+    return this.readPersistentValue('piorico_kiosk_device_id');
+  }
+
   getLocalKioskDeviceIdentity(): {
     deviceId: string;
     fingerprintHash: string;
@@ -1018,6 +1023,14 @@ export class TenantPanelService {
   }> {
     const headers = new HttpHeaders(this.buildKioskIdentityHeaderMap());
     return this.http.post<any>(`${this.apiUrl}/kiosk/activate-code`, { code }, { headers });
+  }
+
+  autoReconnectKioskDevice(tenantId = ''): Observable<{
+    success: boolean;
+    data: { tenantId: string; kioskToken: string; resolvedDeviceId: string };
+  }> {
+    const headers = new HttpHeaders(this.buildKioskIdentityHeaderMap());
+    return this.http.post<any>(`${this.apiUrl}/kiosk/auto-reconnect`, { tenantId }, { headers });
   }
 
   reconnectKioskDevice(

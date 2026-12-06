@@ -197,6 +197,137 @@ router.post('/kiosk/activate-code', async (req: Request, res: Response): Promise
   }
 });
 
+// POST /api/v1/tenant/kiosk/auto-reconnect - Reconexión automática de terminal YA registrada tras Desbloquear → Conectar en RRHH
+router.post('/kiosk/auto-reconnect', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const deviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
+    const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
+    const legacyFingerprintHash = String(req.headers['x-kiosk-device-fingerprint-legacy'] || '').trim();
+    const platformLabel = String(req.headers['x-kiosk-device-platform'] || '').trim().slice(0, 80);
+    const rawDetectedModel = String(req.headers['x-kiosk-device-model'] || '').trim().slice(0, 80);
+    const detectedModel = rawDetectedModel && rawDetectedModel !== 'K' ? rawDetectedModel : '';
+    const hintTenantId = String(req.body?.tenantId || '').trim();
+
+    if (!deviceId || deviceId.length < 12 || !fingerprintHash || fingerprintHash.length < 12) {
+      res.status(403).json({
+        success: false,
+        code: 'KIOSK_INVALID_DEVICE_HEADERS',
+        message: 'Identificador de dispositivo no válido.',
+      });
+      return;
+    }
+
+    const whereClause = hintTenantId
+      ? { category: 'SYSTEM_SETTINGS', parameterKey: `TENANT_SETTINGS_${hintTenantId}` }
+      : { category: 'SYSTEM_SETTINGS', parameterKey: { startsWith: 'TENANT_SETTINGS_' } };
+
+    let rows = await prisma.legalParameter.findMany({ where: whereClause });
+    if (hintTenantId && rows.length === 0) {
+      rows = await prisma.legalParameter.findMany({
+        where: { category: 'SYSTEM_SETTINGS', parameterKey: { startsWith: 'TENANT_SETTINGS_' } },
+      });
+    }
+
+    for (const r of rows) {
+      const tenantId = r.parameterKey.replace('TENANT_SETTINGS_', '');
+      if (!r.stringValue) continue;
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(r.stringValue);
+      } catch {
+        continue;
+      }
+      if (!parsed || !parsed.kioskDeviceSecret) continue;
+
+      const devices: any[] = Array.isArray(parsed.kioskAuthorizedDevices) ? [...parsed.kioskAuthorizedDevices] : [];
+      const matched = devices.find((d) => d.deviceId === deviceId);
+      if (!matched) continue;
+
+      const fpMatches =
+        matched.fingerprintHash === fingerprintHash ||
+        (!!legacyFingerprintHash && matched.fingerprintHash === legacyFingerprintHash);
+      if (!fpMatches) {
+        res.status(403).json({
+          success: false,
+          code: 'KIOSK_FINGERPRINT_MISMATCH',
+          message: 'La huella física de este equipo no coincide con la terminal autorizada.',
+        });
+        return;
+      }
+
+      if (matched.detectedModel && detectedModel && String(matched.detectedModel).toUpperCase() !== detectedModel.toUpperCase()) {
+        res.status(403).json({
+          success: false,
+          code: 'KIOSK_HARDWARE_MISMATCH',
+          message: 'El modelo de hardware no coincide con la terminal autorizada.',
+        });
+        return;
+      }
+
+      if (matched.status !== 'ACTIVE') {
+        res.status(403).json({
+          success: false,
+          code: 'KIOSK_DEVICE_REVOKED',
+          message: `El dispositivo "${matched.name}" está bloqueado por Administración.`,
+        });
+        return;
+      }
+
+      if (matched.isConnected !== true) {
+        res.status(403).json({
+          success: false,
+          code: 'KIOSK_DEVICE_DISCONNECTED',
+          message: `La terminal "${matched.name}" está desconectada. Pulsa Conectar en RRHH para reanudar sin QR.`,
+        });
+        return;
+      }
+
+      if (!matched.nonce) matched.nonce = crypto.randomBytes(12).toString('hex');
+      if (detectedModel && !matched.detectedModel) {
+        matched.detectedModel = detectedModel;
+        if (!matched.deviceModel) matched.deviceModel = detectedModel;
+      }
+      if (platformLabel) matched.platformLabel = platformLabel;
+      matched.lastSeenAt = new Date().toISOString();
+      delete matched.disconnectedAt;
+
+      await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices }).catch(() => {});
+
+      const kioskToken = jwt.sign(
+        {
+          type: 'KIOSK_TERMINAL',
+          role: 'KIOSK_TERMINAL',
+          tenantId,
+          secret: parsed.kioskDeviceSecret,
+          nonce: matched.nonce,
+          boundDeviceId: matched.deviceId,
+        },
+        config.jwtSecret,
+        { expiresIn: '365d' }
+      );
+
+      res.json({
+        success: true,
+        data: {
+          tenantId,
+          kioskToken,
+          resolvedDeviceId: matched.deviceId,
+        },
+      });
+      return;
+    }
+
+    res.status(404).json({
+      success: false,
+      code: 'KIOSK_DEVICE_NOT_FOUND',
+      message: 'Este equipo aún no está registrado. Solicite un Enlace Único en RRHH.',
+    });
+  } catch (error: any) {
+    console.error('Error al reconectar terminal Kiosko automáticamente:', error);
+    res.status(500).json({ success: false, message: 'Error interno al verificar reconexión automática.' });
+  }
+});
+
 router.use(authenticate);
 
 // Cortafuegos estricto: un token KIOSK_TERMINAL solo puede validar la terminal, cargar datos operativos del kiosko, desbloquear PIN y marcar asistencia
@@ -6857,7 +6988,7 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
         userId: req.user?.id,
         userEmail: req.user?.email || 'system',
         userRole: req.user?.role || 'SYSTEM',
-        action: 'KIOSK_DEVICE_RECONNECT_ISSUED',
+        action: 'KIOSK_DEVICE_RECONNECT_ENABLED',
         resource: 'KIOSK_TERMINAL',
         details: JSON.stringify({ terminalCode: target.id, name: target.name }),
       },
@@ -6868,7 +6999,7 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
 
     res.json({
       success: true,
-      message: `Enlace de reconexión listo para "${target.name}" (${target.id}).`,
+      message: `Buscando "${target.name}" (${target.id}) para reconectar automáticamente.`,
       data: {
         tenantId,
         device: enrichedTarget,
