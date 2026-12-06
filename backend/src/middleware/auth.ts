@@ -154,10 +154,12 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         matchedDevice = reboundTarget;
       }
 
-      // 2) Validación habitual por deviceId (y nonce si el token lo trae)
+      // 2) Validación habitual por deviceId (y nonce si el token lo trae; tolera recarga de PWA con huella física coincidente si el equipo sigue conectado)
       if (!matchedDevice) {
         matchedDevice = devices.find(
-          (d) => d.deviceId === deviceId && (!decoded.nonce || d.nonce === decoded.nonce)
+          (d) =>
+            d.deviceId === deviceId &&
+            (!decoded.nonce || d.nonce === decoded.nonce || (d.status === 'ACTIVE' && d.isConnected === true && fingerprintMatches(d)))
         );
       }
 
@@ -349,16 +351,19 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       fullName: user.fullName,
     };
 
-    // Control de inactividad deslizante: solo expira tras 30 min sin ninguna actividad
+    // Control de inactividad deslizante según configuración de la empresa (default 24h)
     const now = Date.now();
     const lastActivity = userLastActivityMap.get(user.id);
-    const maxInactivityMs = 30 * 60 * 1000; // 30 minutos
+    const tenantCfg = user.tenantId ? await getEffectiveTenantSettings(user.tenantId).catch(() => null) : null;
+    const configuredTimeoutMin = Number(tenantCfg?.sessionTimeoutMinutes);
+    const effectiveTimeoutMin = Number.isFinite(configuredTimeoutMin) && configuredTimeoutMin >= 30 ? configuredTimeoutMin : 1440;
+    const maxInactivityMs = effectiveTimeoutMin * 60 * 1000;
 
     if (lastActivity && (now - lastActivity > maxInactivityMs)) {
       userLastActivityMap.delete(user.id);
       res.status(401).json({
         success: false,
-        message: 'Tu sesión ha expirado por inactividad (30 min). Por favor, ingresa de nuevo.',
+        message: `Tu sesión ha expirado por inactividad (${effectiveTimeoutMin} min). Por favor, ingresa de nuevo.`,
         code: 'TOKEN_EXPIRED',
       });
       return;

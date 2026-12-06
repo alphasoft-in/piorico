@@ -370,7 +370,7 @@ export const DEFAULT_TENANT_SETTINGS: TenantOperationalSettings = {
   employerSealUrl: '',
   payslipFooterText: 'Boleta oficial de remuneraciones emitida de conformidad con el D.S. N° 001-98-TR, R.M. N° 020-2008-TR y D.S. N° 009-2011-TR.',
   autoEmailPayslips: false,
-  sessionTimeoutMinutes: 30,
+  sessionTimeoutMinutes: 1440,
   kioskDeviceSecret: '',
   kioskExitPin: '1234',
   kioskAuthorizedDevices: [],

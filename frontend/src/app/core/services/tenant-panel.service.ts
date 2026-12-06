@@ -716,6 +716,76 @@ export class TenantPanelService {
     return '';
   }
 
+  private openKioskVaultDb(): Promise<IDBDatabase | null> {
+    if (typeof window === 'undefined' || !('indexedDB' in window)) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      try {
+        const req = window.indexedDB.open('piorico_kiosk_vault', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('kv')) {
+            db.createObjectStore('kv');
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  private async writeKioskVaultKey(key: string, value: string | null): Promise<void> {
+    const db = await this.openKioskVaultDb();
+    if (!db) return;
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction('kv', 'readwrite');
+        const store = tx.objectStore('kv');
+        if (value === null) store.delete(key);
+        else store.put(value, key);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); resolve(); };
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  private async readKioskVaultKey(key: string): Promise<string> {
+    const db = await this.openKioskVaultDb();
+    if (!db) return '';
+    return new Promise<string>((resolve) => {
+      try {
+        const tx = db.transaction('kv', 'readonly');
+        const req = tx.objectStore('kv').get(key);
+        req.onsuccess = () => {
+          const val = typeof req.result === 'string' ? req.result.trim() : '';
+          db.close();
+          resolve(val);
+        };
+        req.onerror = () => { db.close(); resolve(''); };
+      } catch {
+        resolve('');
+      }
+    });
+  }
+
+  async restoreKioskPersistenceFromIndexedDb(): Promise<void> {
+    const keys = ['piorico_kiosk_terminal_token', 'piorico_kiosk_device_id', 'piorico_kiosk_tenant_cache', 'piorico_kiosk_live_cache'];
+    for (const key of keys) {
+      const current = this.readPersistentValue(key);
+      if (current) {
+        void this.writeKioskVaultKey(key, current);
+      } else {
+        const stored = await this.readKioskVaultKey(key);
+        if (stored) {
+          this.savePersistentKioskValue(key, stored);
+        }
+      }
+    }
+  }
+
   savePersistentKioskValue(key: string, value: string): void {
     if (typeof window === 'undefined') return;
     try { localStorage.setItem(key, value); } catch {}
@@ -725,6 +795,7 @@ export class TenantPanelService {
         document.cookie = `${key}=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
       }
     } catch {}
+    void this.writeKioskVaultKey(key, value);
   }
 
   removePersistentKioskValue(key: string): void {
@@ -735,6 +806,7 @@ export class TenantPanelService {
         document.cookie = `${key}=; Path=/; Max-Age=0; SameSite=Lax`;
       }
     } catch {}
+    void this.writeKioskVaultKey(key, null);
   }
 
   getStoredKioskTerminalToken(): string {

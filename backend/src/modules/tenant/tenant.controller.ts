@@ -6738,6 +6738,7 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
     modified = true;
 
     // Si un administrador autenticado hace clic en "Conectar" directamente desde la misma tablet/móvil, adoptar su ID y huella V2 estable sin duplicar equipo
+    let nextDevicesList = devices;
     if (req.body?.adoptCurrentDevice === true) {
       const headerDeviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
       const headerFp = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
@@ -6750,11 +6751,16 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
           target.lastSeenAt = new Date().toISOString();
           modified = true;
         }
+        const deduped = devices.filter((d) => d === target || d.deviceId !== headerDeviceId);
+        if (deduped.length !== devices.length) {
+          nextDevicesList = deduped;
+          modified = true;
+        }
       }
     }
 
     const saved = modified
-      ? await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: devices })
+      ? await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: nextDevicesList })
       : settings;
 
     const kioskToken = jwt.sign(

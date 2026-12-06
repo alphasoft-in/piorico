@@ -91,9 +91,9 @@ export class AuthService {
   }
 
   getSessionTimeoutMinutes(): number {
-    if (typeof localStorage === 'undefined') return 30;
+    if (typeof localStorage === 'undefined') return 1440;
     const val = Number(localStorage.getItem('sec_session_timeout'));
-    return (!isNaN(val) && val > 0) ? val : 30;
+    return (!isNaN(val) && val > 0) ? val : 1440;
   }
 
   private getLastStoredActivity(): number {
@@ -190,7 +190,7 @@ export class AuthService {
           },
         });
       }
-    }, 8 * 60 * 1000);
+    }, 5 * 60 * 1000);
   }
 
   /**

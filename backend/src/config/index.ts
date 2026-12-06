@@ -4,7 +4,7 @@ dotenv.config();
 export const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   jwtSecret: process.env.JWT_SECRET || 'super-secret-payroll-saas-jwt-key-peru-2026-rtipiani',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   superAdminEmail: process.env.SUPERADMIN_EMAIL || 'rtipiani@gmail.com',
   storage: {
     endpoint: process.env.AWS_ENDPOINT_URL_S3,

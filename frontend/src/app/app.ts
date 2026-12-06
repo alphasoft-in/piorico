@@ -836,7 +836,7 @@ export class App implements OnInit {
   editAutoEmailPayslips = signal<boolean>(localStorage.getItem('payslip_auto_email') === 'true');
 
   // 5. Seguridad & Sesión
-  editSessionTimeoutMinutes = signal<number>(Number(localStorage.getItem('sec_session_timeout')) || 30);
+  editSessionTimeoutMinutes = signal<number>(Number(localStorage.getItem('sec_session_timeout')) || 1440);
   currentPasswordInput = signal<string>('');
   newPasswordInput = signal<string>('');
   confirmPasswordInput = signal<string>('');
@@ -5890,7 +5890,7 @@ export class App implements OnInit {
       employerSealUrl: this.editEmployerSealUrl(),
       payslipFooterText: this.editPayslipFooterText(),
       autoEmailPayslips: this.editAutoEmailPayslips(),
-      sessionTimeoutMinutes: Number(this.editSessionTimeoutMinutes()) || 30,
+      sessionTimeoutMinutes: Number(this.editSessionTimeoutMinutes()) || 1440,
     }).subscribe({
       next: () => {
         this.isSavingBranding.set(false);
@@ -8791,14 +8791,16 @@ export class App implements OnInit {
     this.initExclusiveKioskTerminal();
   }
 
-  private initExclusiveKioskTerminal(): void {
+  private async initExclusiveKioskTerminal(): Promise<void> {
     if (typeof window === 'undefined') return;
     this.isKioskVerifying.set(true);
     this.kioskAuthErrorCode.set('');
+    await this.tenantPanelService.restoreKioskPersistenceFromIndexedDb();
 
     const params = new URLSearchParams(window.location.search);
     const shortCode = params.get('k');
     if (shortCode && shortCode.trim().length >= 6) {
+      const existingTokenBeforeCode = this.tenantPanelService.getStoredKioskTerminalToken();
       this.auth.clearSessionSilentlyForKiosk();
       window.history.replaceState({}, '', '/kiosko');
       this.tenantPanelService.activateKioskShortCode(shortCode.trim()).subscribe({
@@ -8809,6 +8811,8 @@ export class App implements OnInit {
               this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_device_id', res.data.resolvedDeviceId);
             }
             this.verifyStoredKioskToken();
+          } else if (existingTokenBeforeCode) {
+            this.verifyStoredKioskToken();
           } else {
             this.isKioskVerifying.set(false);
             this.kioskTerminalAuthorized.set(false);
@@ -8817,6 +8821,10 @@ export class App implements OnInit {
           }
         },
         error: (err) => {
+          if (existingTokenBeforeCode && (err.status === 404 || err.status === 0 || err.status >= 500)) {
+            this.verifyStoredKioskToken();
+            return;
+          }
           this.isKioskVerifying.set(false);
           this.kioskAuthErrorCode.set(err.error?.code || 'KIOSK_LINK_EXPIRED');
           this.removeKioskPwaManifest();
@@ -8897,23 +8905,29 @@ export class App implements OnInit {
           errCode === 'KIOSK_SECRET_REVOKED' ||
           errCode === 'KIOSK_NONCE_CONSUMED';
 
-        if ((!navigator.onLine || err.status === 0 || !isExplicitRevocation) && kioskToken) {
+        // Nunca cerrar la sesión de la tablet por caídas temporales de red o reinicios del servidor (0, 500, 502, 503, 504)
+        const isTransientFailure = !isExplicitRevocation && (!navigator.onLine || err.status === 0 || err.status >= 500);
+        if (isTransientFailure && kioskToken) {
           try {
             const cachedRaw = localStorage.getItem('piorico_kiosk_tenant_cache');
-            if (cachedRaw && (!navigator.onLine || err.status === 0)) {
+            if (cachedRaw) {
               this.kioskVerifiedTenant.set(JSON.parse(cachedRaw));
-              const cachedLive = localStorage.getItem('piorico_kiosk_live_cache');
-              if (cachedLive) this.applyKioskLiveData(JSON.parse(cachedLive));
-              this.kioskTerminalAuthorized.set(true);
-              this.injectKioskPwaManifest();
-              this.openAttendanceKiosk();
-              return;
+            } else {
+              this.kioskVerifiedTenant.set({ id: this.currentTenant()?.id || '', businessName: 'Pío Rico', tradeName: 'Pío Rico' });
             }
-          } catch (_) { }
+            const cachedLive = localStorage.getItem('piorico_kiosk_live_cache');
+            if (cachedLive) this.applyKioskLiveData(JSON.parse(cachedLive));
+          } catch (_) {
+            this.kioskVerifiedTenant.set({ id: '', businessName: 'Pío Rico', tradeName: 'Pío Rico' });
+          }
+          this.kioskTerminalAuthorized.set(true);
+          this.injectKioskPwaManifest();
+          this.openAttendanceKiosk();
+          return;
         }
         if (isExplicitRevocation) {
           this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_terminal_token');
-          localStorage.removeItem('piorico_kiosk_tenant_cache');
+          this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_tenant_cache');
         }
         this.kioskAuthErrorCode.set(errCode);
         this.removeKioskPwaManifest();
@@ -8933,7 +8947,7 @@ export class App implements OnInit {
       hardwareSerial: data.hardwareSerial || null,
     };
     this.kioskVerifiedTenant.set(tenantMeta);
-    localStorage.setItem('piorico_kiosk_tenant_cache', JSON.stringify(tenantMeta));
+    this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_tenant_cache', JSON.stringify(tenantMeta));
     if (data.resolvedDeviceId) {
       this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_device_id', data.resolvedDeviceId);
     }
@@ -9101,10 +9115,7 @@ export class App implements OnInit {
       dev.deviceId === localId.deviceId ||
       dev.fingerprintHash === localId.fingerprintHash ||
       dev.fingerprintHash === localId.legacyFingerprintHash;
-    const devOs = (dev.platformLabel || '').split(' - ')[0].trim().toLowerCase();
-    const localOs = (localId.platformLabel || '').split(' - ')[0].trim().toLowerCase();
-    const sameTabletPlatform = !this.isDesktopOrLaptop() && !!devOs && devOs === localOs;
-    const shouldAutoOpenHere = sameIdOrFp || sameTabletPlatform;
+    const shouldAutoOpenHere = sameIdOrFp;
 
     this.isGeneratingKioskLink.set(true);
     this.tenantPanelService.reconnectKioskDevice(tenant.id, dev.deviceId, shouldAutoOpenHere).subscribe({
