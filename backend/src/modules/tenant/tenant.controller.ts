@@ -240,13 +240,35 @@ router.post('/kiosk/auto-reconnect', async (req: Request, res: Response): Promis
       if (!parsed || !parsed.kioskDeviceSecret) continue;
 
       const devices: any[] = Array.isArray(parsed.kioskAuthorizedDevices) ? [...parsed.kioskAuthorizedDevices] : [];
-      const matched = devices.find((d) => d.deviceId === deviceId);
+      const fpMatches = (d: any): boolean =>
+        d.fingerprintHash === fingerprintHash ||
+        (!!legacyFingerprintHash && d.fingerprintHash === legacyFingerprintHash);
+      const modelMatches = (d: any): boolean => {
+        if (!d.detectedModel || !detectedModel) return true;
+        return String(d.detectedModel).toUpperCase() === detectedModel.toUpperCase();
+      };
+
+      let matched = devices.find((d) => d.deviceId === deviceId);
+      if (!matched) {
+        // Si cambió de navegador/PWA (nuevo deviceId), permitir reconexión solo si Administración está buscando activamente ese hardware exacto (huella + modelo)
+        const searchCandidates = devices.filter(
+          (d) =>
+            d.status === 'ACTIVE' &&
+            d.isConnected === true &&
+            !!d.disconnectedAt &&
+            fpMatches(d) &&
+            !!d.detectedModel &&
+            !!detectedModel &&
+            String(d.detectedModel).toUpperCase() === detectedModel.toUpperCase()
+        );
+        if (searchCandidates.length === 1) {
+          matched = searchCandidates[0];
+          matched.deviceId = deviceId;
+        }
+      }
       if (!matched) continue;
 
-      const fpMatches =
-        matched.fingerprintHash === fingerprintHash ||
-        (!!legacyFingerprintHash && matched.fingerprintHash === legacyFingerprintHash);
-      if (!fpMatches) {
+      if (!fpMatches(matched)) {
         res.status(403).json({
           success: false,
           code: 'KIOSK_FINGERPRINT_MISMATCH',
@@ -255,7 +277,7 @@ router.post('/kiosk/auto-reconnect', async (req: Request, res: Response): Promis
         return;
       }
 
-      if (matched.detectedModel && detectedModel && String(matched.detectedModel).toUpperCase() !== detectedModel.toUpperCase()) {
+      if (!modelMatches(matched)) {
         res.status(403).json({
           success: false,
           code: 'KIOSK_HARDWARE_MISMATCH',

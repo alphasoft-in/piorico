@@ -1834,6 +1834,7 @@ export class App implements OnInit {
   private kioskProvisionTrackedReconnectDeviceId: string | null = null;
   private kioskAutoReconnectTimer: any = null;
   private isTryingKioskAutoReconnect = false;
+  private kioskAutoReconnectSub: any = null;
   kioskCustomPinInput = signal<string>('1234');
   kioskSupervisorUnlocked = signal<boolean>(false);
   kioskSuspended = signal<boolean>(false);
@@ -8824,6 +8825,10 @@ export class App implements OnInit {
   }
 
   retryKioskTerminalConnection(): void {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then((reg) => reg?.update().catch(() => {})).catch(() => {});
+    }
+    this.kioskAuthErrorCode.set('');
     this.initExclusiveKioskTerminal();
   }
 
@@ -8890,14 +8895,7 @@ export class App implements OnInit {
     const hasAdminSession = this.auth.isAuthenticated();
 
     if (!kioskToken && !hasAdminSession) {
-      if (this.tenantPanelService.getStoredKioskDeviceId()) {
-        this.attemptSilentKioskAutoReconnect(false);
-        return;
-      }
-      this.isKioskVerifying.set(false);
-      this.kioskTerminalAuthorized.set(false);
-      this.removeKioskPwaManifest();
-      this.kioskLockReason.set('Este dispositivo aún no tiene credenciales activas en este navegador. Inicia sesión una vez en el Portal RRHH y genera un Enlace Único para vincular esta tablet.');
+      this.attemptSilentKioskAutoReconnect(false);
       return;
     }
 
@@ -8971,6 +8969,10 @@ export class App implements OnInit {
         }
         if (isExplicitRevocation) {
           this.tenantPanelService.removePersistentKioskValue('piorico_kiosk_terminal_token');
+          if (errCode === 'KIOSK_NONCE_CONSUMED' || errCode === 'KIOSK_SECRET_REVOKED') {
+            this.attemptSilentKioskAutoReconnect(false);
+            return;
+          }
         }
         this.kioskAuthErrorCode.set(errCode);
         this.removeKioskPwaManifest();
@@ -8997,8 +8999,7 @@ export class App implements OnInit {
     this.stopKioskAutoReconnectWatch();
     if (!this.isKioskStandaloneRoute() || this.isAttendanceKioskOpen()) return;
     const code = this.kioskAuthErrorCode();
-    if (code === 'KIOSK_FINGERPRINT_MISMATCH' || code === 'KIOSK_HARDWARE_MISMATCH' || code === 'KIOSK_DEVICE_NOT_FOUND') return;
-    if (!this.tenantPanelService.getStoredKioskDeviceId()) return;
+    if (code === 'KIOSK_FINGERPRINT_MISMATCH' || code === 'KIOSK_HARDWARE_MISMATCH') return;
 
     this.kioskAutoReconnectTimer = setInterval(() => {
       if (!this.isKioskStandaloneRoute() || this.isAttendanceKioskOpen() || this.kioskTerminalAuthorized()) {
@@ -9007,7 +9008,7 @@ export class App implements OnInit {
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       this.attemptSilentKioskAutoReconnect(true);
-    }, 6000);
+    }, 5000);
   }
 
   private stopKioskAutoReconnectWatch(): void {
@@ -9015,15 +9016,25 @@ export class App implements OnInit {
       clearInterval(this.kioskAutoReconnectTimer);
       this.kioskAutoReconnectTimer = null;
     }
+    if (this.kioskAutoReconnectSub) {
+      try { this.kioskAutoReconnectSub.unsubscribe(); } catch {}
+      this.kioskAutoReconnectSub = null;
+    }
+    this.isTryingKioskAutoReconnect = false;
   }
 
   private attemptSilentKioskAutoReconnect(background: boolean): void {
-    if (this.isTryingKioskAutoReconnect) return;
+    if (background && this.isTryingKioskAutoReconnect) return;
+    if (!background && this.kioskAutoReconnectSub) {
+      try { this.kioskAutoReconnectSub.unsubscribe(); } catch {}
+      this.kioskAutoReconnectSub = null;
+    }
     this.isTryingKioskAutoReconnect = true;
     const tenantHint = this.getLastKnownKioskTenantId();
-    this.tenantPanelService.autoReconnectKioskDevice(tenantHint).subscribe({
+    this.kioskAutoReconnectSub = this.tenantPanelService.autoReconnectKioskDevice(tenantHint).subscribe({
       next: (res) => {
         this.isTryingKioskAutoReconnect = false;
+        this.kioskAutoReconnectSub = null;
         if (res.success && res.data?.kioskToken) {
           this.stopKioskAutoReconnectWatch();
           this.tenantPanelService.savePersistentKioskValue('piorico_kiosk_terminal_token', res.data.kioskToken);
@@ -9038,6 +9049,7 @@ export class App implements OnInit {
       },
       error: (err) => {
         this.isTryingKioskAutoReconnect = false;
+        this.kioskAutoReconnectSub = null;
         const errCode = String(err?.error?.code || '');
         if (!background) {
           this.isKioskVerifying.set(false);
@@ -9045,8 +9057,9 @@ export class App implements OnInit {
           this.removeKioskPwaManifest();
           this.kioskAuthErrorCode.set(errCode);
           this.kioskLockReason.set(
-            err?.error?.message ||
-            'Este dispositivo aún no tiene credenciales activas en este navegador. Inicia sesión una vez en el Portal RRHH y genera un Enlace Único para vincular esta tablet.'
+            errCode === 'KIOSK_DEVICE_NOT_FOUND'
+              ? 'Este dispositivo aún no está vinculado. Inicia sesión en RRHH → Asistencia → Vincular Tablet / Móvil para autorizarlo.'
+              : (err?.error?.message || 'Terminal temporalmente desconectada. Pulsa "Reintentar Conexión" tras habilitarla en RRHH.')
           );
           if (errCode === 'KIOSK_DEVICE_REVOKED' || errCode === 'KIOSK_DEVICE_DISCONNECTED') {
             this.startKioskAutoReconnectWatch();
