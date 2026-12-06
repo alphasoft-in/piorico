@@ -995,6 +995,7 @@ export class TenantPanelService {
     data: {
       tenantId: string;
       kioskToken: string;
+      nonce?: string;
       shortCode?: string;
       activationPath: string;
       exitPin: string;

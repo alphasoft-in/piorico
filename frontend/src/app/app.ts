@@ -1828,6 +1828,10 @@ export class App implements OnInit {
   editingKioskDeviceSerial = signal<string>('');
   kioskProvisionLastSyncLabel = signal<string>('');
   private kioskProvisionPollTimer: any = null;
+  private kioskProvisionPollTicks = 0;
+  private kioskProvisionTrackedPendingNonce: string | null = null;
+  private kioskProvisionTrackedPendingCode: string | null = null;
+  private kioskProvisionTrackedReconnectDeviceId: string | null = null;
   kioskCustomPinInput = signal<string>('1234');
   kioskSupervisorUnlocked = signal<boolean>(false);
   kioskSuspended = signal<boolean>(false);
@@ -8998,9 +9002,7 @@ export class App implements OnInit {
     if (!tenant) return;
     this.isKioskProvisionModalOpen.set(true);
     this.isLoadingKioskProvision.set(true);
-    this.kioskProvisionUrl.set('');
-    this.kioskProvisionQrDataUrl.set(null);
-    this.kioskProvisionLabel.set('');
+    this.clearKioskProvisionQrBox();
     this.kioskDeviceNameInput.set('');
     this.kioskDeviceModelInput.set('');
     this.kioskHardwareSerialInput.set('');
@@ -9008,22 +9010,39 @@ export class App implements OnInit {
 
     this.fetchKioskDevices(tenant.id, false);
     this.stopKioskProvisionPoll();
+    this.kioskProvisionPollTicks = 0;
     this.kioskProvisionPollTimer = setInterval(() => {
       if (!this.isKioskProvisionModalOpen()) {
         this.stopKioskProvisionPoll();
+        return;
+      }
+      this.kioskProvisionPollTicks++;
+      const hasOpenQr = !!this.kioskProvisionUrl();
+      // Cuando hay un QR abierto esperando vinculación, consultar cada 3s; en reposo cada 9s
+      if (!hasOpenQr && this.kioskProvisionPollTicks % 3 !== 0) {
         return;
       }
       const activeTenantId = this.currentTenant()?.id;
       if (activeTenantId && !this.editingKioskDeviceId()) {
         this.fetchKioskDevices(activeTenantId, true);
       }
-    }, 10000);
+    }, 3000);
   }
 
   closeKioskProvisionModal(): void {
     this.stopKioskProvisionPoll();
+    this.clearKioskProvisionQrBox();
     this.editingKioskDeviceId.set(null);
     this.isKioskProvisionModalOpen.set(false);
+  }
+
+  private clearKioskProvisionQrBox(): void {
+    this.kioskProvisionUrl.set('');
+    this.kioskProvisionQrDataUrl.set(null);
+    this.kioskProvisionLabel.set('');
+    this.kioskProvisionTrackedPendingNonce = null;
+    this.kioskProvisionTrackedPendingCode = null;
+    this.kioskProvisionTrackedReconnectDeviceId = null;
   }
 
   private stopKioskProvisionPoll(): void {
@@ -9038,14 +9057,37 @@ export class App implements OnInit {
       next: (res) => {
         if (!silent) this.isLoadingKioskProvision.set(false);
         if (res.success && res.data) {
-          this.kioskAuthorizedDevices.set(res.data.devices || []);
+          const devices = res.data.devices || [];
+          const pending = res.data.pendingEnrollments || [];
+          this.kioskAuthorizedDevices.set(devices);
           this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
-          this.kioskPendingEnrollments.set(res.data.pendingEnrollments || []);
+          this.kioskPendingEnrollments.set(pending);
           this.kioskCustomPinInput.set(res.data.exitPin || '1234');
           const now = new Date();
           this.kioskProvisionLastSyncLabel.set(
             `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
           );
+
+          // Auto-ocultar la tarjeta de QR/enlace apenas el equipo complete su vinculación o reconexión
+          if (this.kioskProvisionUrl()) {
+            if (this.kioskProvisionTrackedPendingNonce || this.kioskProvisionTrackedPendingCode) {
+              const stillPending = pending.some(
+                (p) =>
+                  (this.kioskProvisionTrackedPendingNonce && p.nonce === this.kioskProvisionTrackedPendingNonce) ||
+                  (this.kioskProvisionTrackedPendingCode && p.shortCode === this.kioskProvisionTrackedPendingCode)
+              );
+              if (!stillPending) {
+                this.clearKioskProvisionQrBox();
+                this.showToast('Dispositivo vinculado y conectado correctamente.', 'success');
+              }
+            } else if (this.kioskProvisionTrackedReconnectDeviceId) {
+              const matched = devices.find((d) => d.deviceId === this.kioskProvisionTrackedReconnectDeviceId);
+              if (matched && this.isKioskDeviceOnlineNow(matched)) {
+                this.clearKioskProvisionQrBox();
+                this.showToast(`Dispositivo "${matched.name}" conectado correctamente.`, 'success');
+              }
+            }
+          }
         }
       },
       error: (err) => {
@@ -9109,6 +9151,9 @@ export class App implements OnInit {
           const fullUrl = `${origin}${res.data.activationPath}`;
           const modelText = res.data.deviceModel ? ` · ${res.data.deviceModel}` : '';
           const snText = res.data.hardwareSerial ? ` · S/N: ${res.data.hardwareSerial}` : '';
+          this.kioskProvisionTrackedPendingNonce = res.data.nonce || null;
+          this.kioskProvisionTrackedPendingCode = res.data.shortCode || null;
+          this.kioskProvisionTrackedReconnectDeviceId = null;
           this.kioskProvisionLabel.set(`Nueva solicitud: ${res.data.deviceName}${modelText}${snText}`);
           this.kioskProvisionUrl.set(fullUrl);
           this.updateKioskProvisionQr(fullUrl);
@@ -9137,6 +9182,9 @@ export class App implements OnInit {
     const fullUrl = `${window.location.origin}/kiosko?k=${pending.shortCode}`;
     const modelText = pending.deviceModel ? ` · ${pending.deviceModel}` : '';
     const snText = pending.hardwareSerial ? ` · S/N: ${pending.hardwareSerial}` : '';
+    this.kioskProvisionTrackedPendingNonce = pending.nonce || null;
+    this.kioskProvisionTrackedPendingCode = pending.shortCode || null;
+    this.kioskProvisionTrackedReconnectDeviceId = null;
     this.kioskProvisionLabel.set(`Solicitud pendiente: ${pending.name}${modelText}${snText}`);
     this.kioskProvisionUrl.set(fullUrl);
     this.updateKioskProvisionQr(fullUrl);
@@ -9150,10 +9198,8 @@ export class App implements OnInit {
         if (res.success && res.data) {
           this.kioskPendingEnrollments.set(res.data.pendingEnrollments || []);
           this.kioskPendingInviteCount.set(res.data.pendingCount || 0);
-          if (nonce === 'ALL') {
-            this.kioskProvisionUrl.set('');
-            this.kioskProvisionQrDataUrl.set(null);
-            this.kioskProvisionLabel.set('');
+          if (nonce === 'ALL' || nonce === this.kioskProvisionTrackedPendingNonce) {
+            this.clearKioskProvisionQrBox();
           }
           this.showToast(res.message || 'Solicitud eliminada.', 'info');
         }
@@ -9246,6 +9292,9 @@ export class App implements OnInit {
             return;
           }
 
+          this.kioskProvisionTrackedPendingNonce = null;
+          this.kioskProvisionTrackedPendingCode = null;
+          this.kioskProvisionTrackedReconnectDeviceId = dev.deviceId;
           this.kioskProvisionLabel.set(`Reconexión directa: ${dev.id} · ${dev.name}`);
           this.kioskProvisionUrl.set(fullUrl);
           this.updateKioskProvisionQr(fullUrl);
