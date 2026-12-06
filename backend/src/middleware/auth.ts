@@ -82,6 +82,8 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
       const legacyFingerprintHash = String(req.headers['x-kiosk-device-fingerprint-legacy'] || '').trim();
       const platformLabel = String(req.headers['x-kiosk-device-platform'] || 'Tablet / Móvil').trim().slice(0, 80);
+      const rawDetectedModel = String(req.headers['x-kiosk-device-model'] || '').trim().slice(0, 80);
+      const detectedModel = rawDetectedModel && rawDetectedModel !== 'K' ? rawDetectedModel : '';
 
       if (!deviceId || deviceId.length < 12 || !fingerprintHash || fingerprintHash.length < 12) {
         res.status(403).json({
@@ -108,6 +110,11 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       const fingerprintMatches = (dev: KioskAuthorizedDevice): boolean =>
         dev.fingerprintHash === fingerprintHash ||
         (!!legacyFingerprintHash && dev.fingerprintHash === legacyFingerprintHash);
+
+      const hardwareModelMatches = (dev: KioskAuthorizedDevice): boolean => {
+        if (!dev.detectedModel || !detectedModel) return true;
+        return dev.detectedModel.toUpperCase() === detectedModel.toUpperCase();
+      };
 
       let matchedDevice: KioskAuthorizedDevice | undefined;
       let devicesDirty = false;
@@ -139,16 +146,22 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           });
           return;
         }
-        if (!fingerprintMatches(reboundTarget)) {
+        if (!fingerprintMatches(reboundTarget) || !hardwareModelMatches(reboundTarget)) {
+          const isModelMismatch = fingerprintMatches(reboundTarget) && !hardwareModelMatches(reboundTarget);
           res.status(403).json({
             success: false,
-            code: 'KIOSK_FINGERPRINT_MISMATCH',
+            code: isModelMismatch ? 'KIOSK_HARDWARE_MISMATCH' : 'KIOSK_FINGERPRINT_MISMATCH',
             message: `Este enlace de reconexión pertenece exclusivamente al equipo ${reboundTarget.id} (${reboundTarget.name}). Para otro dispositivo genere un enlace nuevo.`,
           });
           return;
         }
         if (reboundTarget.deviceId !== deviceId) {
           reboundTarget.deviceId = deviceId;
+          devicesDirty = true;
+        }
+        if (detectedModel && !reboundTarget.detectedModel) {
+          reboundTarget.detectedModel = detectedModel;
+          if (!reboundTarget.deviceModel) reboundTarget.deviceModel = detectedModel;
           devicesDirty = true;
         }
         matchedDevice = reboundTarget;
@@ -185,6 +198,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           });
           return;
         }
+        if (!hardwareModelMatches(matchedDevice)) {
+          res.status(403).json({
+            success: false,
+            code: 'KIOSK_HARDWARE_MISMATCH',
+            message: 'Dispositivo no reconocido: el modelo de hardware no coincide con el equipo autorizado.',
+          });
+          return;
+        }
 
         if (matchedDevice.isConnected === false && !decoded.boundDeviceId) {
           res.status(403).json({
@@ -205,10 +226,19 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           if (platformLabel) matchedDevice.platformLabel = platformLabel;
           devicesDirty = true;
         }
+        if (detectedModel && !matchedDevice.detectedModel) {
+          matchedDevice.detectedModel = detectedModel;
+          if (!matchedDevice.deviceModel) matchedDevice.deviceModel = detectedModel;
+          devicesDirty = true;
+        }
 
-        // Actualizar última conexión si pasaron más de 2 minutos o cambió algún metadato
+        // Actualizar última conexión cada 25s para reflejar estado En línea / Sin señal real en RRHH
         const lastSeenMs = new Date(matchedDevice.lastSeenAt || 0).getTime();
-        if (devicesDirty || Date.now() - lastSeenMs > 2 * 60 * 1000) {
+        if (matchedDevice.disconnectedAt) {
+          delete matchedDevice.disconnectedAt;
+          devicesDirty = true;
+        }
+        if (devicesDirty || Date.now() - lastSeenMs > 25 * 1000) {
           matchedDevice.lastSeenAt = nowIso;
           if (clientIp) matchedDevice.lastIp = clientIp;
           await saveTenantOperationalSettings(tenant.id, { kioskAuthorizedDevices: devices }).catch(() => {});
@@ -255,13 +285,33 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
           return;
         }
 
-        // Consumir nonce (enlace de un solo uso) y amarrar dispositivo + huella de hardware
+        // Bloqueo anti-clonación: impedir que otro equipo robe o duplique un N° de Serie ya asignado a otra terminal
+        const cleanSerialNorm = (pendingEntry.hardwareSerial || '').trim().toUpperCase();
+        if (cleanSerialNorm) {
+          const serialOwner = devices.find(
+            (d) =>
+              d.deviceId !== deviceId &&
+              (d.hardwareSerial || '').trim().toUpperCase() === cleanSerialNorm
+          );
+          if (serialOwner) {
+            res.status(403).json({
+              success: false,
+              code: 'KIOSK_SERIAL_CONFLICT',
+              message: `El N° de Serie "${pendingEntry.hardwareSerial}" ya está vinculado al equipo "${serialOwner.name}". Use Reconectar en el equipo original.`,
+            });
+            return;
+          }
+        }
+
+        // Consumir nonce (enlace de un solo uso) y amarrar dispositivo + modelo + huella de hardware
         const cleanSerialId = pendingEntry.hardwareSerial
           ? pendingEntry.hardwareSerial.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20)
           : '';
         const newDevice: KioskAuthorizedDevice = {
           id: cleanSerialId || `KSK-${deviceId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
           name: pendingEntry.name || 'Tablet / Móvil Kiosko',
+          deviceModel: pendingEntry.deviceModel || detectedModel || undefined,
+          detectedModel: detectedModel || undefined,
           hardwareSerial: pendingEntry.hardwareSerial || undefined,
           deviceId,
           fingerprintHash,
@@ -295,6 +345,8 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
             details: JSON.stringify({
               terminalCode: newDevice.id,
               name: newDevice.name,
+              deviceModel: newDevice.deviceModel,
+              detectedModel: newDevice.detectedModel,
               hardwareSerial: newDevice.hardwareSerial,
               platformLabel: newDevice.platformLabel,
               lastIp: clientIp,

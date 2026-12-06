@@ -15310,8 +15310,8 @@
       <!-- Header limpio coherente con el sistema -->
       <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 mb-3 shrink-0">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div class="text-blue-600 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                 d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
             </svg>
@@ -15321,7 +15321,7 @@
             <p class="text-[11px] text-slate-400">Enlace único de vinculación o reconexión directa por dispositivo</p>
           </div>
         </div>
-        <button type="button" (click)="isKioskProvisionModalOpen.set(false)"
+        <button type="button" (click)="closeKioskProvisionModal()"
           class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer">
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -15335,15 +15335,21 @@
         } @else {
         <!-- Nuevo dispositivo -->
         <div class="space-y-2.5">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
-              <label class="block text-[11px] font-medium text-slate-600 mb-1">Nombre / Sede</label>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Nombre del Dispositivo <span class="text-rose-500">*</span></label>
               <input type="text" [ngModel]="kioskDeviceNameInput()" (ngModelChange)="kioskDeviceNameInput.set($event)"
                 placeholder="Ej. Tablet Caja 1"
                 class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none transition">
             </div>
             <div>
-              <label class="block text-[11px] font-medium text-slate-600 mb-1">N° Serie (Opcional)</label>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Modelo del Equipo <span class="text-rose-500">*</span></label>
+              <input type="text" [ngModel]="kioskDeviceModelInput()" (ngModelChange)="kioskDeviceModelInput.set($event)"
+                placeholder="Ej. Samsung Tab A9"
+                class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none transition">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">N° de Serie <span class="text-rose-500">*</span></label>
               <input type="text" [ngModel]="kioskHardwareSerialInput()"
                 (ngModelChange)="kioskHardwareSerialInput.set($event)" placeholder="Ej. SN-R52X8042K"
                 class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:border-blue-500 outline-none transition">
@@ -15374,6 +15380,9 @@
                 class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200/70 text-[11px]">
                 <div class="min-w-0">
                   <span class="font-medium text-slate-800 truncate">{{ p.name }}</span>
+                  @if (p.deviceModel) {
+                  <span class="ml-1.5 text-slate-600">· {{ p.deviceModel }}</span>
+                  }
                   @if (p.hardwareSerial) {
                   <span class="ml-1.5 font-mono text-slate-600">· S/N: {{ p.hardwareSerial }}</span>
                   }
@@ -15437,8 +15446,13 @@
 
         <!-- Lista de equipos vinculados -->
         <div class="border-t border-slate-100 pt-3 space-y-2">
-          <div class="text-xs font-medium text-slate-700">
-            Equipos Vinculados ({{ kioskAuthorizedDevices().length }})
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-medium text-slate-700">
+              Equipos Vinculados ({{ kioskAuthorizedDevices().length }})
+            </div>
+            @if (kioskProvisionLastSyncLabel()) {
+            <span class="text-[10px] text-slate-400">Estado en vivo · {{ kioskProvisionLastSyncLabel() }}</span>
+            }
           </div>
 
           @if (kioskAuthorizedDevices().length === 0) {
@@ -15447,17 +15461,22 @@
             Sin equipos vinculados todavía.
           </div>
           } @else {
-          <div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+          <div class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
             @for (dev of kioskAuthorizedDevices(); track dev.deviceId) {
             <div class="px-3 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 space-y-2">
               @if (editingKioskDeviceId() === dev.deviceId) {
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input type="text" [ngModel]="editingKioskDeviceName()"
-                  (ngModelChange)="editingKioskDeviceName.set($event)" placeholder="Nombre / Sede"
-                  class="flex-1 min-w-[130px] px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 outline-none focus:border-blue-500">
+                  (ngModelChange)="editingKioskDeviceName.set($event)" placeholder="Nombre del dispositivo"
+                  class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 outline-none focus:border-blue-500">
+                <input type="text" [ngModel]="editingKioskDeviceModel()"
+                  (ngModelChange)="editingKioskDeviceModel.set($event)" placeholder="Modelo (ej. Samsung Tab A9)"
+                  class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 outline-none focus:border-blue-500">
                 <input type="text" [ngModel]="editingKioskDeviceSerial()"
-                  (ngModelChange)="editingKioskDeviceSerial.set($event)" placeholder="N° Serie físico (ej. HA2HQ825)"
-                  class="flex-1 min-w-[130px] px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 outline-none focus:border-blue-500">
+                  (ngModelChange)="editingKioskDeviceSerial.set($event)" placeholder="N° Serie físico"
+                  class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 outline-none focus:border-blue-500">
+              </div>
+              <div class="flex items-center justify-end gap-2">
                 <button type="button" (click)="saveEditKioskDevice(dev)"
                   class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-medium cursor-pointer">
                   Guardar
@@ -15476,7 +15495,12 @@
                       {{ dev.hardwareSerial || dev.id }}
                     </span>
                     <span class="text-xs font-medium text-slate-800 truncate">{{ dev.name }}</span>
-                    <button type="button" (click)="startEditKioskDevice(dev)" title="Editar nombre o N° de Serie real"
+                    @if (dev.deviceModel || dev.detectedModel) {
+                    <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200/80">
+                      {{ dev.deviceModel || dev.detectedModel }}
+                    </span>
+                    }
+                    <button type="button" (click)="startEditKioskDevice(dev)" title="Editar nombre, modelo o N° de Serie real"
                       class="p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer transition">
                       <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -15491,19 +15515,28 @@
                     }
                   </div>
                   <div class="text-[11px] text-slate-400 mt-0.5 truncate">
-                    {{ dev.platformLabel }}@if (!dev.hardwareSerial) { · Sin N° Serie registrado}
+                    {{ dev.platformLabel }} · Últ. señal: {{ formatKioskLastSeenLabel(dev) }}@if (!dev.hardwareSerial) { · <span class="text-amber-600 font-medium">Sin N° Serie</span>}@if (!dev.deviceModel && !dev.detectedModel) { · <span class="text-amber-600 font-medium">Sin modelo</span>}
                   </div>
                 </div>
 
                 <div class="flex items-center gap-1 shrink-0">
                   @if (dev.status === 'ACTIVE') {
                   @if (dev.isConnected !== false) {
+                  @if (isKioskDeviceOnlineNow(dev)) {
                   <button type="button" (click)="reconnectKioskDevice(dev)" [disabled]="isGeneratingKioskLink()"
-                    title="Dispositivo conectado · Clic para abrir Kiosko o ver QR"
+                    [title]="'Terminal activa (' + formatKioskLastSeenLabel(dev) + ') · Clic para reconectar o ver QR'"
                     class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-medium cursor-pointer transition inline-flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    <span>Conectado</span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>En línea</span>
                   </button>
+                  } @else {
+                  <button type="button" (click)="reconnectKioskDevice(dev)" [disabled]="isGeneratingKioskLink()"
+                    [title]="'Terminal autorizada sin señal reciente (' + formatKioskLastSeenLabel(dev) + ') · Clic para ver QR o reconectar'"
+                    class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-medium cursor-pointer transition inline-flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    <span>Sin señal</span>
+                  </button>
+                  }
                   <button type="button" (click)="disconnectKioskDevice(dev)"
                     title="Desconectar sesión activa de este equipo sin bloquearlo"
                     class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] cursor-pointer transition">

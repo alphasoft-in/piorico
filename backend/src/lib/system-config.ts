@@ -257,6 +257,8 @@ export function requireModuleAccess(moduleId: string, minLevel: 'TOTAL' | 'READ'
 export interface KioskAuthorizedDevice {
   id: string;
   name: string;
+  deviceModel?: string;
+  detectedModel?: string;
   hardwareSerial?: string;
   deviceId: string;
   fingerprintHash: string;
@@ -267,6 +269,7 @@ export interface KioskAuthorizedDevice {
   reconnectCode?: string;
   boundAt: string;
   lastSeenAt: string;
+  disconnectedAt?: string;
   lastIp?: string;
 }
 
@@ -274,6 +277,7 @@ export interface KioskPendingEnrollment {
   nonce: string;
   shortCode?: string;
   name: string;
+  deviceModel?: string;
   hardwareSerial?: string;
   createdAt: string;
   expiresAt: string;

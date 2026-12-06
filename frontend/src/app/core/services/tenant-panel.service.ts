@@ -652,12 +652,16 @@ export interface AttendanceResponse {
 export interface KioskAuthorizedDevice {
   id: string;
   name: string;
+  deviceModel?: string;
+  detectedModel?: string;
   hardwareSerial?: string;
   deviceId: string;
   fingerprintHash: string;
   platformLabel: string;
   status: 'ACTIVE' | 'REVOKED';
   isConnected?: boolean;
+  isOnlineNow?: boolean;
+  lastSeenSeconds?: number | null;
   nonce: string;
   boundAt: string;
   lastSeenAt: string;
@@ -668,6 +672,7 @@ export interface KioskPendingEnrollment {
   nonce: string;
   shortCode?: string;
   name: string;
+  deviceModel?: string;
   hardwareSerial?: string;
   createdAt: string;
   expiresAt: string;
@@ -772,7 +777,13 @@ export class TenantPanelService {
   }
 
   async restoreKioskPersistenceFromIndexedDb(): Promise<void> {
-    const keys = ['piorico_kiosk_terminal_token', 'piorico_kiosk_device_id', 'piorico_kiosk_tenant_cache', 'piorico_kiosk_live_cache'];
+    const keys = [
+      'piorico_kiosk_terminal_token',
+      'piorico_kiosk_device_id',
+      'piorico_kiosk_hw_model',
+      'piorico_kiosk_tenant_cache',
+      'piorico_kiosk_live_cache',
+    ];
     for (const key of keys) {
       const current = this.readPersistentValue(key);
       if (current) {
@@ -784,6 +795,55 @@ export class TenantPanelService {
         }
       }
     }
+    await this.detectAndCacheKioskHardwareModel();
+  }
+
+  private extractModelFromUserAgent(): string {
+    if (typeof navigator === 'undefined') return '';
+    const ua = navigator.userAgent || '';
+    const androidMatch = ua.match(/Android\s+[^;]+;\s*([^;)]+?)\s*(?:Build\/|\))/i);
+    if (androidMatch?.[1]) {
+      const candidate = androidMatch[1].trim();
+      if (candidate && candidate !== 'K' && candidate.length >= 2) {
+        return candidate.slice(0, 80);
+      }
+    }
+    if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)) return 'Apple iPad';
+    if (/iPhone/i.test(ua)) return 'Apple iPhone';
+    if (/Windows/i.test(ua)) return 'PC Windows';
+    if (/Macintosh/i.test(ua)) return 'Mac';
+    return '';
+  }
+
+  async detectAndCacheKioskHardwareModel(): Promise<string> {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return '';
+    const cached = this.readPersistentValue('piorico_kiosk_hw_model');
+    if (cached && cached !== 'K') return cached;
+
+    try {
+      const uaData = (navigator as any).userAgentData;
+      if (uaData && typeof uaData.getHighEntropyValues === 'function') {
+        const vals = await uaData.getHighEntropyValues(['model']);
+        const rawModel = String(vals?.model || '').trim().slice(0, 80);
+        if (rawModel && rawModel !== 'K') {
+          this.savePersistentKioskValue('piorico_kiosk_hw_model', rawModel);
+          return rawModel;
+        }
+      }
+    } catch {}
+
+    const uaFallback = this.extractModelFromUserAgent();
+    if (uaFallback) {
+      this.savePersistentKioskValue('piorico_kiosk_hw_model', uaFallback);
+      return uaFallback;
+    }
+    return '';
+  }
+
+  getCachedKioskHardwareModel(): string {
+    const cached = this.readPersistentValue('piorico_kiosk_hw_model');
+    if (cached && cached !== 'K') return cached;
+    return this.extractModelFromUserAgent();
   }
 
   savePersistentKioskValue(key: string, value: string): void {
@@ -818,9 +878,10 @@ export class TenantPanelService {
     fingerprintHash: string;
     legacyFingerprintHash: string;
     platformLabel: string;
+    deviceModel: string;
   } {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-      return { deviceId: '', fingerprintHash: '', legacyFingerprintHash: '', platformLabel: 'Desconocido' };
+      return { deviceId: '', fingerprintHash: '', legacyFingerprintHash: '', platformLabel: 'Desconocido', deviceModel: '' };
     }
     let deviceId = this.readPersistentValue('piorico_kiosk_device_id');
     if (!deviceId || deviceId.length < 12) {
@@ -868,8 +929,20 @@ export class TenantPanelService {
       this.hashStringHex(legacySignature.split('').reverse().join(''), 0xdeadbeef);
 
     const platformLabel = `${osFamily} - ${minDim}x${maxDim}`.replace(/[^\x20-\x7E]/g, '');
+    const deviceModel = this.getCachedKioskHardwareModel().replace(/[^\x20-\x7E]/g, '').slice(0, 80);
 
-    return { deviceId, fingerprintHash, legacyFingerprintHash, platformLabel };
+    return { deviceId, fingerprintHash, legacyFingerprintHash, platformLabel, deviceModel };
+  }
+
+  private buildKioskIdentityHeaderMap(): Record<string, string> {
+    const identity = this.getLocalKioskDeviceIdentity();
+    const map: Record<string, string> = {};
+    if (identity.deviceId) map['X-Kiosk-Device-Id'] = identity.deviceId;
+    if (identity.fingerprintHash) map['X-Kiosk-Device-Fingerprint'] = identity.fingerprintHash;
+    if (identity.legacyFingerprintHash) map['X-Kiosk-Device-Fingerprint-Legacy'] = identity.legacyFingerprintHash;
+    if (identity.platformLabel) map['X-Kiosk-Device-Platform'] = identity.platformLabel;
+    if (identity.deviceModel) map['X-Kiosk-Device-Model'] = identity.deviceModel;
+    return map;
   }
 
   private getHeaders(tenantId: string): HttpHeaders {
@@ -895,11 +968,7 @@ export class TenantPanelService {
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
     if (usingKioskToken) {
-      const identity = this.getLocalKioskDeviceIdentity();
-      if (identity.deviceId) headers['X-Kiosk-Device-Id'] = identity.deviceId;
-      if (identity.fingerprintHash) headers['X-Kiosk-Device-Fingerprint'] = identity.fingerprintHash;
-      if (identity.legacyFingerprintHash) headers['X-Kiosk-Device-Fingerprint-Legacy'] = identity.legacyFingerprintHash;
-      if (identity.platformLabel) headers['X-Kiosk-Device-Platform'] = identity.platformLabel;
+      Object.assign(headers, this.buildKioskIdentityHeaderMap());
     }
     return new HttpHeaders(headers);
   }
@@ -920,7 +989,7 @@ export class TenantPanelService {
 
   getKioskProvisioningLink(
     tenantId: string,
-    payload: { deviceName?: string; hardwareSerial?: string } = {}
+    payload: { deviceName?: string; deviceModel?: string; hardwareSerial?: string; requireHardwareSpecs?: boolean } = {}
   ): Observable<{
     success: boolean;
     data: {
@@ -930,6 +999,7 @@ export class TenantPanelService {
       activationPath: string;
       exitPin: string;
       deviceName: string;
+      deviceModel?: string | null;
       hardwareSerial: string | null;
       devices: KioskAuthorizedDevice[];
       pendingCount: number;
@@ -945,12 +1015,7 @@ export class TenantPanelService {
     success: boolean;
     data: { tenantId: string; kioskToken: string; mode: string; resolvedDeviceId?: string };
   }> {
-    let headers = new HttpHeaders();
-    const identity = this.getLocalKioskDeviceIdentity();
-    if (identity.deviceId) headers = headers.set('X-Kiosk-Device-Id', identity.deviceId);
-    if (identity.fingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint', identity.fingerprintHash);
-    if (identity.legacyFingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint-Legacy', identity.legacyFingerprintHash);
-    if (identity.platformLabel) headers = headers.set('X-Kiosk-Device-Platform', identity.platformLabel);
+    const headers = new HttpHeaders(this.buildKioskIdentityHeaderMap());
     return this.http.post<any>(`${this.apiUrl}/kiosk/activate-code`, { code }, { headers });
   }
 
@@ -971,11 +1036,9 @@ export class TenantPanelService {
     };
   }> {
     let headers = this.getHeaders(tenantId);
-    const identity = this.getLocalKioskDeviceIdentity();
-    if (identity.deviceId) headers = headers.set('X-Kiosk-Device-Id', identity.deviceId);
-    if (identity.fingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint', identity.fingerprintHash);
-    if (identity.legacyFingerprintHash) headers = headers.set('X-Kiosk-Device-Fingerprint-Legacy', identity.legacyFingerprintHash);
-    if (identity.platformLabel) headers = headers.set('X-Kiosk-Device-Platform', identity.platformLabel);
+    for (const [k, v] of Object.entries(this.buildKioskIdentityHeaderMap())) {
+      headers = headers.set(k, v);
+    }
     return this.http.post<any>(
       `${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}/reconnect-link`,
       { adoptCurrentDevice },
@@ -1008,7 +1071,7 @@ export class TenantPanelService {
   updateKioskDevice(
     tenantId: string,
     deviceId: string,
-    payload: { status?: 'ACTIVE' | 'REVOKED'; name?: string; hardwareSerial?: string }
+    payload: { status?: 'ACTIVE' | 'REVOKED'; name?: string; deviceModel?: string; hardwareSerial?: string }
   ): Observable<{ success: boolean; message: string; data: { devices: KioskAuthorizedDevice[] } }> {
     return this.http.patch<any>(`${this.apiUrl}/kiosk/devices/${encodeURIComponent(deviceId)}`, payload, {
       headers: this.getHeaders(tenantId),

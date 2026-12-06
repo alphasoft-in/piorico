@@ -97,6 +97,8 @@ router.post('/kiosk/activate-code', async (req: Request, res: Response): Promise
     const deviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
     const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
     const legacyFingerprintHash = String(req.headers['x-kiosk-device-fingerprint-legacy'] || '').trim();
+    const rawDetectedModel = String(req.headers['x-kiosk-device-model'] || '').trim().slice(0, 80);
+    const detectedModel = rawDetectedModel && rawDetectedModel !== 'K' ? rawDetectedModel : '';
 
     const rows = await prisma.legalParameter.findMany({
       where: { category: 'SYSTEM_SETTINGS', parameterKey: { startsWith: 'TENANT_SETTINGS_' } },
@@ -155,10 +157,14 @@ router.post('/kiosk/activate-code', async (req: Request, res: Response): Promise
           (!!fingerprintHash && devMatch.fingerprintHash === fingerprintHash) ||
           (!!legacyFingerprintHash && devMatch.fingerprintHash === legacyFingerprintHash);
         const idMatches = !!deviceId && devMatch.deviceId === deviceId;
-        if (!idMatches && !fpMatches) {
+        const modelMatches =
+          !devMatch.detectedModel ||
+          !detectedModel ||
+          String(devMatch.detectedModel).toUpperCase() === detectedModel.toUpperCase();
+        if ((!idMatches && !fpMatches) || !modelMatches) {
           res.status(403).json({
             success: false,
-            code: 'KIOSK_FINGERPRINT_MISMATCH',
+            code: !modelMatches ? 'KIOSK_HARDWARE_MISMATCH' : 'KIOSK_FINGERPRINT_MISMATCH',
             message: `Este QR pertenece exclusivamente al equipo ${devMatch.id} (${devMatch.name}).`,
           });
           return;
@@ -6604,6 +6610,29 @@ router.get('/audit-logs', async (req: AuthRequest, res: Response): Promise<void>
 // MODO KIOSKO EXCLUSIVO (PWA + APROVISIONAMIENTO DE TABLETS / MÓVILES)
 // ==========================================
 
+const KIOSK_ONLINE_WINDOW_MS = 95 * 1000;
+
+function enrichKioskDevicesForResponse(devices: any[], nowMs = Date.now()) {
+  return (Array.isArray(devices) ? devices : []).map((d) => {
+    const lastSeenMs = d?.lastSeenAt ? new Date(d.lastSeenAt).getTime() : 0;
+    const disconnectedAtMs = d?.disconnectedAt ? new Date(d.disconnectedAt).getTime() : 0;
+    const validLastSeen = Number.isFinite(lastSeenMs) && lastSeenMs > 0;
+    const seenAfterDisconnect = !disconnectedAtMs || (validLastSeen && lastSeenMs > disconnectedAtMs);
+    const lastSeenSeconds = validLastSeen ? Math.max(0, Math.floor((nowMs - lastSeenMs) / 1000)) : null;
+    const isOnlineNow =
+      d?.status === 'ACTIVE' &&
+      d?.isConnected !== false &&
+      validLastSeen &&
+      seenAfterDisconnect &&
+      nowMs - lastSeenMs <= KIOSK_ONLINE_WINDOW_MS;
+    return {
+      ...d,
+      lastSeenSeconds,
+      isOnlineNow,
+    };
+  });
+}
+
 // GET /api/v1/tenant/kiosk/devices - Listar terminales vinculadas, enlaces pendientes y PIN de supervisor
 router.get('/kiosk/devices', requireModuleAccess('attendance', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -6615,7 +6644,7 @@ router.get('/kiosk/devices', requireModuleAccess('attendance', 'TOTAL'), async (
 
     const settings = await ensureKioskDeviceSecret(tenantId);
     const nowMs = Date.now();
-    const devices = Array.isArray(settings.kioskAuthorizedDevices) ? settings.kioskAuthorizedDevices : [];
+    const devices = enrichKioskDevicesForResponse(settings.kioskAuthorizedDevices || [], nowMs);
     const pending = (Array.isArray(settings.kioskPendingEnrollments) ? settings.kioskPendingEnrollments : [])
       .filter((p) => new Date(p.expiresAt).getTime() > nowMs);
 
@@ -6643,24 +6672,62 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
     }
 
     const rawName = String(req.body?.deviceName || '').trim();
+    const rawModel = String(req.body?.deviceModel || '').trim();
     const rawSerial = String(req.body?.hardwareSerial || '').trim();
+    const requireHardwareSpecs = req.body?.requireHardwareSpecs === true;
+
+    if (requireHardwareSpecs && (!rawName || !rawModel || !rawSerial)) {
+      res.status(400).json({
+        success: false,
+        message: 'Ingresa nombre del dispositivo, modelo y N° de serie para evitar vinculaciones no autorizadas.',
+      });
+      return;
+    }
+
     const deviceName = rawName ? rawName.slice(0, 60) : 'Tablet / Móvil Kiosko';
+    const deviceModel = rawModel ? rawModel.slice(0, 80) : undefined;
     const hardwareSerial = rawSerial ? rawSerial.slice(0, 60) : undefined;
 
     const settings = await ensureKioskDeviceSecret(tenantId);
-    const nonce = crypto.randomBytes(12).toString('hex');
-    const shortCode = crypto.randomBytes(5).toString('hex').toUpperCase();
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
-
+    const existingDevices = Array.isArray(settings.kioskAuthorizedDevices) ? settings.kioskAuthorizedDevices : [];
     const activePending = (Array.isArray(settings.kioskPendingEnrollments) ? settings.kioskPendingEnrollments : [])
       .filter((p) => new Date(p.expiresAt).getTime() > now.getTime())
       .slice(-19);
+
+    if (hardwareSerial) {
+      const normalizedSerial = hardwareSerial.trim().toUpperCase();
+      const conflictDevice = existingDevices.find(
+        (d) => (d.hardwareSerial || '').trim().toUpperCase() === normalizedSerial
+      );
+      if (conflictDevice) {
+        res.status(409).json({
+          success: false,
+          message: `El N° de Serie "${hardwareSerial}" ya pertenece al equipo "${conflictDevice.name}". Usa Conectar en ese equipo o edítalo sin duplicar.`,
+        });
+        return;
+      }
+      const conflictPending = activePending.find(
+        (p) => (p.hardwareSerial || '').trim().toUpperCase() === normalizedSerial
+      );
+      if (conflictPending) {
+        res.status(409).json({
+          success: false,
+          message: `Ya existe una solicitud pendiente con el N° de Serie "${hardwareSerial}". Usa "Ver QR" o elimínala antes de crear otra.`,
+        });
+        return;
+      }
+    }
+
+    const nonce = crypto.randomBytes(12).toString('hex');
+    const shortCode = crypto.randomBytes(5).toString('hex').toUpperCase();
+    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
 
     activePending.push({
       nonce,
       shortCode,
       name: deviceName,
+      deviceModel,
       hardwareSerial,
       createdAt: now.toISOString(),
       expiresAt,
@@ -6690,11 +6757,12 @@ router.post('/kiosk/provisioning-link', requireModuleAccess('attendance', 'TOTAL
         shortCode,
         nonce,
         deviceName,
+        deviceModel: deviceModel || null,
         hardwareSerial: hardwareSerial || null,
         activationPath: `/kiosko?k=${shortCode}`,
         enrollPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
         exitPin: saved.kioskExitPin || '1234',
-        devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
+        devices: enrichKioskDevicesForResponse(saved.kioskAuthorizedDevices || []),
         pendingCount: activePending.length,
         pendingEnrollments: activePending,
       },
@@ -6743,12 +6811,19 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
       const headerDeviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
       const headerFp = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
       const headerPlatform = String(req.headers['x-kiosk-device-platform'] || '').trim().slice(0, 80);
+      const rawHeaderModel = String(req.headers['x-kiosk-device-model'] || '').trim().slice(0, 80);
+      const headerModel = rawHeaderModel && rawHeaderModel !== 'K' ? rawHeaderModel : '';
       if (headerDeviceId.length >= 12 && headerFp.length >= 12) {
-        if (target.deviceId !== headerDeviceId || target.fingerprintHash !== headerFp) {
+        if (target.deviceId !== headerDeviceId || target.fingerprintHash !== headerFp || (headerModel && !target.detectedModel)) {
           target.deviceId = headerDeviceId;
           target.fingerprintHash = headerFp;
           if (headerPlatform) target.platformLabel = headerPlatform;
+          if (headerModel) {
+            target.detectedModel = headerModel;
+            if (!target.deviceModel) target.deviceModel = headerModel;
+          }
           target.lastSeenAt = new Date().toISOString();
+          delete target.disconnectedAt;
           modified = true;
         }
         const deduped = devices.filter((d) => d === target || d.deviceId !== headerDeviceId);
@@ -6788,18 +6863,21 @@ router.post('/kiosk/devices/:deviceId/reconnect-link', requireModuleAccess('atte
       },
     }).catch(() => {});
 
+    const enrichedDevices = enrichKioskDevicesForResponse(saved.kioskAuthorizedDevices || []);
+    const enrichedTarget = enrichedDevices.find((d) => d.deviceId === target.deviceId) || target;
+
     res.json({
       success: true,
       message: `Enlace de reconexión listo para "${target.name}" (${target.id}).`,
       data: {
         tenantId,
-        device: target,
+        device: enrichedTarget,
         kioskToken,
         shortCode: reconnectCode,
         activationPath: `/kiosko?k=${reconnectCode}`,
         enrollPath: `/kiosko?enroll=${encodeURIComponent(kioskToken)}`,
         exitPin: saved.kioskExitPin || '1234',
-        devices: Array.isArray(saved.kioskAuthorizedDevices) ? saved.kioskAuthorizedDevices : [],
+        devices: enrichedDevices,
       },
     });
   } catch (error: any) {
@@ -6824,6 +6902,7 @@ router.post('/kiosk/devices/:deviceId/disconnect', requireModuleAccess('attendan
     }
 
     target.isConnected = false;
+    target.disconnectedAt = new Date().toISOString();
     target.nonce = crypto.randomBytes(12).toString('hex');
     delete target.reconnectCode;
 
@@ -6832,7 +6911,7 @@ router.post('/kiosk/devices/:deviceId/disconnect', requireModuleAccess('attendan
     res.json({
       success: true,
       message: `Dispositivo "${target.name}" desconectado correctamente.`,
-      data: { devices },
+      data: { devices: enrichKioskDevicesForResponse(devices) },
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al desconectar dispositivo Kiosko.' });
@@ -6868,7 +6947,7 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
   try {
     const tenantId = getTenantId(req);
     const { deviceId } = req.params;
-    const { status, name, hardwareSerial } = req.body || {};
+    const { status, name, deviceModel, hardwareSerial } = req.body || {};
 
     const settings = await getEffectiveTenantSettings(tenantId);
     const devices = Array.isArray(settings.kioskAuthorizedDevices) ? [...settings.kioskAuthorizedDevices] : [];
@@ -6879,8 +6958,23 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
       return;
     }
 
+    if (typeof hardwareSerial === 'string' && hardwareSerial.trim()) {
+      const normalizedSn = hardwareSerial.trim().toUpperCase();
+      const conflict = devices.find(
+        (d) => d.deviceId !== target.deviceId && (d.hardwareSerial || '').trim().toUpperCase() === normalizedSn
+      );
+      if (conflict) {
+        res.status(409).json({
+          success: false,
+          message: `El N° de Serie "${hardwareSerial.trim()}" ya está asignado a "${conflict.name}".`,
+        });
+        return;
+      }
+    }
+
     if (status === 'ACTIVE' || status === 'REVOKED') {
       target.status = status;
+      target.disconnectedAt = new Date().toISOString();
       if (status === 'REVOKED') {
         target.isConnected = false;
         delete target.reconnectCode;
@@ -6889,6 +6983,10 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
       }
     }
     if (typeof name === 'string' && name.trim()) target.name = name.trim().slice(0, 60);
+    if (typeof deviceModel === 'string') {
+      const cleanModel = deviceModel.trim().slice(0, 80);
+      target.deviceModel = cleanModel || undefined;
+    }
     if (typeof hardwareSerial === 'string') {
       const cleanSn = hardwareSerial.trim().slice(0, 60);
       target.hardwareSerial = cleanSn || undefined;
@@ -6904,7 +7002,7 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
         userRole: req.user?.role || 'SYSTEM',
         action: status === 'REVOKED' ? 'KIOSK_DEVICE_REVOKED' : 'KIOSK_DEVICE_UPDATED',
         resource: 'KIOSK_TERMINAL',
-        details: JSON.stringify({ terminalCode: target.id, status: target.status, name: target.name, hardwareSerial: target.hardwareSerial }),
+        details: JSON.stringify({ terminalCode: target.id, status: target.status, name: target.name, deviceModel: target.deviceModel, hardwareSerial: target.hardwareSerial }),
       },
     }).catch(() => {});
 
@@ -6913,7 +7011,7 @@ router.patch('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOTA
       message: status === 'REVOKED'
         ? `Dispositivo "${target.name}" bloqueado. Ya no podrá acceder al sistema.`
         : `Dispositivo "${target.name}" actualizado.`,
-      data: { devices },
+      data: { devices: enrichKioskDevicesForResponse(devices) },
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al actualizar estado de terminal.' });
@@ -6931,7 +7029,7 @@ router.delete('/kiosk/devices/:deviceId', requireModuleAccess('attendance', 'TOT
     const filtered = devices.filter((d) => d.deviceId !== deviceId && d.id !== deviceId);
 
     await saveTenantOperationalSettings(tenantId, { kioskAuthorizedDevices: filtered });
-    res.json({ success: true, message: 'Terminal eliminada de la lista de dispositivos.', data: { devices: filtered } });
+    res.json({ success: true, message: 'Terminal eliminada de la lista de dispositivos.', data: { devices: enrichKioskDevicesForResponse(filtered) } });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al eliminar terminal.' });
   }
