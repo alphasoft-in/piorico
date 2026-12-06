@@ -855,8 +855,6 @@ export class App implements OnInit {
     })()
   );
   securityTab = signal<'users' | 'roles'>('users');
-  roleAccordionType1Open = signal<boolean>(false);
-  roleAccordionType2Open = signal<boolean>(false);
 
   // ==================== MATRIZ DINÁMICA DE ROLES Y PERMISOS (EDITABLE) ====================
   isEditingRbacMatrix = signal<boolean>(false);
@@ -950,26 +948,6 @@ export class App implements OnInit {
     });
   }
 
-  setRolePermission(rowId: string, roleKey: 'TENANT_ADMIN' | 'HR_MANAGER' | 'PAYROLL_ANALYST' | 'ATTENDANCE_SUPERVISOR' | 'EMPLOYEE', level: PermissionLevel): void {
-    if (!this.isEditingRbacMatrix()) return;
-    if (roleKey === 'TENANT_ADMIN') {
-      this.showToast('El Administrador de Empresa siempre mantiene Acceso Total.', 'info');
-      return;
-    }
-    this.rbacMatrix.update(rows => {
-      return rows.map(r => {
-        if (r.id !== rowId) return r;
-        return {
-          ...r,
-          permissions: {
-            ...r.permissions,
-            [roleKey]: level
-          }
-        };
-      });
-    });
-  }
-
   saveRbacMatrix(): void {
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
     const currentMatrix = this.rbacMatrix();
@@ -1013,15 +991,6 @@ export class App implements OnInit {
   cancelEditRbacMatrix(): void {
     this.loadRbacMatrix();
     this.isEditingRbacMatrix.set(false);
-  }
-
-
-  toggleRoleAccordion(type: 1 | 2): void {
-    if (type === 1) {
-      this.roleAccordionType1Open.update(v => !v);
-    } else {
-      this.roleAccordionType2Open.update(v => !v);
-    }
   }
 
   tenantUsers = signal<TenantUser[]>(this.initStoredUsers());
@@ -2462,12 +2431,6 @@ export class App implements OnInit {
     return (Number(store) || 0) + (Number(delivery) || 0);
   }
 
-  calcDifference(ini: number, prod: number, finalVal: number, store: number, delivery: number): number {
-    const real = this.calcRealConsumption(ini, prod, finalVal);
-    const sales = this.calcTotalSales(store, delivery);
-    return real - sales;
-  }
-
   // Dropdown de Acciones y Detalle para cada Registro de Control
   selectedActionControlRecord = signal<ControlRecord | null>(null);
   controlRecordDropdownPos = signal<{ top?: number | null; bottom?: number | null; right: number }>({ right: 0 });
@@ -2507,10 +2470,6 @@ export class App implements OnInit {
 
   closeControlRecordDropdown(): void {
     this.selectedActionControlRecord.set(null);
-  }
-
-  absDiff(val: number): number {
-    return Math.abs(val);
   }
 
   // Estado del Modal de Registro
@@ -2579,17 +2538,6 @@ export class App implements OnInit {
     this.modalPhysicalLoss.set(loss);
     const expected = Math.max(0, this.modalTotalStock() - this.modalTotalSales());
     this.modalFinalStock.set(Math.max(0, expected - loss));
-  }
-
-  onFinalStockManualChange(val: number): void {
-    const num = Number(val) || 0;
-    this.modalFinalStock.set(num);
-    const expected = Math.max(0, this.modalTotalStock() - this.modalTotalSales());
-    if (num < expected) {
-      this.modalPhysicalLoss.set(expected - num);
-    } else {
-      this.modalPhysicalLoss.set(0);
-    }
   }
 
   modalTotalStock = computed(() => (Number(this.modalInitialStock()) || 0) + (Number(this.modalProduction()) || 0));
@@ -2805,10 +2753,6 @@ export class App implements OnInit {
     const dayRec = this.controlRecords().find(r => r.date === this.controlDate() && r.category === tab && r.productName === name && r.shift === 'DAY');
     return dayRec ? dayRec.finalStock : null;
   });
-
-  applyDayFinalToModalInitial(): void {
-    this.applyPreviousShiftToModalInitial();
-  }
 
   openCreateRecordModal(): void {
     const tab = this.controlTab();
@@ -3108,10 +3052,6 @@ export class App implements OnInit {
         this.showToast('Control guardado localmente.');
       }
     });
-  }
-
-  saveCurrentControl(): void {
-    this.saveControlRecordsToBackend();
   }
 
   loadControlData(): void {
@@ -4172,20 +4112,6 @@ export class App implements OnInit {
       this.isDetailModalOpen.set(true);
       this.returnToDetailModal.set(false);
     }
-  }
-
-  toggleItemDropdown(): void {
-    const next = !this.isItemDropdownOpen();
-    this.isItemDropdownOpen.set(next);
-    if (next) {
-      this.movementItemSearch.set('');
-    }
-  }
-
-  selectItemForMovement(item: WarehouseItem): void {
-    this.movementForm.itemId = item.id;
-    this.onMovementItemSelect(item.id);
-    this.isItemDropdownOpen.set(false);
   }
 
   onMovementItemSelect(itemId: string): void {
@@ -6178,32 +6104,6 @@ export class App implements OnInit {
     });
   }
 
-  hasUserAccount(emp: Employee): boolean {
-    const doc = (emp.documentNumber || '').trim();
-    const email = (emp.email || '').trim().toLowerCase();
-    const name = (emp.fullName || '').trim().toLowerCase();
-    return this.tenantUsers().some(u => {
-      const uEmail = (u.email || '').toLowerCase();
-      const uName = (u.fullName || '').toLowerCase();
-      return (doc && (uEmail.startsWith(doc) || u.documentNumber === doc)) ||
-        (email && uEmail === email) ||
-        (name && uName === name);
-    });
-  }
-
-  getUserForEmployee(emp: Employee): TenantUser | undefined {
-    const doc = (emp.documentNumber || '').trim();
-    const email = (emp.email || '').trim().toLowerCase();
-    const name = (emp.fullName || '').trim().toLowerCase();
-    return this.tenantUsers().find(u => {
-      const uEmail = (u.email || '').toLowerCase();
-      const uName = (u.fullName || '').toLowerCase();
-      return (doc && (uEmail.startsWith(doc) || u.documentNumber === doc)) ||
-        (email && uEmail === email) ||
-        (name && uName === name);
-    });
-  }
-
   openCreateUserModal(): void {
     this.openCreateSystemUserModal();
   }
@@ -6253,27 +6153,6 @@ export class App implements OnInit {
       this.userModalPassword.set(emp.documentNumber);
       this.userModalRole.set('EMPLOYEE');
     }
-  }
-
-  async resetCollaboratorPassword(user: TenantUser): Promise<void> {
-    const defaultPwd = user.documentNumber || user.email.split('@')[0] || '123456';
-    const confirmed = await this.alertService.confirm({
-      title: '¿Restablecer Contraseña?',
-      text: `¿Desea restablecer la clave del colaborador ${user.fullName} a su documento "${defaultPwd}"?`,
-      confirmButtonText: 'Sí, restablecer',
-      isDestructive: false,
-      icon: 'question'
-    });
-    if (!confirmed) return;
-    const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
-    this.tenantPanelService.updateUser(tenantId, user.id, { password: defaultPwd }).subscribe({
-      next: () => {
-        this.alertService.success('Contraseña Restablecida', `La clave de acceso para ${user.fullName} fue restablecida a "${defaultPwd}".`);
-      },
-      error: () => {
-        this.alertService.info('Restablecida', `Contraseña restablecida localmente a "${defaultPwd}".`);
-      }
-    });
   }
 
   openEditUserModal(user: TenantUser): void {
@@ -6631,8 +6510,8 @@ export class App implements OnInit {
   }
 
   // Desenfocar inputs numéricos al hacer scroll con la rueda del ratón para prevenir cambios accidentales de valor
-  @HostListener('wheel', ['$event'])
-  onWindowScrollWheel(event: WheelEvent): void {
+  @HostListener('wheel')
+  onWindowScrollWheel(): void {
     const active = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     if (active && active.tagName === 'INPUT' && (active as HTMLInputElement).type === 'number') {
       active.blur();
@@ -7679,23 +7558,6 @@ export class App implements OnInit {
     });
   }
 
-  updateEmployeeShift(employeeId: string, shiftId: string, restDay: string): void {
-    const tenant = this.currentTenant();
-    if (!tenant) return;
-
-    this.tenantPanelService.assignShift(tenant.id, { employeeId, shiftId, restDay }).subscribe({
-      next: (res) => {
-        if (res.success) {
-          this.showToast('Rol de turno y descanso rotativo actualizado.');
-          this.loadShifts(tenant.id);
-        }
-      },
-      error: (err) => {
-        this.showToast(err.error?.message || 'Error al actualizar turno.', 'error');
-      }
-    });
-  }
-
   openEditRosterModal(item: ShiftRosterItem): void {
     this.editingRosterItem.set(item);
     this.editRosterShiftId.set(item.shift?.id || '');
@@ -8529,7 +8391,7 @@ export class App implements OnInit {
     }
   }
 
-  closeAttendanceKiosk(force = true): void {
+  closeAttendanceKiosk(_force = true): void {
     this.isAttendanceKioskOpen.set(false);
     this.setKioskViewportLock(false);
     this.kioskSuspended.set(false);
@@ -11197,68 +11059,6 @@ export class App implements OnInit {
     }
   }
 
-  async parseExcelWorkbook(workbook: Workbook): Promise<void> {
-    const worksheet = workbook.worksheets[0];
-    if (!worksheet) {
-      this.showToast('El archivo Excel no contiene hojas de cálculo legibles.', 'warning');
-      return;
-    }
-
-    const rows: any[] = [];
-    const employeesMap = new Map<string, string>();
-    let headerRowIdx = 1;
-    let foundHeaders = false;
-
-    worksheet.eachRow((row, rowNumber) => {
-      if (foundHeaders) return;
-      const rowValues = (row.values as any[]).map(v => String(v || '').toLowerCase());
-      if (rowValues.some(v => v.includes('dni') || v.includes('id') || v.includes('rut'))) {
-        headerRowIdx = rowNumber;
-        foundHeaders = true;
-      }
-    });
-
-    worksheet.eachRow((row, rowNumber) => {
-      if (rowNumber <= headerRowIdx) return;
-      const vals = row.values as any[];
-      if (!vals || vals.length < 3) return;
-
-      const rawId = String(vals[1] || '').trim();
-      if (!rawId) return;
-
-      const formattedDni = /^\d+$/.test(rawId) ? rawId.padStart(8, '0') : rawId;
-      const name = String(vals[2] || 'Colaborador').trim();
-      const date = String(vals[3] || '2026-11-23').trim();
-      const checkIn = String(vals[4] || '08:00').trim();
-      const checkOut = String(vals[5] || '17:00').trim();
-      const lateMinutes = vals[6] ? parseInt(String(vals[6]), 10) : 0;
-      const overtimeHours = vals[7] ? parseFloat(String(vals[7])) : 0.0;
-      const status = lateMinutes > 0 ? 'LATE' : 'PRESENT';
-
-      employeesMap.set(formattedDni, name);
-
-      rows.push({
-        dni: formattedDni,
-        fullName: name,
-        department: 'Operaciones',
-        date,
-        checkIn,
-        checkOut,
-        lateMinutes,
-        overtimeHours,
-        status,
-        device: 'Reporte Excel (.xlsx)',
-        source: 'WORKERA_FILE'
-      });
-    });
-
-    if (rows.length > 0) {
-      this.updateHuelleroState(rows, employeesMap.size);
-    } else {
-      this.showToast('No se encontraron registros de marcación en el archivo Excel.', 'warning');
-    }
-  }
-
   updateHuelleroState(rows: any[], uniqueEmployeesCount?: number): void {
     const uniqueDnis = new Set(rows.map(r => r.dni));
     const lates = rows.filter(r => (r.lateMinutes || 0) > 0).length;
@@ -13447,7 +13247,7 @@ export class App implements OnInit {
     if (!confirmed) return;
 
     this.tenantPanelService.reactivateEmployee(tenant.id, emp.id).subscribe({
-      next: (res) => {
+      next: () => {
         this.alertService.success('¡Colaborador Reactivado!', `${emp.fullName} ahora figura como ACTIVO en la nómina.`);
         this.loadTenantData(tenant.id);
       },

@@ -320,7 +320,7 @@ export class SunatService {
    * 2. Si existe en base de datos local con datos truncados del huellero, actualiza el registro automáticamente
    * 3. Si forceReniec es true o los datos locales son genéricos (ej. 'General', '-'), exige respuesta de RENIEC
    */
-  static async lookupDni(dni: string, forceReniec: boolean = false): Promise<SunatPersonData> {
+  static async lookupDni(dni: string, _forceReniec: boolean = false): Promise<SunatPersonData> {
     if (!dni || typeof dni !== 'string') {
       throw new Error('El DNI es requerido.');
     }

@@ -874,10 +874,6 @@ export class TenantPanelService {
     return this.readPersistentValue('piorico_kiosk_terminal_token');
   }
 
-  getStoredKioskDeviceId(): string {
-    return this.readPersistentValue('piorico_kiosk_device_id');
-  }
-
   getLocalKioskDeviceIdentity(): {
     deviceId: string;
     fingerprintHash: string;
@@ -1101,25 +1097,6 @@ export class TenantPanelService {
     });
   }
 
-  rotateKioskSecret(
-    tenantId: string,
-    payload: { exitPin?: string; rotateToken?: boolean }
-  ): Observable<{
-    success: boolean;
-    message: string;
-    data: {
-      tenantId: string;
-      kioskToken: string;
-      activationPath: string;
-      exitPin: string;
-      devices: KioskAuthorizedDevice[];
-    };
-  }> {
-    return this.http.post<any>(`${this.apiUrl}/kiosk/rotate-secret`, payload, {
-      headers: this.getHeaders(tenantId),
-    });
-  }
-
   verifyKioskTerminal(tenantId = ''): Observable<{
     success: boolean;
     data: {
@@ -1157,42 +1134,6 @@ export class TenantPanelService {
     };
   }> {
     return this.http.get<any>(`${this.apiUrl}/kiosk/live-data`, {
-      headers: this.getHeaders(tenantId),
-    });
-  }
-
-  kioskEnrollEmployee(
-    tenantId = '',
-    payload: {
-      mode: 'NEW' | 'EXISTING';
-      employeeId?: string;
-      documentType?: 'DNI' | 'CE' | 'PASAPORTE';
-      documentNumber: string;
-      firstName?: string;
-      paternalSurname?: string;
-      maternalSurname?: string;
-      position?: string;
-      department?: string;
-      basicSalary?: number;
-      shiftId?: string;
-      restDay?: string;
-      photoDataUrl?: string | null;
-    }
-  ): Observable<{
-    success: boolean;
-    message: string;
-    data: {
-      employee: { id: string; fullName: string; documentNumber: string; position: string; department?: string; photoUrl?: string; biometricEnrolled: boolean };
-      liveData: {
-        employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string; birthDate?: string | null; photoUrl?: string; biometricEnrolled?: boolean; enrolledAt?: string | null }>;
-        recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
-        shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
-        kioskRules: { toleranceMinutes: number; lunchMinutes: number; lunchGraceMinutes: number };
-        summary: { totalActiveEmployees: number; markedTodayCount: number; totalEventsToday: number };
-      };
-    };
-  }> {
-    return this.http.post<any>(`${this.apiUrl}/kiosk/employees/enroll`, payload, {
       headers: this.getHeaders(tenantId),
     });
   }
@@ -1294,13 +1235,6 @@ export class TenantPanelService {
     return this.http.post<{ success: boolean; message: string; data: EmployeeSettlement }>(
       `${this.apiUrl}/employees/${id}/settlement`,
       data,
-      { headers: this.getHeaders(tenantId) }
-    );
-  }
-
-  getSettlements(tenantId: string): Observable<{ success: boolean; data: EmployeeSettlement[] }> {
-    return this.http.get<{ success: boolean; data: EmployeeSettlement[] }>(
-      `${this.apiUrl}/settlements`,
       { headers: this.getHeaders(tenantId) }
     );
   }
@@ -1535,22 +1469,6 @@ export class TenantPanelService {
     return this.http.post<any>(`${this.apiUrl}/attendance/auto-detect-absences`, { date }, {
       headers: this.getHeaders(tenantId),
     });
-  }
-
-  saveBranding(tenantId: string, data: {
-    ruc?: string;
-    tradeName?: string;
-    businessName?: string;
-    address?: string;
-    contactPhone?: string;
-    contactEmail?: string;
-    ubigeo?: string;
-  }): Observable<{ success: boolean; message: string; data: any }> {
-    return this.http.post<{ success: boolean; message: string; data: any }>(
-      `${this.apiUrl}/settings/branding`,
-      data,
-      { headers: this.getHeaders(tenantId) }
-    );
   }
 
   exportBackup(tenantId: string): Observable<{ success: boolean; data: any }> {
