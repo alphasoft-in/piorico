@@ -9,9 +9,5 @@
     "build:frontend": "npm install --prefix frontend && npm run build --prefix frontend",
     "build": "npm run build:backend && npm run build:frontend",
     "start": "node backend/dist/main.js"
-  },
-  "dependencies": {
-    "@neon/config": "^1.14.6",
-    "@neon/env": "^2.1.9"
   }
 }
