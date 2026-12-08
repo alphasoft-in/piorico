@@ -42,11 +42,15 @@ import { WarehouseTabComponent } from './features/warehouse/warehouse-tab.compon
 import { WarehouseModalsComponent } from './features/warehouse/warehouse-modals.component';
 import { DailyControlTabComponent } from './features/daily-control/daily-control-tab.component';
 import { DailyControlModalComponent } from './features/daily-control/daily-control-modal.component';
+import { PayrollTabComponent } from './features/payroll/payroll-tab.component';
+import { PayrollModalsComponent } from './features/payroll/payroll-modals.component';
+import { AdvancesValesTabComponent } from './features/advances-vales/advances-vales-tab.component';
+import { AdvancesValesModalsComponent } from './features/advances-vales/advances-vales-modals.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, KioskScreenComponent, KioskProvisionModalComponent, WarehouseTabComponent, WarehouseModalsComponent, DailyControlTabComponent, DailyControlModalComponent],
+  imports: [CommonModule, FormsModule, KioskScreenComponent, KioskProvisionModalComponent, WarehouseTabComponent, WarehouseModalsComponent, DailyControlTabComponent, DailyControlModalComponent, PayrollTabComponent, PayrollModalsComponent, AdvancesValesTabComponent, AdvancesValesModalsComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
