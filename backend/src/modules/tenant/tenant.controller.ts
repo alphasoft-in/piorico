@@ -21,7 +21,7 @@ import { kitchenWarehouseRouter } from './kitchen-warehouse.routes.js';
 import { kioskPublicRouter, kioskProtectedRouter } from './kiosk.routes.js';
 import { advancesValesRouter } from './advances-vales.routes.js';
 import { attendanceRouter } from './attendance.routes.js';
-import { employeesRouter, employeesPhotoPublicRouter } from './employees.routes.js';
+import { employeesRouter } from './employees.routes.js';
 import { payrollBenefitsRouter } from './payroll-benefits.routes.js';
 
 const router = Router();
@@ -73,7 +73,6 @@ router.get('/resolve/:identifier', async (req: Request, res: Response): Promise<
 });
 
 router.use(kioskPublicRouter);
-router.use(employeesPhotoPublicRouter);
 
 router.use(authenticate);
 
