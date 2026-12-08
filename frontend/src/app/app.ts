@@ -449,9 +449,9 @@ export class App implements OnInit {
   });
 
   // Estados del Panel de la Empresa Inquilina
-  isLoadingDashboard = signal<boolean>(true);
-  isLoadingEmployees = signal<boolean>(true);
-  isLoadingPayroll = signal<boolean>(true);
+  isLoadingDashboard = signal<boolean>(false);
+  isLoadingEmployees = signal<boolean>(false);
+  isLoadingPayroll = signal<boolean>(false);
   tenantDashboardData = signal<TenantDashboardData | null>(null);
   tenantEmployees = signal<Employee[]>(this.initStoredEmployees());
   employeeSearchTerm = signal('');
@@ -6345,10 +6345,10 @@ export class App implements OnInit {
       } catch (_) { }
     }
 
-    if (!this.tenantDashboardData()) this.isLoadingDashboard.set(true);
-    if (this.tenantEmployees().length === 0) this.isLoadingEmployees.set(true);
-    if (this.tenantPayrollPeriods().length === 0) this.isLoadingPayroll.set(true);
-    if (this.attendanceRecords().length === 0) this.isLoadingAttendance.set(true);
+    this.isLoadingDashboard.set(!this.tenantDashboardData());
+    this.isLoadingEmployees.set(this.tenantEmployees().length === 0);
+    this.isLoadingPayroll.set(this.tenantPayrollPeriods().length === 0);
+    this.isLoadingAttendance.set(this.attendanceRecords().length === 0);
 
     // Fase 1 (crítica en paralelo): Resumen, Colaboradores, Planilla, Configuración y RBAC sin cascada
     this.loadTenantSettings(tenantId);
@@ -6863,10 +6863,10 @@ export class App implements OnInit {
         }
       } catch (_) { }
     }
-    if (!this.tenantDashboardData()) this.isLoadingDashboard.set(true);
-    if (this.tenantEmployees().length === 0) this.isLoadingEmployees.set(true);
-    if (this.tenantPayrollPeriods().length === 0) this.isLoadingPayroll.set(true);
-    if (this.attendanceRecords().length === 0) this.isLoadingAttendance.set(true);
+    this.isLoadingDashboard.set(!this.tenantDashboardData());
+    this.isLoadingEmployees.set(this.tenantEmployees().length === 0);
+    this.isLoadingPayroll.set(this.tenantPayrollPeriods().length === 0);
+    this.isLoadingAttendance.set(this.attendanceRecords().length === 0);
 
     // Fase 1 (crítica): vista principal y colaboradores sin saturar el pool de conexiones
     this.loadTenantSettings(tenantId);
