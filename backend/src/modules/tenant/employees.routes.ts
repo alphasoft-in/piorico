@@ -11,18 +11,20 @@ import {
   getEffectiveTenantSettings,
 } from '../../lib/system-config.js';
 import { getTenantId, normalizeEmployeeDocType } from './tenant-context.js';
+import { uploadDataUrlToS3, resolveStoredPhotoUrl } from '../../lib/s3-storage.js';
 
 export const employeesRouter = Router();
 
 // ==========================================
 // 2. GESTIÓN DE COLABORADORES (T-REGISTRO)
-function mapEmployeeWithBiometric(emp: any) {
+async function mapEmployeeWithBiometric(emp: any) {
   if (!emp) return emp;
   const { biometric, ...rest } = emp;
   const hasBio = Boolean(biometric?.isActive && biometric?.faceDescriptor);
+  const resolvedPhotoUrl = hasBio ? await resolveStoredPhotoUrl(biometric.faceDescriptor) : undefined;
   return {
     ...rest,
-    photoUrl: hasBio ? biometric.faceDescriptor : undefined,
+    photoUrl: resolvedPhotoUrl,
     biometricEnrolled: hasBio,
     biometricEnrolledAt: hasBio && biometric?.deviceSyncDate ? biometric.deviceSyncDate.toISOString() : undefined,
   };
@@ -52,7 +54,7 @@ employeesRouter.get('/employees', async (req: AuthRequest, res: Response): Promi
           },
         },
       });
-      res.json({ success: true, data: own.map(mapEmployeeWithBiometric) });
+      res.json({ success: true, data: await Promise.all(own.map(mapEmployeeWithBiometric)) });
       return;
     }
     if (level === 'NONE') {
@@ -98,7 +100,7 @@ employeesRouter.get('/employees', async (req: AuthRequest, res: Response): Promi
 
     res.json({
       success: true,
-      data: employees.map(mapEmployeeWithBiometric),
+      data: await Promise.all(employees.map(mapEmployeeWithBiometric)),
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al listar colaboradores.' });
@@ -495,7 +497,7 @@ employeesRouter.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'),
     res.json({
       success: true,
       message: `Colaborador ${updated.fullName} actualizado correctamente.`,
-      data: mapEmployeeWithBiometric(updated),
+      data: await mapEmployeeWithBiometric(updated),
     });
   } catch (error: any) {
     console.error('Error al actualizar colaborador:', error);
@@ -533,27 +535,30 @@ employeesRouter.put('/employees/:id/biometric', requireModuleAccess('directory',
     }
 
     const now = new Date();
+    const s3Uri = await uploadDataUrlToS3(`employees/${tenantId}/${employee.id}`, rawPhoto);
+    const storedDescriptor = s3Uri || rawPhoto;
     await prisma.employeeBiometric.upsert({
       where: { employeeId: employee.id },
       update: {
-        faceDescriptor: rawPhoto,
+        faceDescriptor: storedDescriptor,
         deviceSyncDate: now,
         isActive: true,
       },
       create: {
         employeeId: employee.id,
-        faceDescriptor: rawPhoto,
+        faceDescriptor: storedDescriptor,
         deviceSyncDate: now,
         isActive: true,
       },
     });
 
+    const resolvedPhotoUrl = (await resolveStoredPhotoUrl(storedDescriptor)) || rawPhoto;
     res.json({
       success: true,
-      message: `Perfil biométrico facial de ${employee.fullName} guardado en PostgreSQL.`,
+      message: `Perfil biométrico facial de ${employee.fullName} guardado correctamente.`,
       data: {
         employeeId: employee.id,
-        photoUrl: rawPhoto,
+        photoUrl: resolvedPhotoUrl,
         biometricEnrolled: true,
         biometricEnrolledAt: now.toISOString(),
       },

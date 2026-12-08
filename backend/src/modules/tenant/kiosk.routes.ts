@@ -19,6 +19,7 @@ import {
 } from '../../lib/operations-db.js';
 import { createIpRateLimiter } from '../../lib/rate-limit.js';
 import { getTenantId, normalizeEmployeeDocType } from './tenant-context.js';
+import { uploadDataUrlToS3, resolveStoredPhotoUrl } from '../../lib/s3-storage.js';
 
 export const kioskPublicRouter = Router();
 export const kioskProtectedRouter = Router();
@@ -939,9 +940,9 @@ async function buildKioskLiveData(tenantId: string, includePhotos = true) {
 
   return {
     photosIncluded: includePhotos,
-    employees: activeEmployees.map((e: any) => {
+    employees: await Promise.all(activeEmployees.map(async (e: any) => {
       const bioPhoto = includePhotos && e.biometric?.isActive && e.biometric?.faceDescriptor
-        ? e.biometric.faceDescriptor
+        ? await resolveStoredPhotoUrl(e.biometric.faceDescriptor)
         : undefined;
       return {
         id: e.id,
@@ -955,7 +956,7 @@ async function buildKioskLiveData(tenantId: string, includePhotos = true) {
         biometricEnrolled: Boolean(e.biometric?.isActive),
         enrolledAt: e.biometric?.deviceSyncDate ? e.biometric.deviceSyncDate.toISOString() : null,
       };
-    }),
+    })),
     recentPunches,
     shifts: shifts.map((s) => ({
       id: s.id,
@@ -1242,16 +1243,18 @@ kioskProtectedRouter.post('/kiosk/employees/enroll', async (req: AuthRequest, re
     }
 
     if (hasPhoto && employee) {
+      const s3Uri = await uploadDataUrlToS3(`employees/${tenantId}/${employee.id}`, rawPhoto);
+      const storedDescriptor = s3Uri || rawPhoto;
       await prisma.employeeBiometric.upsert({
         where: { employeeId: employee.id },
         update: {
-          faceDescriptor: rawPhoto,
+          faceDescriptor: storedDescriptor,
           deviceSyncDate: new Date(),
           isActive: true,
         },
         create: {
           employeeId: employee.id,
-          faceDescriptor: rawPhoto,
+          faceDescriptor: storedDescriptor,
           deviceSyncDate: new Date(),
           isActive: true,
         },
