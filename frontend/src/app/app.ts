@@ -38,11 +38,15 @@ import {
 } from './core/constants/sunat-rbac';
 import { KioskScreenComponent } from './features/kiosk/kiosk-screen.component';
 import { KioskProvisionModalComponent } from './features/kiosk/kiosk-provision-modal.component';
+import { WarehouseTabComponent } from './features/warehouse/warehouse-tab.component';
+import { WarehouseModalsComponent } from './features/warehouse/warehouse-modals.component';
+import { DailyControlTabComponent } from './features/daily-control/daily-control-tab.component';
+import { DailyControlModalComponent } from './features/daily-control/daily-control-modal.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, KioskScreenComponent, KioskProvisionModalComponent],
+  imports: [CommonModule, FormsModule, KioskScreenComponent, KioskProvisionModalComponent, WarehouseTabComponent, WarehouseModalsComponent, DailyControlTabComponent, DailyControlModalComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
