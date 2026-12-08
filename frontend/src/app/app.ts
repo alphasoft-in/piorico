@@ -6300,19 +6300,61 @@ export class App implements OnInit {
     document.title = 'PÍO RICO - Sistema de Recursos Humanos y Planillas';
 
     const tenantId = 'piorico-rrhh-id';
-    this.isLoadingDashboard.set(true);
-    if (this.tenantEmployees().length === 0) {
-      this.isLoadingEmployees.set(true);
-    }
-    this.isLoadingPayroll.set(true);
-    this.isLoadingAttendance.set(true);
 
-    // Cargar de inmediato en paralelo los datos críticos (Colaboradores, Configuración, RBAC y Dashboard) sin cascada
+    // Hidratación instantánea desde caché local para que Resumen, Colaboradores y Planilla abran en 0ms
+    if (typeof window !== 'undefined') {
+      try {
+        if (!this.tenantDashboardData()) {
+          const cachedDash = localStorage.getItem('piorico_dashboard_data');
+          if (cachedDash) {
+            const parsedDash = JSON.parse(cachedDash);
+            if (parsedDash && typeof parsedDash === 'object') {
+              this.tenantDashboardData.set(parsedDash);
+            }
+          }
+        }
+        if (this.tenantEmployees().length === 0) {
+          const cachedEmp = localStorage.getItem('piorico_employees_list');
+          if (cachedEmp) {
+            const parsedEmp = JSON.parse(cachedEmp);
+            if (Array.isArray(parsedEmp) && parsedEmp.length > 0) {
+              this.tenantEmployees.set(parsedEmp);
+            }
+          }
+        }
+        if (this.tenantPayrollPeriods().length === 0) {
+          const cachedPeriods = localStorage.getItem('piorico_payroll_periods');
+          if (cachedPeriods) {
+            const parsedPeriods = JSON.parse(cachedPeriods);
+            if (Array.isArray(parsedPeriods) && parsedPeriods.length > 0) {
+              this.tenantPayrollPeriods.set(parsedPeriods);
+              const match = parsedPeriods.find((p: any) => p.periodCode === this.selectedPeriodCode());
+              if (match) this.selectedPayrollPeriod.set(match);
+            }
+          }
+        }
+        if (this.payrollDetails().length === 0) {
+          const cachedDetails = localStorage.getItem('piorico_payroll_details');
+          if (cachedDetails) {
+            const parsedDetails = JSON.parse(cachedDetails);
+            if (Array.isArray(parsedDetails) && parsedDetails.length > 0) {
+              this.payrollDetails.set(parsedDetails);
+            }
+          }
+        }
+      } catch (_) { }
+    }
+
+    if (!this.tenantDashboardData()) this.isLoadingDashboard.set(true);
+    if (this.tenantEmployees().length === 0) this.isLoadingEmployees.set(true);
+    if (this.tenantPayrollPeriods().length === 0) this.isLoadingPayroll.set(true);
+    if (this.attendanceRecords().length === 0) this.isLoadingAttendance.set(true);
+
+    // Fase 1 (crítica en paralelo): Resumen, Colaboradores, Planilla, Configuración y RBAC sin cascada
     this.loadTenantSettings(tenantId);
     this.loadRbacMatrix();
     this.loadTenantEmployees(tenantId);
-    this.loadTenantAttendance(tenantId);
-    this.loadShifts(tenantId);
+    this.loadTenantPayroll(tenantId);
 
     this.tenantPanelService.getDashboard(tenantId).subscribe({
       next: (res) => {
@@ -6334,20 +6376,25 @@ export class App implements OnInit {
             });
           }
           this.tenantDashboardData.set(res.data);
-          const resolvedId = res.data.tenant?.id || tenantId;
-          this.loadTenantPayroll(resolvedId);
-          this.loadTenantUsers();
-          this.loadWarehouseData();
-          this.loadAdvancesData();
-          this.loadValesData();
+          try {
+            localStorage.setItem('piorico_dashboard_data', JSON.stringify(res.data));
+          } catch (_) { }
         }
       },
       error: () => {
         this.isLoadingDashboard.set(false);
-        this.loadTenantPayroll(tenantId);
-        this.loadTenantUsers();
       }
     });
+
+    // Fase 2 (diferida 300ms): módulos secundarios en segundo plano sin competir con la carga inicial
+    setTimeout(() => {
+      this.loadTenantAttendance(tenantId);
+      this.loadShifts(tenantId);
+      this.loadTenantUsers();
+      this.loadWarehouseData();
+      this.loadAdvancesData();
+      this.loadValesData();
+    }, 300);
   }
 
   private toastTimer: any = null;
