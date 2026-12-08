@@ -1338,9 +1338,9 @@
                       <td class="py-3 px-3 text-right font-mono text-xs whitespace-nowrap font-normal text-slate-800">
                         {{ exc.totMin }}m
                       </td>
-                      <td class="py-3 px-4 text-[11px] text-slate-500">
-                        {{ exc.notes || (exc.absMin >= 480 ? 'Falta en registro biométrico' : (exc.lateMin > 0 ?
-                        'Tardanza al ingreso' : 'Salida antes de fin de jornada')) }}
+                      <td class="py-3 px-4 text-[11px] text-slate-600 max-w-[260px]"
+                        [title]="exc.notes || formatExceptionReason(exc)">
+                        <div class="truncate">{{ formatExceptionReason(exc) }}</div>
                       </td>
                     </tr>
                     } @empty {
