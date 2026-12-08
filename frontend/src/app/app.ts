@@ -2299,8 +2299,17 @@ export class App implements OnInit {
       return true;
     });
 
-    // Ordenar por Producto y luego Turno Día antes de Turno Noche para ver la secuencia completa del día
+    // Ordenar exactamente según el catálogo oficial del área (y alfabético solo para productos personalizados 'OTRO')
+    const officialCatalog = this.controlCatalogs[tab] || [];
+    const getOrderIndex = (productName: string): number => {
+      const idx = officialCatalog.indexOf(productName);
+      return idx >= 0 ? idx : officialCatalog.length + 1000;
+    };
+
     return filtered.sort((a, b) => {
+      const idxA = getOrderIndex(a.productName);
+      const idxB = getOrderIndex(b.productName);
+      if (idxA !== idxB) return idxA - idxB;
       if (a.productName !== b.productName) {
         return a.productName.localeCompare(b.productName);
       }
@@ -2310,17 +2319,44 @@ export class App implements OnInit {
     });
   });
 
-  // Paginación de Control Operativo (10 por página)
-  controlPage = signal<number>(1);
-  controlPageSize = signal<number>(10);
+  // Vista consolidada por producto (1 fila = Producto con Turno Día + Turno Noche, igual a la hoja impresa)
+  groupedControlRows = computed(() => {
+    const list = this.currentControlRecords();
+    const map = new Map<string, { productName: string; day: ControlRecord | null; night: ControlRecord | null }>();
+    for (const r of list) {
+      let entry = map.get(r.productName);
+      if (!entry) {
+        entry = { productName: r.productName, day: null, night: null };
+        map.set(r.productName, entry);
+      }
+      if (r.shift === 'DAY') entry.day = r;
+      else entry.night = r;
+    }
+    return Array.from(map.values());
+  });
 
-  controlTotalPages = computed(() =>
-    Math.max(1, Math.ceil(this.currentControlRecords().length / this.controlPageSize()))
-  );
+  // Paginación de Control Operativo (25 por página para ver toda la hoja sin cortes)
+  controlPage = signal<number>(1);
+  controlPageSize = signal<number>(25);
+
+  controlTotalPages = computed(() => {
+    const count = this.controlShiftView() === 'ALL'
+      ? this.groupedControlRows().length
+      : this.currentControlRecords().length;
+    return Math.max(1, Math.ceil(count / this.controlPageSize()));
+  });
 
   safeControlPage = computed(() =>
     Math.min(Math.max(1, this.controlPage()), this.controlTotalPages())
   );
+
+  paginatedGroupedControlRows = computed(() => {
+    const list = this.groupedControlRows();
+    const size = this.controlPageSize();
+    const page = this.safeControlPage();
+    const start = (page - 1) * size;
+    return list.slice(start, start + size);
+  });
 
   paginatedControlRecords = computed(() => {
     const list = this.currentControlRecords();
@@ -2331,7 +2367,9 @@ export class App implements OnInit {
   });
 
   controlPaginationInfo = computed(() => {
-    const total = this.currentControlRecords().length;
+    const total = this.controlShiftView() === 'ALL'
+      ? this.groupedControlRows().length
+      : this.currentControlRecords().length;
     const size = this.controlPageSize();
     const totalPages = this.controlTotalPages();
     const page = this.safeControlPage();
@@ -2411,17 +2449,17 @@ export class App implements OnInit {
     }
 
     return {
-      fullDayReal: totalReal,
-      fullDaySales: totalSales,
-      fullDaySalesStore: totalSalesStore,
-      fullDaySalesDelivery: totalSalesDelivery,
-      fullDayAmount: totalAmount,
-      fullDayDifference: totalDiff,
-      totalProduction: totalProd,
-      dayTotalReal: dayReal,
-      nightTotalReal: nightReal,
-      dayTotalAmount: dayAmount,
-      nightTotalAmount: nightAmount
+      fullDayReal: this.roundControlQty(totalReal),
+      fullDaySales: this.roundControlQty(totalSales),
+      fullDaySalesStore: this.roundControlQty(totalSalesStore),
+      fullDaySalesDelivery: this.roundControlQty(totalSalesDelivery),
+      fullDayAmount: this.roundControlQty(totalAmount),
+      fullDayDifference: this.roundControlQty(totalDiff),
+      totalProduction: this.roundControlQty(totalProd),
+      dayTotalReal: this.roundControlQty(dayReal),
+      nightTotalReal: this.roundControlQty(nightReal),
+      dayTotalAmount: this.roundControlQty(dayAmount),
+      nightTotalAmount: this.roundControlQty(nightAmount)
     };
   });
 
@@ -2946,6 +2984,48 @@ export class App implements OnInit {
       this.chickenBreakdown.set(this.emptyChickenBreakdown());
     }
 
+    this.isControlModalOpen.set(true);
+  }
+
+  openCreateRecordForProductShift(productName: string, shift: 'DAY' | 'NIGHT'): void {
+    const tab = this.controlTab();
+    if (tab === 'resumen') return;
+    this.editingRecordId.set(null);
+    const catalog = this.controlCatalogs[tab] || [];
+    if (catalog.includes(productName)) {
+      this.modalProductName.set(productName);
+      this.modalCustomProductName.set('');
+    } else {
+      this.modalProductName.set('OTRO');
+      this.modalCustomProductName.set(productName);
+    }
+    this.modalShift.set(shift);
+    this.modalInitialStock.set(0);
+    this.modalProduction.set(0);
+    this.modalFinalStock.set(0);
+    this.modalPhysicalLoss.set(0);
+    this.modalFinalStockManualOverride = false;
+    this.modalSalesStore.set(0);
+    this.modalSalesDelivery.set(0);
+    this.modalSalesAmount.set(0);
+    this.modalNotes.set('');
+
+    const defaultSup = this.controlSupervisor() || localStorage.getItem('control_supervisor') || 'Responsable de Turno';
+    this.modalSupervisor.set(defaultSup);
+    if (this.availableSupervisors().includes(defaultSup)) {
+      this.modalSupervisorSelection.set(defaultSup);
+      this.modalCustomSupervisor.set('');
+    } else {
+      this.modalSupervisorSelection.set('OTRO');
+      this.modalCustomSupervisor.set(defaultSup);
+    }
+
+    this.loadPreviousShiftForModal(true);
+    if (tab === 'cocina' && productName === 'POLLO/CHICHARRON') {
+      this.prefillChickenBreakdownFromSiblingRecords(this.controlDate(), shift);
+    } else {
+      this.chickenBreakdown.set(this.emptyChickenBreakdown());
+    }
     this.isControlModalOpen.set(true);
   }
 

@@ -7565,7 +7565,7 @@
                   class="w-full text-xs text-slate-800 placeholder-slate-400 bg-transparent outline-none font-normal">
               </div>
               <div class="text-[10px] text-slate-400 font-normal">
-                Mostrando {{ currentControlRecords().length }} registros
+                Mostrando {{ controlShiftView() === 'ALL' ? groupedControlRows().length + ' productos (' + currentControlRecords().length + ' turnos)' : currentControlRecords().length + ' registros' }}
               </div>
             </div>
 
@@ -7598,6 +7598,135 @@
                     <span>Registrar Primer Cuadre</span>
                   </button>
                 </div>
+              </div>
+              } @else {
+              @if (controlShiftView() === 'ALL') {
+              <div class="overflow-x-auto max-h-[600px]">
+                <table class="w-full text-left text-[11px] border-collapse">
+                  <thead class="sticky top-0 z-20 bg-slate-50 text-slate-600 border-b border-slate-200 text-[10px]">
+                    <tr class="border-b border-slate-200">
+                      <th rowspan="2" class="py-2 px-2 text-center w-8 text-slate-400 font-normal border-r border-slate-200/70">#</th>
+                      <th rowspan="2" class="py-2 px-3 min-w-[165px] text-slate-700 font-semibold uppercase tracking-wider border-r border-slate-200">PRODUCTO</th>
+                      <th colspan="5" class="py-1.5 px-2 text-center bg-amber-50/90 text-amber-800 font-semibold uppercase tracking-wider border-r border-slate-200">
+                        ☀ Turno Día
+                      </th>
+                      <th colspan="5" class="py-1.5 px-2 text-center bg-indigo-50/90 text-indigo-800 font-semibold uppercase tracking-wider border-r border-slate-200">
+                        🌙 Turno Noche
+                      </th>
+                      <th rowspan="2" class="py-2 px-2.5 text-center min-w-[82px] bg-emerald-50/80 text-emerald-900 font-semibold uppercase tracking-wider">
+                        TOTAL DÍA
+                      </th>
+                    </tr>
+                    <tr class="bg-slate-50 text-[9px] text-slate-500">
+                      <th class="py-1.5 px-1.5 text-center font-medium bg-amber-50/40" title="Saldo Inicial Día">S.INI</th>
+                      <th class="py-1.5 px-1.5 text-center font-medium bg-amber-50/40" title="Llegadas / Producción Día">L/PRO</th>
+                      <th class="py-1.5 px-1.5 text-center font-medium bg-amber-50/40" title="Saldo Final Físico Día">S/FIN</th>
+                      <th class="py-1.5 px-2 text-center font-semibold text-amber-900 bg-amber-50/70" title="Consumo Real Día">C/REAL</th>
+                      <th class="py-1.5 px-1 text-center font-normal bg-amber-50/40 border-r border-slate-200"></th>
+                      <th class="py-1.5 px-1.5 text-center font-medium bg-indigo-50/40" title="Saldo Inicial Noche">S.INI</th>
+                      <th class="py-1.5 px-1.5 text-center font-medium bg-indigo-50/40" title="Llegadas / Producción Noche">L/PRO</th>
+                      <th class="py-1.5 px-1.5 text-center font-medium bg-indigo-50/40" title="Saldo Final Físico Noche">S/FIN</th>
+                      <th class="py-1.5 px-2 text-center font-semibold text-indigo-900 bg-indigo-50/70" title="Consumo Real Noche">C/REAL</th>
+                      <th class="py-1.5 px-1 text-center font-normal bg-indigo-50/40 border-r border-slate-200"></th>
+                    </tr>
+                  </thead>
+
+                  <tbody class="divide-y divide-slate-100 text-slate-700 text-[11px]">
+                    @for (row of paginatedGroupedControlRows(); track row.productName; let idx = $index) {
+                    <tr class="hover:bg-slate-50/80 transition">
+                      <td class="py-2 px-2 text-center font-mono text-slate-400 text-[10px] border-r border-slate-100">
+                        {{ (controlPaginationInfo().start - 1) + idx + 1 }}
+                      </td>
+                      <td class="py-2 px-3 font-medium text-slate-800 border-r border-slate-200/80">
+                        <div>{{ row.productName }}</div>
+                        @if (row.day?.salesBreakdown || row.night?.salesBreakdown) {
+                        <div class="text-[10px] font-normal text-blue-700 mt-0.5">
+                          {{ formatControlBreakdownLabel((row.day?.salesBreakdown ? row.day : row.night)!) }}
+                        </div>
+                        }
+                      </td>
+
+                      <!-- TURNO DÍA -->
+                      @if (row.day; as d) {
+                      <td class="py-2 px-1.5 text-center font-mono text-slate-700">{{ d.initialStock }}</td>
+                      <td class="py-2 px-1.5 text-center font-mono text-slate-500">{{ d.production }}</td>
+                      <td class="py-2 px-1.5 text-center font-mono font-semibold text-emerald-700">{{ d.finalStock }}</td>
+                      <td class="py-2 px-2 text-center font-mono font-bold text-slate-900 bg-amber-50/30">
+                        {{ d.realConsumption }} <span class="text-[9px] font-normal text-slate-400">{{ getControlUnitLabel(row.productName) }}</span>
+                      </td>
+                      <td class="py-2 px-1 text-center border-r border-slate-200/80">
+                        <button type="button" (click)="toggleControlRecordDropdown(d, $event)" title="Ver o editar Turno Día"
+                          class="p-1 rounded-md hover:bg-amber-100 text-slate-400 hover:text-amber-700 transition cursor-pointer">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                          </svg>
+                        </button>
+                      </td>
+                      } @else {
+                      <td colspan="5" class="py-2 px-2 text-center border-r border-slate-200/80">
+                        <button type="button" (click)="openCreateRecordForProductShift(row.productName, 'DAY')"
+                          class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/70 text-[10px] font-medium cursor-pointer transition">
+                          + Turno Día
+                        </button>
+                      </td>
+                      }
+
+                      <!-- TURNO NOCHE -->
+                      @if (row.night; as n) {
+                      <td class="py-2 px-1.5 text-center font-mono text-slate-700">{{ n.initialStock }}</td>
+                      <td class="py-2 px-1.5 text-center font-mono text-slate-500">{{ n.production }}</td>
+                      <td class="py-2 px-1.5 text-center font-mono font-semibold text-emerald-700">{{ n.finalStock }}</td>
+                      <td class="py-2 px-2 text-center font-mono font-bold text-slate-900 bg-indigo-50/30">
+                        {{ n.realConsumption }} <span class="text-[9px] font-normal text-slate-400">{{ getControlUnitLabel(row.productName) }}</span>
+                      </td>
+                      <td class="py-2 px-1 text-center border-r border-slate-200/80">
+                        <button type="button" (click)="toggleControlRecordDropdown(n, $event)" title="Ver o editar Turno Noche"
+                          class="p-1 rounded-md hover:bg-indigo-100 text-slate-400 hover:text-indigo-700 transition cursor-pointer">
+                          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                          </svg>
+                        </button>
+                      </td>
+                      } @else {
+                      <td colspan="5" class="py-2 px-2 text-center border-r border-slate-200/80">
+                        <button type="button" (click)="openCreateRecordForProductShift(row.productName, 'NIGHT')"
+                          class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[10px] font-medium cursor-pointer transition">
+                          + Turno Noche
+                        </button>
+                      </td>
+                      }
+
+                      <!-- TOTAL DÍA (DÍA + NOCHE) -->
+                      <td class="py-2 px-2.5 text-center font-mono font-bold text-emerald-900 bg-emerald-50/40">
+                        {{ roundControlQty((row.day?.realConsumption || 0) + (row.night?.realConsumption || 0)) }}
+                        <span class="text-[9px] font-normal text-slate-500">{{ getControlUnitLabel(row.productName) }}</span>
+                      </td>
+                    </tr>
+                    }
+                  </tbody>
+
+                  <tfoot class="sticky bottom-0 z-10 bg-slate-50 font-normal text-slate-800 border-t border-slate-200 text-[11px]">
+                    <tr>
+                      <td colspan="5" class="py-2.5 px-3 uppercase tracking-wider text-[10px] font-medium text-slate-500 border-r border-slate-200">
+                        TOTALES {{ controlTab().toUpperCase() }} ({{ groupedControlRows().length }} PRODUCTOS)
+                      </td>
+                      <td class="py-2.5 px-2 text-center font-mono font-bold bg-amber-50/80 text-amber-950">
+                        {{ controlTotals().dayTotalReal }} unid.
+                      </td>
+                      <td class="py-2.5 px-1 border-r border-slate-200"></td>
+                      <td colspan="3" class="py-2.5 px-2 text-right text-[10px] text-slate-400">Noche:</td>
+                      <td class="py-2.5 px-2 text-center font-mono font-bold bg-indigo-50/80 text-indigo-950">
+                        {{ controlTotals().nightTotalReal }} unid.
+                      </td>
+                      <td class="py-2.5 px-1 border-r border-slate-200"></td>
+                      <td class="py-2.5 px-2.5 text-center font-mono font-bold bg-emerald-100/70 text-emerald-950">
+                        {{ controlTotals().fullDayReal }} unid.
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
               } @else {
               <div class="overflow-x-auto max-h-[580px]">
@@ -7738,6 +7867,7 @@
                   </tfoot>
                 </table>
               </div>
+              }
 
               <!-- ==================== MENU FLOTANTE DROPDOWN: INFORMACIÓN COMPLETA Y ACCIONES ==================== -->
               @if (selectedActionControlRecord(); as activeRec) {
