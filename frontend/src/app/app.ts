@@ -4696,8 +4696,24 @@ export class App implements OnInit {
 
   isAttendanceExcused(rec: any): boolean {
     if (!rec) return false;
-    return rec.status === 'EXCUSED' || rec.status === 'DSO' || rec.status === 'HOLIDAY' || rec.status === 'VACATION' ||
-           (rec.notes && (rec.notes.toLowerCase().includes('descanso') || rec.notes.toLowerCase().includes('dso')));
+    if (rec.status === 'EXCUSED' || rec.status === 'DSO' || rec.status === 'HOLIDAY' || rec.status === 'VACATION') {
+      return true;
+    }
+    const hasIn = rec.checkIn && rec.checkIn !== '-' && rec.checkIn !== '--:--' && rec.checkIn !== 'null';
+    const hasOut = rec.checkOut && rec.checkOut !== '-' && rec.checkOut !== '--:--' && rec.checkOut !== 'null';
+    if (hasIn || hasOut) return false;
+    return Boolean(rec.notes && (rec.notes.toLowerCase().includes('descanso') || rec.notes.toLowerCase().includes('dso')));
+  }
+
+  getAttendanceExcusedLabel(rec: any): string {
+    if (!rec) return 'Descanso Semanal (DSO)';
+    if (rec.status === 'HOLIDAY') return 'Feriado';
+    if (rec.status === 'VACATION') return 'Vacaciones';
+    const note = String(rec.notes || '').toLowerCase();
+    if (rec.status === 'DSO' || note.includes('dso') || note.includes('descanso')) {
+      return 'Descanso Semanal (DSO)';
+    }
+    return 'Licencia / Justificado';
   }
 
   getEmployeeDept(recOrStat: any): string {

@@ -388,6 +388,189 @@ export async function assignEmployeeShiftInDb(
   });
 }
 
+export function parseHHMMToMinutes(timeStr: string | null | undefined, fallbackMinutes: number): number {
+  if (!timeStr) return fallbackMinutes;
+  const parts = String(timeStr).trim().split(':');
+  const h = Number(parts[0]);
+  const m = Number(parts[1] ?? '0');
+  if (!Number.isFinite(h) || h < 0 || h > 24) return fallbackMinutes;
+  const safeMin = Number.isFinite(m) && m >= 0 && m < 60 ? m : 0;
+  return h * 60 + safeMin;
+}
+
+export function stripDsoWorkTag(notes: string | null | undefined): string | null {
+  if (!notes) return null;
+  const cleaned = notes
+    .split('|')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && p !== '[TRABAJO EN DSO]')
+    .join(' | ');
+  return cleaned || null;
+}
+
+export function addDsoWorkTag(notes: string | null | undefined): string {
+  if (!notes || !notes.trim()) return '[TRABAJO EN DSO]';
+  if (notes.includes('[TRABAJO EN DSO]')) return notes;
+  return `[TRABAJO EN DSO] | ${notes.trim()}`;
+}
+
+export async function syncAttendanceRecordsForScheduleChange(
+  tenantId: string,
+  items: Array<{ employeeId: string; dateStr: string; shiftId: string; isRestDay: boolean }>,
+  shifts: TenantWorkShift[],
+  settings: { graceMinutes?: number | null; lunchAllowedMin: number; lunchGraceMin: number; lunchExcessAsLate: boolean }
+): Promise<number> {
+  if (!items.length || !shifts.length) return 0;
+
+  const uniqueDates = Array.from(
+    new Set(items.map((i) => i.dateStr).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))
+  ).map((d) => new Date(`${d}T00:00:00.000Z`));
+  const uniqueEmpIds = Array.from(new Set(items.map((i) => i.employeeId).filter(Boolean)));
+  if (!uniqueDates.length || !uniqueEmpIds.length) return 0;
+
+  const existingRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      tenantId,
+      employeeId: { in: uniqueEmpIds },
+      date: { in: uniqueDates },
+    },
+  });
+  if (!existingRecords.length) return 0;
+
+  const itemMap = new Map<string, { employeeId: string; dateStr: string; shiftId: string; isRestDay: boolean }>();
+  for (const item of items) {
+    itemMap.set(`${item.employeeId}_${item.dateStr}`, item);
+  }
+
+  let updatedCount = 0;
+  const rawGrace = Number(settings.graceMinutes);
+
+  for (const rec of existingRecords) {
+    const dateStr = rec.date.toISOString().slice(0, 10);
+    const target = itemMap.get(`${rec.employeeId}_${dateStr}`);
+    if (!target) continue;
+
+    // Solo sincronizamos jornadas que tienen al menos una marcación real (ingreso o salida)
+    if (!rec.checkIn && !rec.checkOut) continue;
+
+    const shift = shifts.find((s) => s.id === target.shiftId) || shifts[0];
+    if (!shift) continue;
+
+    const tolMin =
+      Number.isFinite(rawGrace) && rawGrace >= 0
+        ? rawGrace
+        : Math.max(0, Number(shift.toleranceMinutes ?? 15));
+
+    let lunchDurationMinutes = rec.lunchDurationMinutes || 0;
+    let lunchExcessMinutes = rec.lunchExcessMinutes || 0;
+    if (rec.lunchOut && rec.lunchReturn) {
+      lunchDurationMinutes = Math.max(
+        0,
+        Math.round((rec.lunchReturn.getTime() - rec.lunchOut.getTime()) / (60 * 1000))
+      );
+      lunchExcessMinutes =
+        !shift.isSplitShift && lunchDurationMinutes > settings.lunchAllowedMin + settings.lunchGraceMin
+          ? Math.max(0, lunchDurationMinutes - settings.lunchAllowedMin)
+          : 0;
+    }
+
+    let lateMinutes = rec.lateMinutes || 0;
+    if (rec.checkIn) {
+      const ciLima = getLimaDateInfo(rec.checkIn);
+      const schedStartMin = parseHHMMToMinutes(shift.startTime, 8 * 60);
+      const entryLate = ciLima.totalMinutes > schedStartMin + tolMin ? ciLima.totalMinutes - schedStartMin : 0;
+      let block2Late = 0;
+      if (shift.isSplitShift && shift.startTime2 && rec.lunchReturn) {
+        const lrLima = getLimaDateInfo(rec.lunchReturn);
+        const start2Min = parseHHMMToMinutes(shift.startTime2, 20 * 60);
+        let effLrMin = lrLima.totalMinutes;
+        if (effLrMin < start2Min - 360) effLrMin += 24 * 60;
+        block2Late = effLrMin > start2Min + tolMin ? effLrMin - start2Min : 0;
+      }
+      lateMinutes = entryLate + block2Late + (settings.lunchExcessAsLate ? lunchExcessMinutes : 0);
+    }
+
+    let earlyLeaveMinutes = 0;
+    let effectiveHours = rec.effectiveHours || 0;
+    let overtimeHours = rec.overtimeHours || 0;
+
+    if (rec.checkIn && rec.checkOut) {
+      const totalMin = Math.max(0, Math.round((rec.checkOut.getTime() - rec.checkIn.getTime()) / (60 * 1000)));
+      let effMin = 0;
+      let normalMin = 480;
+      let earlyBlock1 = 0;
+
+      if (shift.isSplitShift) {
+        const unpaidGapMinutes =
+          rec.lunchOut && rec.lunchReturn
+            ? Math.max(0, Math.round((rec.lunchReturn.getTime() - rec.lunchOut.getTime()) / (60 * 1000)))
+            : 0;
+        effMin = Math.max(0, totalMin - unpaidGapMinutes - (shift.breakMinutes || 0));
+        normalMin = Math.max(60, Math.round((shift.durationHours || 8) * 60 - (shift.breakMinutes || 0)));
+        if (rec.lunchOut) {
+          const loLima = getLimaDateInfo(rec.lunchOut);
+          const b1EndMin = parseHHMMToMinutes(shift.endTime, 17 * 60);
+          earlyBlock1 = loLima.totalMinutes < b1EndMin ? b1EndMin - loLima.totalMinutes : 0;
+        }
+      } else {
+        const breakDeduction =
+          (shift.durationHours || 8) >= 6 ? lunchDurationMinutes || shift.breakMinutes || settings.lunchAllowedMin : 0;
+        effMin = Math.max(0, totalMin - breakDeduction);
+        normalMin = Math.max(
+          60,
+          (shift.durationHours || 8) * 60 - ((shift.durationHours || 8) >= 6 ? shift.breakMinutes || 0 : 0)
+        );
+      }
+
+      effectiveHours = parseFloat((effMin / 60).toFixed(2));
+      overtimeHours = parseFloat((Math.max(0, effMin - normalMin) / 60).toFixed(2));
+
+      const coLima = getLimaDateInfo(rec.checkOut);
+      const effEndStr = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : shift.endTime || '17:00';
+      let schedEnd = parseHHMMToMinutes(effEndStr, 17 * 60);
+      const schedStart = parseHHMMToMinutes(shift.startTime, 8 * 60);
+      let actualEnd = coLima.totalMinutes;
+      if (schedEnd <= schedStart) {
+        schedEnd += 24 * 60;
+        if (actualEnd < schedStart - 120) actualEnd += 24 * 60;
+      }
+      const earlyBlockFinal = actualEnd < schedEnd ? schedEnd - actualEnd : 0;
+      earlyLeaveMinutes = earlyBlock1 + earlyBlockFinal;
+    }
+
+    const nextNotes = target.isRestDay ? addDsoWorkTag(rec.notes) : stripDsoWorkTag(rec.notes);
+    const holidayOvertimeHours = target.isRestDay ? effectiveHours : 0;
+    const preserveSpecialStatus =
+      rec.status === 'EXCUSED' || rec.status === 'HOLIDAY' || rec.status === 'VACATION';
+    const nextStatus = preserveSpecialStatus
+      ? rec.status
+      : lateMinutes > 0
+        ? 'LATE'
+        : rec.checkIn || rec.checkOut
+          ? 'PRESENT'
+          : rec.status;
+
+    await prisma.attendanceRecord.update({
+      where: { id: rec.id },
+      data: {
+        shiftId: shift.id,
+        lunchDurationMinutes,
+        lunchExcessMinutes,
+        lateMinutes,
+        earlyLeaveMinutes,
+        effectiveHours,
+        overtimeHours,
+        holidayOvertimeHours,
+        status: nextStatus,
+        notes: nextNotes,
+      },
+    });
+    updatedCount++;
+  }
+
+  return updatedCount;
+}
+
 // ==================== ALMACÉN & KARDEX (PostgreSQL) ====================
 
 export function computeStockStatus(currentStock: number, minimumStock: number): 'OPTIMO' | 'POR_AGOTAR' | 'CRITICO' {

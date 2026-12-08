@@ -27,6 +27,8 @@ import {
   ensureAndGetShifts,
   getEmployeeScheduleForDate,
   getLimaDateInfo,
+  parseHHMMToMinutes,
+  syncAttendanceRecordsForScheduleChange,
   saveShiftSplitMeta,
   assignEmployeeShiftInDb,
   ensureAndGetWarehouse,
@@ -3806,6 +3808,22 @@ router.post('/attendance/weekly-schedule/save', requireModuleAccess('attendance'
       }
     });
 
+    if (specificRowsToCreate.length > 0) {
+      const settings = await getEffectiveTenantSettings(tenantId);
+      const lunchRules = resolveLunchRules(settings);
+      await syncAttendanceRecordsForScheduleChange(
+        tenantId,
+        specificRowsToCreate.map((r) => ({
+          employeeId: r.employeeId,
+          dateStr: r.specificDate.toISOString().slice(0, 10),
+          shiftId: r.shiftId,
+          isRestDay: r.isRestDay,
+        })),
+        shifts,
+        { graceMinutes: settings.graceMinutes, ...lunchRules }
+      );
+    }
+
     await prisma.auditLog.create({
       data: {
         tenantId,
@@ -3915,6 +3933,22 @@ router.post('/attendance/weekly-schedule/clone-previous', requireModuleAccess('a
         await tx.employeeShift.createMany({ data: rowsToCreate });
       }
     });
+
+    if (rowsToCreate.length > 0) {
+      const settings = await getEffectiveTenantSettings(tenantId);
+      const lunchRules = resolveLunchRules(settings);
+      await syncAttendanceRecordsForScheduleChange(
+        tenantId,
+        rowsToCreate.map((r) => ({
+          employeeId: r.employeeId,
+          dateStr: r.specificDate.toISOString().slice(0, 10),
+          shiftId: r.shiftId,
+          isRestDay: r.isRestDay,
+        })),
+        shifts,
+        { graceMinutes: settings.graceMinutes, ...lunchRules }
+      );
+    }
 
     res.json({
       success: true,
@@ -5725,10 +5759,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         const totalMin = limaNow.totalMinutes;
 
         // Horario programado de inicio y tolerancia desde Configuración/Turno
-        const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
-        const startHour = parseInt(startHourStr, 10) || 7;
-        const startMinute = parseInt(startMinStr, 10) || 0;
-        const scheduledStartMinutes = startHour * 60 + startMinute;
+        const scheduledStartMinutes = parseHHMMToMinutes(shift.startTime, 7 * 60);
 
         // Evita marcar como "Ingreso Puntual" un toque de madrugada (00:00–04:59) cuando el turno de hoy inicia > 4h después
         if (device !== 'MANUAL_RRHH' && limaNow.hour < 5 && (scheduledStartMinutes - totalMin) > 240) {
@@ -5795,8 +5826,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         punchLabel = '2da Marcación: Salida Bloque 1';
         const ymd = activeRecord.date.toISOString().slice(0, 10);
         const expectedReturn = new Date(`${ymd}T${shift.startTime2}:00-05:00`);
-        const [e1h, e1m] = (shift.endTime || '17:00').split(':').map(Number);
-        const block1EndMin = (e1h || 17) * 60 + (e1m || 0);
+        const block1EndMin = parseHHMMToMinutes(shift.endTime, 17 * 60);
         const earlyBlock1 = limaNow.totalMinutes < block1EndMin ? (block1EndMin - limaNow.totalMinutes) : 0;
 
         record = await prisma.attendanceRecord.update({
@@ -5847,8 +5877,7 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
 
       if (shift?.isSplitShift && shift.startTime2) {
         punchLabel = '3ra Marcación: Ingreso Bloque 2';
-        const [s2h, s2m] = shift.startTime2.split(':').map(Number);
-        const start2Min = (s2h || 20) * 60 + (s2m || 0);
+        const start2Min = parseHHMMToMinutes(shift.startTime2, 20 * 60);
         const rawGrace = Number(settings.graceMinutes);
         const toleranceMin = Number.isFinite(rawGrace) && rawGrace >= 0
           ? rawGrace
@@ -5919,10 +5948,8 @@ router.post('/attendance/punch', async (req: AuthRequest, res: Response, next: N
         shifts[0];
 
       const effectiveEndTime = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : (shift.endTime || '15:00');
-      const [startHourStr, startMinStr] = (shift.startTime || '07:00').split(':');
-      const [endHourStr, endMinStr] = effectiveEndTime.split(':');
-      const scheduledStartMin = (parseInt(startHourStr, 10) || 7) * 60 + (parseInt(startMinStr, 10) || 0);
-      let scheduledEndMin = (parseInt(endHourStr, 10) || 15) * 60 + (parseInt(endMinStr, 10) || 0);
+      const scheduledStartMin = parseHHMMToMinutes(shift.startTime, 7 * 60);
+      let scheduledEndMin = parseHHMMToMinutes(effectiveEndTime, 15 * 60);
       let effectiveCurrentMin = limaNow.totalMinutes;
 
       if (scheduledEndMin <= scheduledStartMin) {
@@ -6165,14 +6192,12 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
 
     if (nextCheckIn && shift) {
       const ciLima = getLimaDateInfo(nextCheckIn);
-      const [sh, sm] = (shift.startTime || '08:00').split(':').map(Number);
-      const schedStartMin = (sh || 8) * 60 + (sm || 0);
+      const schedStartMin = parseHHMMToMinutes(shift.startTime, 8 * 60);
       const entryLate = ciLima.totalMinutes > (schedStartMin + tolMin) ? (ciLima.totalMinutes - schedStartMin) : 0;
       let block2Late = 0;
       if (shift.isSplitShift && shift.startTime2 && nextLunchReturn) {
         const lrLima = getLimaDateInfo(nextLunchReturn);
-        const [s2h, s2m] = shift.startTime2.split(':').map(Number);
-        const start2Min = (s2h || 20) * 60 + (s2m || 0);
+        const start2Min = parseHHMMToMinutes(shift.startTime2, 20 * 60);
         let effLrMin = lrLima.totalMinutes;
         if (effLrMin < start2Min - 360) effLrMin += 24 * 60;
         block2Late = effLrMin > (start2Min + tolMin) ? (effLrMin - start2Min) : 0;
@@ -6194,8 +6219,7 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
         normalMin = Math.max(60, Math.round(((shift.durationHours || 8) * 60) - (shift.breakMinutes || 0)));
         if (nextLunchOut) {
           const loLima = getLimaDateInfo(nextLunchOut);
-          const [e1h, e1m] = (shift.endTime || '17:00').split(':').map(Number);
-          const b1EndMin = (e1h || 17) * 60 + (e1m || 0);
+          const b1EndMin = parseHHMMToMinutes(shift.endTime, 17 * 60);
           earlyBlock1 = loLima.totalMinutes < b1EndMin ? (b1EndMin - loLima.totalMinutes) : 0;
         }
       } else {
@@ -6208,10 +6232,8 @@ router.patch('/attendance/:recordId/correct', requireModuleAccess('attendance', 
 
       const coLima = getLimaDateInfo(nextCheckOut);
       const effEndStr = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : (shift.endTime || '17:00');
-      const [eh, em] = effEndStr.split(':').map(Number);
-      const [sh, sm] = (shift.startTime || '08:00').split(':').map(Number);
-      let schedEnd = (eh || 17) * 60 + (em || 0);
-      const schedStart = (sh || 8) * 60 + (sm || 0);
+      let schedEnd = parseHHMMToMinutes(effEndStr, 17 * 60);
+      const schedStart = parseHHMMToMinutes(shift.startTime, 8 * 60);
       let actualEnd = coLima.totalMinutes;
       if (schedEnd <= schedStart) {
         schedEnd += 24 * 60;

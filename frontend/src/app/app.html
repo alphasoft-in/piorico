@@ -4404,9 +4404,10 @@
                       <td class="py-2.5 px-3 whitespace-nowrap">
                         @if (isAttendanceExcused(rec)) {
                         <span
-                          class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                          class="inline-flex items-center gap-1 max-w-[180px] text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200"
+                          [title]="rec.notes || getAttendanceExcusedLabel(rec)">
                           <span class="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"></span>
-                          {{ rec.notes || 'Descanso Semanal (DSO)' }}
+                          <span class="truncate">{{ getAttendanceExcusedLabel(rec) }}</span>
                         </span>
                         } @else if (isAttendanceAbsent(rec)) {
                         <span
