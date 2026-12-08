@@ -226,52 +226,11 @@ export class AuthService {
     this.destroyActivityTracker();
   }
 
-  private clearCachedTenantSettingsFromStorage(): void {
-    if (typeof localStorage === 'undefined') return;
-    try {
-      const exactKeys = [
-        'piorico_active_tenant',
-        'piorico_active_view_mode',
-        'piorico_active_tenant_tab',
-        'piorico_active_settings_subtab',
-        'piorico_trade_name',
-        'piorico_logo_url',
-        'piorico_business_name',
-        'piorico_ruc',
-        'piorico_address',
-        'piorico_phone',
-        'piorico_email',
-        'piorico_ubigeo',
-        'piorico_rep_name',
-        'piorico_rep_dni',
-        'piorico_regime',
-      ];
-      for (const k of exactKeys) {
-        localStorage.removeItem(k);
-      }
-      const dynamicRemovals: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && (key.startsWith('param_') || key.startsWith('payslip_') || key === 'sec_session_timeout')) {
-          dynamicRemovals.push(key);
-        }
-      }
-      for (const k of dynamicRemovals) {
-        localStorage.removeItem(k);
-      }
-    } catch (_) {}
-  }
-
   login(credentials: { email: string; password: string; recaptchaToken?: string }): Observable<AuthResponse> {
     this.sessionExpiredReason.set(null);
     return this.http.post<AuthResponse>(`${this.apiUrl}/login`, credentials).pipe(
       tap((res) => {
         if (res.success && res.data) {
-          const prevTenantId = this.currentUser()?.tenant?.id || null;
-          const nextTenantId = res.data.user?.tenant?.id || null;
-          if (prevTenantId !== nextTenantId) {
-            this.clearCachedTenantSettingsFromStorage();
-          }
           this.sessionExpiredReason.set(null);
           this.token.set(res.data.token);
           this.currentUser.set(res.data.user);
@@ -311,7 +270,6 @@ export class AuthService {
       localStorage.removeItem('payroll_saas_token');
       localStorage.removeItem('payroll_saas_user');
       localStorage.removeItem('piorico_last_activity');
-      this.clearCachedTenantSettingsFromStorage();
     } catch (_) {}
 
     if (reason) {

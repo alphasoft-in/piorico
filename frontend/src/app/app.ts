@@ -5350,7 +5350,7 @@ export class App implements OnInit {
           if (s.ruc) { this.editRuc.set(s.ruc); localStorage.setItem('piorico_ruc', s.ruc); }
           if (s.businessName) { this.editBusinessName.set(s.businessName); localStorage.setItem('piorico_business_name', s.businessName); }
           if (s.tradeName) { this.editTradeName.set(s.tradeName); this.companyTradeName.set(s.tradeName); localStorage.setItem('piorico_trade_name', s.tradeName); }
-          if (s.logoUrl !== undefined) { this.editLogoUrl.set(s.logoUrl); this.companyLogoUrl.set(s.logoUrl); localStorage.setItem('piorico_logo_url', s.logoUrl); }
+          if (s.logoUrl) { this.editLogoUrl.set(s.logoUrl); this.companyLogoUrl.set(s.logoUrl); localStorage.setItem('piorico_logo_url', s.logoUrl); }
           if (s.address) { this.editAddress.set(s.address); localStorage.setItem('piorico_address', s.address); }
           if (s.contactPhone) { this.editPhone.set(s.contactPhone); localStorage.setItem('piorico_phone', s.contactPhone); }
           if (s.contactEmail) { this.editContactEmail.set(s.contactEmail); localStorage.setItem('piorico_email', s.contactEmail); }
