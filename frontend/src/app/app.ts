@@ -5346,7 +5346,11 @@ export class App implements OnInit {
     this.tenantPanelService.getSettings(tenantId).subscribe({
       next: (res) => {
         if (res.success && res.data) {
-          const s = res.data;
+          const s = {
+            ...(res.data.tenant || {}),
+            ...(res.data.settings || {}),
+            ...res.data,
+          };
           if (s.ruc) { this.editRuc.set(s.ruc); localStorage.setItem('piorico_ruc', s.ruc); }
           if (s.businessName) { this.editBusinessName.set(s.businessName); localStorage.setItem('piorico_business_name', s.businessName); }
           if (s.tradeName) { this.editTradeName.set(s.tradeName); this.companyTradeName.set(s.tradeName); localStorage.setItem('piorico_trade_name', s.tradeName); }
