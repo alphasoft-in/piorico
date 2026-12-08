@@ -540,7 +540,15 @@ export function getPensionRatesDecimalMap(settings: Pick<TenantOperationalSettin
   };
 }
 
+const cachedTenantSettings = new Map<string, { settings: TenantOperationalSettings; ts: number }>();
+
 export async function getEffectiveTenantSettings(tenantId: string): Promise<TenantOperationalSettings> {
+  const now = Date.now();
+  const cached = cachedTenantSettings.get(tenantId);
+  if (cached && now - cached.ts < 15000) {
+    return cached.settings;
+  }
+
   const settings: TenantOperationalSettings = {
     ...DEFAULT_TENANT_SETTINGS,
     afpRates: {
@@ -590,37 +598,41 @@ export async function getEffectiveTenantSettings(tenantId: string): Promise<Tena
     }
   }
 
-  // 3. Completar parámetros legales SUNAT desde LegalParameter si aún no hay override del tenant
-  try {
-    const params = await prisma.legalParameter.findMany({
-      where: { category: { notIn: ['SYSTEM_SETTINGS', 'SETTLEMENT_RECORD'] } },
-      orderBy: { effectiveStartDate: 'desc' },
-    });
-    const getVal = (key: string): number | null => {
-      const found = params.find((p) => p.parameterKey === key);
-      return found ? Number(found.numericValue) : null;
-    };
-    const rmv = getVal('RMV');
-    const uit = getVal('UIT');
-    const essalud = getVal('ESSALUD_REGULAR');
-    const onp = getVal('ONP_PERCENTAGE');
-    const asigPct = getVal('ASIGNACION_FAMILIAR_PCT');
+  // 3. Completar parámetros legales SUNAT desde LegalParameter solo si aún no hay override del tenant
+  if (!hasSavedSettings) {
+    try {
+      const params = await prisma.legalParameter.findMany({
+        where: { category: { notIn: ['SYSTEM_SETTINGS', 'SETTLEMENT_RECORD'] } },
+        orderBy: { effectiveStartDate: 'desc' },
+      });
+      const getVal = (key: string): number | null => {
+        const found = params.find((p) => p.parameterKey === key);
+        return found ? Number(found.numericValue) : null;
+      };
+      const rmv = getVal('RMV');
+      const uit = getVal('UIT');
+      const essalud = getVal('ESSALUD_REGULAR');
+      const onp = getVal('ONP_PERCENTAGE');
+      const asigPct = getVal('ASIGNACION_FAMILIAR_PCT');
 
-    if (!hasSavedSettings) {
       if (rmv) settings.rmv = rmv;
       if (uit) settings.uit = uit;
       if (essalud) settings.essaludPct = Math.round(essalud * 10000) / 100;
       if (onp) settings.onpPct = Math.round(onp * 10000) / 100;
       if (rmv && asigPct) settings.asigFam = Math.round(rmv * asigPct * 100) / 100;
+    } catch {
+      // Fallback
     }
-  } catch {
-    // Fallback
   }
 
   if (settings.lunchMinutes === undefined || settings.lunchMinutes === null || isNaN(Number(settings.lunchMinutes)) || Number(settings.lunchMinutes) < 0) {
     settings.lunchMinutes = 45;
   }
 
+  if (cachedTenantSettings.size > 100) {
+    cachedTenantSettings.clear();
+  }
+  cachedTenantSettings.set(tenantId, { settings, ts: now });
   return settings;
 }
 
@@ -684,5 +696,6 @@ export async function saveTenantOperationalSettings(
     // Normal en Vercel/contenedores de solo lectura
   }
 
+  cachedTenantSettings.set(tenantId, { settings: updated, ts: Date.now() });
   return updated;
 }

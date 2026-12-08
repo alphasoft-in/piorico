@@ -6297,19 +6297,24 @@ export class App implements OnInit {
     }
     document.title = 'PÍO RICO - Sistema de Recursos Humanos y Planillas';
 
+    const tenantId = 'piorico-rrhh-id';
     this.isLoadingDashboard.set(true);
-    this.isLoadingEmployees.set(true);
+    if (this.tenantEmployees().length === 0) {
+      this.isLoadingEmployees.set(true);
+    }
     this.isLoadingPayroll.set(true);
     this.isLoadingAttendance.set(true);
-    this.loadTenantSettings();
-    this.loadRbacMatrix();
-    this.loadWarehouseData();
-    this.loadAdvancesData();
-    this.loadValesData();
 
-    const tenantId = 'piorico-rrhh-id';
+    // Cargar de inmediato en paralelo los datos críticos (Colaboradores, Configuración, RBAC y Dashboard) sin cascada
+    this.loadTenantSettings(tenantId);
+    this.loadRbacMatrix();
+    this.loadTenantEmployees(tenantId);
+    this.loadTenantAttendance(tenantId);
+    this.loadShifts(tenantId);
+
     this.tenantPanelService.getDashboard(tenantId).subscribe({
       next: (res) => {
+        this.isLoadingDashboard.set(false);
         if (res.success && res.data) {
           if (res.data.tenant) {
             const t = res.data.tenant;
@@ -6327,11 +6332,18 @@ export class App implements OnInit {
             });
           }
           this.tenantDashboardData.set(res.data);
-          this.loadTenantData(res.data.tenant?.id || tenantId);
+          const resolvedId = res.data.tenant?.id || tenantId;
+          this.loadTenantPayroll(resolvedId);
+          this.loadTenantUsers();
+          this.loadWarehouseData();
+          this.loadAdvancesData();
+          this.loadValesData();
         }
       },
       error: () => {
-        this.loadTenantData(tenantId);
+        this.isLoadingDashboard.set(false);
+        this.loadTenantPayroll(tenantId);
+        this.loadTenantUsers();
       }
     });
   }
