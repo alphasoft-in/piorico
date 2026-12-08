@@ -1025,6 +1025,7 @@ export class App implements OnInit {
   // Modal de Marcación Manual (RRHH)
   isPunchModalOpen = signal<boolean>(false);
   punchSelectedEmployeeId = signal<string>('');
+  punchCustomDate = signal<string>(getLocalTodayDateStr());
   punchCustomTime = signal<string>('');
   punchManagerPassword = signal<string>('');
   punchJustificationReason = signal<string>('Olvido de marcación por el colaborador');
@@ -1037,9 +1038,9 @@ export class App implements OnInit {
     const empId = this.punchSelectedEmployeeId();
     if (!empId) return null;
     const records = this.attendanceRecords();
-    const targetDate = this.attendanceSelectedDate();
+    const targetDate = this.punchCustomDate() || this.attendanceSelectedDate() || getLocalTodayDateStr();
 
-    const rec = records.find(r => 
+    const rec = records.find(r =>
       (r.employeeId === empId || r.employee?.id === empId) &&
       (!targetDate || this.getRecordDateStr(r) === targetDate)
     );
@@ -7839,6 +7840,7 @@ export class App implements OnInit {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
+    this.punchCustomDate.set(this.attendanceSelectedDate() || getLocalTodayDateStr());
     this.punchCustomTime.set(`${hh}:${mm}`);
     this.punchManagerPassword.set('');
     this.punchJustificationReason.set('Olvido de marcación por el colaborador');
@@ -7872,8 +7874,12 @@ export class App implements OnInit {
     }
 
     const status = this.punchSelectedEmployeeStatus();
+    const rawDate = this.punchCustomDate().trim();
+    const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+      ? rawDate
+      : (this.attendanceSelectedDate() || getLocalTodayDateStr());
     if (status?.isCompleted) {
-      this.showToast('Este colaborador ya completó sus 4 marcaciones reglamentarias de hoy.', 'warning');
+      this.showToast(`Este colaborador ya completó sus 4 marcaciones reglamentarias el ${targetDate}.`, 'warning');
       return;
     }
 
@@ -7896,17 +7902,15 @@ export class App implements OnInit {
     }
 
     const timeStr = this.punchCustomTime().trim();
-    const targetDate = this.attendanceSelectedDate() || getLocalTodayDateStr();
-    let punchDate = new Date();
-    if (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr)) {
-      const [hRaw, mRaw] = timeStr.split(':').map(Number);
-      const hh = String(Math.min(23, Math.max(0, hRaw || 0))).padStart(2, '0');
-      const mm = String(Math.min(59, Math.max(0, mRaw || 0))).padStart(2, '0');
-      const parsedLima = new Date(`${targetDate}T${hh}:${mm}:00-05:00`);
-      if (!isNaN(parsedLima.getTime())) {
-        punchDate = parsedLima;
-      }
+    if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) {
+      this.showToast('Ingrese una hora de marcación válida (HH:MM).', 'warning');
+      return;
     }
+    const [hRaw, mRaw] = timeStr.split(':').map(Number);
+    const hh = String(Math.min(23, Math.max(0, hRaw || 0))).padStart(2, '0');
+    const mm = String(Math.min(59, Math.max(0, mRaw || 0))).padStart(2, '0');
+    const parsedLima = new Date(`${targetDate}T${hh}:${mm}:00-05:00`);
+    const punchDate = !isNaN(parsedLima.getTime()) ? parsedLima : new Date();
 
     this.isPunching.set(true);
     this.tenantPanelService.punchAttendance(tenant.id, {
@@ -7923,6 +7927,13 @@ export class App implements OnInit {
           this.punchManagerPassword.set('');
           this.punchJustificationDetail.set('');
           this.showToast(res.message, 'success');
+          if (this.attendanceRangeFrom() && targetDate < this.attendanceRangeFrom()) {
+            this.attendanceRangeFrom.set(targetDate);
+          }
+          if (this.attendanceRangeTo() && targetDate > this.attendanceRangeTo()) {
+            this.attendanceRangeTo.set(targetDate);
+          }
+          this.attendanceSelectedDate.set(targetDate);
           this.loadTenantAttendance(tenant.id);
         }
       },
