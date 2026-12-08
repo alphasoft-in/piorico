@@ -4879,6 +4879,7 @@ router.post('/control/:category/save', requireModuleAccess('closing', 'TOTAL'), 
           notes: JSON.stringify({
             salesAmount: Number(it.salesAmount) || 0,
             textNotes: it.notes || '',
+            salesBreakdown: it.salesBreakdown || undefined,
           }),
         })),
       });

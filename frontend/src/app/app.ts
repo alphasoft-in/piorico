@@ -6,7 +6,7 @@ import { TenantsService, Tenant, SaaSMetrics, FALLBACK_TENANTS, FALLBACK_METRICS
 import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/services/legal.service';
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
-import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, WorkShift, ShiftRosterItem, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
+import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, WorkShift, ShiftRosterItem, ControlRecord, ChickenChicharronBreakdown, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
 import { createExcelWorkbook, addStyledExcelSheet, downloadExcelWorkbook } from './core/utils/excel-export.util';
 import { firstValueFrom } from 'rxjs';
 import { AlertService } from './services/alert.service';
@@ -2564,6 +2564,96 @@ export class App implements OnInit {
   }
 
   private modalFinalStockManualOverride = false;
+  chickenBreakdown = signal<ChickenChicharronBreakdown>({
+    wholeStore: 0,
+    wholeDelivery: 0,
+    offerStore: 0,
+    offerDelivery: 0,
+    halfStore: 0,
+    halfDelivery: 0,
+    quarterStore: 0,
+    quarterDelivery: 0,
+  });
+
+  isChickenChicharronModal = computed<boolean>(() => {
+    if (this.controlTab() !== 'cocina') return false;
+    const name = (this.modalProductName() === 'OTRO' ? this.modalCustomProductName() : this.modalProductName()).trim().toUpperCase();
+    return name === 'POLLO/CHICHARRON';
+  });
+
+  private emptyChickenBreakdown(): ChickenChicharronBreakdown {
+    return {
+      wholeStore: 0,
+      wholeDelivery: 0,
+      offerStore: 0,
+      offerDelivery: 0,
+      halfStore: 0,
+      halfDelivery: 0,
+      quarterStore: 0,
+      quarterDelivery: 0,
+    };
+  }
+
+  private prefillChickenBreakdownFromSiblingRecords(date: string, shift: 'DAY' | 'NIGHT'): void {
+    const siblings = this.controlRecords().filter(
+      (r) => r.category === 'cocina' && r.date === date && r.shift === shift
+    );
+    const offerRec = siblings.find((r) => r.productName === 'POLLO/CHICHARRON OF' || r.productName === 'POLLO/CHICHARRON O');
+    const halfRec = siblings.find((r) => r.productName === '1/2 CHICHARRON');
+    const quarterRec = siblings.find((r) => r.productName === '1/4 CHICHARRON');
+    const bd: ChickenChicharronBreakdown = {
+      wholeStore: 0,
+      wholeDelivery: 0,
+      offerStore: Number(offerRec?.salesStore || 0),
+      offerDelivery: Number(offerRec?.salesDelivery || 0),
+      halfStore: Number(halfRec?.salesStore || 0),
+      halfDelivery: Number(halfRec?.salesDelivery || 0),
+      quarterStore: Number(quarterRec?.salesStore || 0),
+      quarterDelivery: Number(quarterRec?.salesDelivery || 0),
+    };
+    this.chickenBreakdown.set(bd);
+    this.syncModalSalesFromChickenBreakdown(bd);
+  }
+
+  private syncModalSalesFromChickenBreakdown(bd: ChickenChicharronBreakdown): void {
+    const storeEquiv = this.roundControlQty(
+      (Number(bd.wholeStore) || 0) +
+      (Number(bd.offerStore) || 0) +
+      (Number(bd.halfStore) || 0) * 0.5 +
+      (Number(bd.quarterStore) || 0) * 0.25
+    );
+    const delivEquiv = this.roundControlQty(
+      (Number(bd.wholeDelivery) || 0) +
+      (Number(bd.offerDelivery) || 0) +
+      (Number(bd.halfDelivery) || 0) * 0.5 +
+      (Number(bd.quarterDelivery) || 0) * 0.25
+    );
+    this.modalSalesStore.set(storeEquiv);
+    this.modalSalesDelivery.set(delivEquiv);
+    this.onSalesOrStockChanged();
+  }
+
+  onChickenBreakdownFieldChange(field: keyof ChickenChicharronBreakdown, rawVal: unknown): void {
+    const val = Math.max(0, this.roundControlQty(rawVal));
+    const next = { ...this.chickenBreakdown(), [field]: val };
+    this.chickenBreakdown.set(next);
+    this.syncModalSalesFromChickenBreakdown(next);
+  }
+
+  formatControlBreakdownLabel(rec: ControlRecord): string {
+    const bd = rec.salesBreakdown;
+    if (!bd) return '';
+    const parts: string[] = [];
+    const whole = (Number(bd.wholeStore) || 0) + (Number(bd.wholeDelivery) || 0);
+    const offer = (Number(bd.offerStore) || 0) + (Number(bd.offerDelivery) || 0);
+    const half = (Number(bd.halfStore) || 0) + (Number(bd.halfDelivery) || 0);
+    const quarter = (Number(bd.quarterStore) || 0) + (Number(bd.quarterDelivery) || 0);
+    if (whole > 0) parts.push(`${whole} ent.`);
+    if (offer > 0) parts.push(`${offer} of.`);
+    if (half > 0) parts.push(`${half}×1/2`);
+    if (quarter > 0) parts.push(`${quarter}×1/4`);
+    return parts.join(' · ');
+  }
 
   onPhysicalLossChange(val: number): void {
     const loss = Math.max(0, this.roundControlQty(val));
@@ -2738,6 +2828,9 @@ export class App implements OnInit {
     this.modalShift.set(shift);
     this.modalFinalStockManualOverride = false;
     this.loadPreviousShiftForModal(true);
+    if (!this.editingRecordId() && this.controlTab() === 'cocina' && this.modalProductName() === 'POLLO/CHICHARRON') {
+      this.prefillChickenBreakdownFromSiblingRecords(this.controlDate(), shift);
+    }
   }
 
   onModalProductChange(product: string): void {
@@ -2769,9 +2862,13 @@ export class App implements OnInit {
       this.modalSalesStore.set(0);
       this.modalSalesDelivery.set(0);
       this.modalSalesAmount.set(0);
+      this.chickenBreakdown.set(this.emptyChickenBreakdown());
     }
 
     this.loadPreviousShiftForModal(true);
+    if (!this.editingRecordId() && tab === 'cocina' && name === 'POLLO/CHICHARRON') {
+      this.prefillChickenBreakdownFromSiblingRecords(this.controlDate(), this.modalShift());
+    }
   }
 
   recalculateModalFinalStock(): void {
@@ -2843,6 +2940,11 @@ export class App implements OnInit {
 
     // Carga automáticamente el saldo del turno anterior y calcula el saldo final
     this.loadPreviousShiftForModal(true);
+    if (tab === 'cocina' && initialProduct === 'POLLO/CHICHARRON') {
+      this.prefillChickenBreakdownFromSiblingRecords(this.controlDate(), this.modalShift());
+    } else {
+      this.chickenBreakdown.set(this.emptyChickenBreakdown());
+    }
 
     this.isControlModalOpen.set(true);
   }
@@ -2883,6 +2985,19 @@ export class App implements OnInit {
     this.modalSalesDelivery.set(record.salesDelivery);
     this.modalSalesAmount.set(record.salesAmount);
     this.modalNotes.set(record.notes || '');
+    if (record.category === 'cocina' && record.productName === 'POLLO/CHICHARRON') {
+      if (record.salesBreakdown) {
+        this.chickenBreakdown.set({ ...record.salesBreakdown });
+      } else {
+        this.chickenBreakdown.set({
+          ...this.emptyChickenBreakdown(),
+          wholeStore: Number(record.salesStore) || 0,
+          wholeDelivery: Number(record.salesDelivery) || 0,
+        });
+      }
+    } else {
+      this.chickenBreakdown.set(this.emptyChickenBreakdown());
+    }
 
     const sup = record.supervisor || this.controlSupervisor() || 'Responsable de Turno';
     this.modalSupervisor.set(sup);
@@ -2942,6 +3057,7 @@ export class App implements OnInit {
       salesAmount: Number(this.modalSalesAmount()) || 0,
       physicalLoss: Number(this.modalPhysicalLoss()) || 0,
       difference: this.modalDifference(),
+      salesBreakdown: this.isChickenChicharronModal() ? { ...this.chickenBreakdown() } : undefined,
       notes: this.modalNotes().trim(),
       supervisor: this.modalSupervisor().trim() || this.controlSupervisor() || 'Responsable de Turno',
       createdAt: new Date().toISOString()

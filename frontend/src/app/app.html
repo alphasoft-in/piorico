@@ -7674,7 +7674,11 @@
                       <!-- Consumo Real (C/ REAL) y Ventas -->
                       <td class="py-2 px-2.5 text-center font-mono text-[11px] bg-blue-50/20 font-bold text-slate-800">
                         <div>{{ r.realConsumption }} {{ getControlUnitLabel(r.productName) }}</div>
-                        @if (r.totalSales !== r.realConsumption) {
+                        @if (r.salesBreakdown) {
+                        <div class="text-[10px] font-normal text-blue-700">
+                          {{ formatControlBreakdownLabel(r) || ('Ventas: ' + r.totalSales + ' ' + getControlUnitLabel(r.productName)) }}
+                        </div>
+                        } @else if (r.totalSales !== r.realConsumption) {
                         <div class="text-[10px] font-normal text-slate-500">
                           Ventas: {{ r.totalSales }} {{ getControlUnitLabel(r.productName) }}
                         </div>
@@ -7801,6 +7805,11 @@
                       <span>Desglose de Despachos</span>
                       <span class="text-blue-600 font-bold font-mono">{{ activeRec.totalSales }} {{ getControlUnitLabel(activeRec.productName) }}</span>
                     </div>
+                    @if (activeRec.salesBreakdown) {
+                    <div class="text-[10px] text-blue-700 font-medium mb-1">
+                      {{ formatControlBreakdownLabel(activeRec) }}
+                    </div>
+                    }
                     <div class="grid grid-cols-2 gap-2 text-[11px] pt-1">
                       <div
                         class="flex items-center justify-between px-2 py-1 bg-white rounded-lg border border-slate-200/60">
@@ -17369,10 +17378,101 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
               </svg>
+              @if (isChickenChicharronModal()) {
+              2. Ventas de POLLO/CHICHARRON (Entero, Oferta, 1/2 y 1/4)
+              } @else {
               2. Ventas Registradas (Tienda y Delivery)
+              }
             </span>
+            @if (isChickenChicharronModal()) {
+            <span class="text-[10px] font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+              Equiv. {{ modalTotalSales() }} {{ modalProductUnit() }}
+            </span>
+            }
           </div>
 
+          @if (isChickenChicharronModal()) {
+          <div class="space-y-1.5">
+            <div class="grid grid-cols-12 gap-1.5 text-[10px] font-medium text-slate-500 px-1">
+              <div class="col-span-5">Presentación</div>
+              <div class="col-span-2 text-center">Tienda</div>
+              <div class="col-span-2 text-center">Deliv.</div>
+              <div class="col-span-3 text-right">Consumo Pollos</div>
+            </div>
+
+            <!-- Entero x1 -->
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50/80 px-2 py-1 rounded-lg border border-slate-200/70">
+              <div class="col-span-5 text-[11px] font-medium text-slate-700">POLLO/CHICHARRON <span class="text-[10px] text-slate-400 font-mono">×1</span></div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().wholeStore"
+                  (ngModelChange)="onChickenBreakdownFieldChange('wholeStore', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().wholeDelivery"
+                  (ngModelChange)="onChickenBreakdownFieldChange('wholeDelivery', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-3 text-right font-mono text-xs font-semibold text-slate-800">
+                {{ roundControlQty((chickenBreakdown().wholeStore || 0) + (chickenBreakdown().wholeDelivery || 0)) }}
+              </div>
+            </div>
+
+            <!-- Oferta x1 -->
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50/80 px-2 py-1 rounded-lg border border-slate-200/70">
+              <div class="col-span-5 text-[11px] font-medium text-slate-700">POLLO/CHICHARRON OF <span class="text-[10px] text-slate-400 font-mono">×1</span></div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().offerStore"
+                  (ngModelChange)="onChickenBreakdownFieldChange('offerStore', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().offerDelivery"
+                  (ngModelChange)="onChickenBreakdownFieldChange('offerDelivery', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-3 text-right font-mono text-xs font-semibold text-slate-800">
+                {{ roundControlQty((chickenBreakdown().offerStore || 0) + (chickenBreakdown().offerDelivery || 0)) }}
+              </div>
+            </div>
+
+            <!-- 1/2 Chicharrón x0.5 -->
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50/80 px-2 py-1 rounded-lg border border-slate-200/70">
+              <div class="col-span-5 text-[11px] font-medium text-slate-700">1/2 CHICHARRON <span class="text-[10px] text-blue-600 font-mono">×0.5</span></div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().halfStore"
+                  (ngModelChange)="onChickenBreakdownFieldChange('halfStore', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().halfDelivery"
+                  (ngModelChange)="onChickenBreakdownFieldChange('halfDelivery', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-3 text-right font-mono text-xs font-semibold text-slate-800">
+                {{ roundControlQty(((chickenBreakdown().halfStore || 0) + (chickenBreakdown().halfDelivery || 0)) * 0.5) }}
+              </div>
+            </div>
+
+            <!-- 1/4 Chicharrón x0.25 -->
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50/80 px-2 py-1 rounded-lg border border-slate-200/70">
+              <div class="col-span-5 text-[11px] font-medium text-slate-700">1/4 CHICHARRON <span class="text-[10px] text-blue-600 font-mono">×0.25</span></div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().quarterStore"
+                  (ngModelChange)="onChickenBreakdownFieldChange('quarterStore', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-2">
+                <input type="number" step="1" min="0" [ngModel]="chickenBreakdown().quarterDelivery"
+                  (ngModelChange)="onChickenBreakdownFieldChange('quarterDelivery', $event)" (wheel)="blurOnWheel($event)"
+                  class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-center outline-none focus:border-blue-600">
+              </div>
+              <div class="col-span-3 text-right font-mono text-xs font-semibold text-slate-800">
+                {{ roundControlQty(((chickenBreakdown().quarterStore || 0) + (chickenBreakdown().quarterDelivery || 0)) * 0.25) }}
+              </div>
+            </div>
+          </div>
+          } @else {
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
               <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center">Venta Tienda (Salón)</label>
@@ -17397,6 +17497,7 @@
               </div>
             </div>
           </div>
+          }
         </div>
 
         <!-- 4. Cierre de Turno: Saldo Final Físico (S/ FIN) y Consumo Real (C/ REAL) -->

@@ -404,6 +404,17 @@ export interface VacationKardexRow {
   tripleRisk: boolean;
 }
 
+export interface ChickenChicharronBreakdown {
+  wholeStore: number;
+  wholeDelivery: number;
+  offerStore: number;
+  offerDelivery: number;
+  halfStore: number;
+  halfDelivery: number;
+  quarterStore: number;
+  quarterDelivery: number;
+}
+
 export interface ControlRecord {
   id: string;
   category: 'parrillas' | 'cocina' | 'bar';
@@ -421,6 +432,7 @@ export interface ControlRecord {
   salesAmount: number;
   physicalLoss?: number;
   difference: number;
+  salesBreakdown?: ChickenChicharronBreakdown;
   notes?: string;
   supervisor?: string;
   createdAt: string;
