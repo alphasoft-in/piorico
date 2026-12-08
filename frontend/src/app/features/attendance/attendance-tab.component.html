@@ -1072,10 +1072,9 @@
                   <span>F: Falta</span>
                 </span>
                 <span
-                  class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium"
-                  title="Los turnos que pasan de medianoche muestran arriba del día siguiente la hora de cierre (↳01:00) y abajo del día de inicio la continuidad (19:00→)">
-                  <span class="px-1 py-[1px] rounded bg-indigo-600 text-white text-[9px] font-mono">19:00→</span>
-                  <span class="px-1 py-[1px] rounded bg-indigo-100 text-indigo-800 text-[9px] font-mono">↳01:00</span>
+                  class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium"
+                  title="Los turnos que pasan de medianoche se distinguen en índigo; pasa el cursor sobre la celda para ver el horario completo">
+                  <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
                   <span>Turno tras medianoche</span>
                 </span>
               </div>
@@ -1128,27 +1127,12 @@
                       <td
                         class="relative p-0 text-center font-mono text-[11px] border-r border-slate-100/70 whitespace-nowrap align-middle"
                         [class]="item.isToday ? 'bg-blue-50/20' : (item.name === 'DOM' ? 'bg-slate-50/40' : '')">
-                        <div class="relative min-h-[54px] flex flex-col items-center justify-center px-1"
-                          [class.pt-4]="span?.continuesFromPrev"
-                          [class.pt-1.5]="!span?.continuesFromPrev"
-                          [class.pb-4]="span?.startsOvernight"
-                          [class.pb-1.5]="!span?.startsOvernight">
-                          <!-- Cierre en madrugada (viene del turno iniciado ayer) arriba a la izquierda -->
-                          @if (span?.continuesFromPrev) {
-                          <div class="absolute top-0.5 left-0 flex items-center pointer-events-none"
-                            [title]="'Cierre de madrugada del turno iniciado ayer (hasta ' + span.prevEndTime + ')'">
-                            <span class="w-1.5 h-[2px] bg-indigo-400"></span>
-                            <span
-                              class="px-1 py-[1px] bg-indigo-50 border border-indigo-200 text-indigo-700 text-[8px] leading-none rounded-r font-mono font-semibold">
-                              &crarr;{{ span.prevEndTime }}
-                            </span>
-                          </div>
-                          }
+                        <div class="relative min-h-[40px] flex items-center justify-center px-1 py-1.5">
                           @if (emp.days && emp.days[item.day] === '1') {
                           <span
                             class="inline-flex items-center justify-center w-5 h-5 rounded-full border shadow-2xs mx-auto"
                             [class]="span?.startsOvernight ? 'bg-indigo-50 border-indigo-300' : 'bg-blue-50 border-blue-200/90'"
-                            [title]="(span?.shiftCode || host().getEmployeeShiftName(emp)) + ' (' + (span?.hours || host().getEmployeeShiftHours(emp)) + ')'">
+                            [title]="(span?.shiftCode || host().getEmployeeShiftName(emp)) + ' (' + (span?.hours || host().getEmployeeShiftHours(emp)) + ')' + (span?.startsOvernight ? ' · Turno tras medianoche (' + span.startTime + ' → ' + span.endTime + ')' : '')">
                             <span class="w-2.5 h-2.5 rounded-full"
                               [class]="span?.startsOvernight ? 'bg-indigo-600' : 'bg-blue-600'"></span>
                           </span>
@@ -1172,23 +1156,11 @@
                           } @else if (span?.shiftCode) {
                           <span class="px-1.5 py-0.5 rounded text-[9px] font-medium border"
                             [class]="span.startsOvernight ? 'bg-indigo-50/80 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-600 border-slate-200'"
-                            [title]="'Programado: ' + span.shiftCode + ' (' + (span.hours || '') + ')'">
+                            [title]="'Programado: ' + span.shiftCode + ' (' + (span.hours || '') + ')' + (span.startsOvernight ? ' · Turno tras medianoche (' + span.startTime + ' → ' + span.endTime + ')' : '')">
                             {{ span.shiftCode }}
                           </span>
                           } @else {
                           <span class="text-slate-300 text-[10px]">-</span>
-                          }
-
-                          <!-- Inicio de turno que continúa al día siguiente, abajo a la derecha -->
-                          @if (span?.startsOvernight) {
-                          <div class="absolute bottom-0.5 right-0 flex items-center justify-end pointer-events-none"
-                            [title]="'Inicia ' + span.startTime + ' y termina a las ' + span.endTime + ' del día siguiente'">
-                            <span
-                              class="px-1 py-[1px] bg-indigo-600 text-white text-[8px] leading-none rounded-l font-mono font-semibold">
-                              {{ span.startTime }}&rarr;
-                            </span>
-                            <span class="w-1.5 h-[2px] bg-indigo-600"></span>
-                          </div>
                           }
                         </div>
                       </td>
