@@ -1,31 +1,18 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router, Request, Response } from 'express';
 import { SunatService } from './sunat.service.js';
+import { createIpRateLimiter } from '../../lib/rate-limit.js';
 
 const router = Router();
 
-// Rate-limiter en memoria para proteger cuota externa de SUNAT/RENIEC en producción (30 req/min por IP)
-const sunatRateWindow = new Map<string, { count: number; resetAt: number }>();
-function sunatRateLimit(req: Request, res: Response, next: NextFunction): void {
-  const ip = req.ip || req.socket.remoteAddress || 'unknown';
-  const now = Date.now();
-  const entry = sunatRateWindow.get(ip);
-  if (!entry || now > entry.resetAt) {
-    sunatRateWindow.set(ip, { count: 1, resetAt: now + 60_000 });
-    next();
-    return;
-  }
-  if (entry.count >= 30) {
-    res.status(429).json({
-      success: false,
-      message: 'Demasiadas consultas SUNAT/RENIEC desde esta IP. Intenta nuevamente en 1 minuto.',
-    });
-    return;
-  }
-  entry.count++;
-  next();
-}
-
-router.use(sunatRateLimit);
+// Rate-limiter para proteger cuota externa de SUNAT/RENIEC en producción (30 req/min por IP)
+router.use(
+  createIpRateLimiter({
+    keyPrefix: 'sunat',
+    windowMs: 60_000,
+    maxRequests: 30,
+    message: 'Demasiadas consultas SUNAT/RENIEC desde esta IP. Intenta nuevamente en 1 minuto.',
+  })
+);
 
 /**
  * GET /api/v1/sunat/ruc/:ruc

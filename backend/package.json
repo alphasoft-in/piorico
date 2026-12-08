@@ -6,6 +6,7 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
+    "test": "tsx --test tests/*.test.ts",
     "start": "node dist/main.js",
     "start:dev": "tsx watch src/main.ts",
     "prisma:generate": "prisma generate",

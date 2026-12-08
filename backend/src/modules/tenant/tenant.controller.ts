@@ -38,8 +38,15 @@ import {
   VALID_REST_DAYS,
 } from '../../lib/operations-db.js';
 import { createAuditMiddleware, queryAuditLogs } from '../../lib/audit-trail.js';
+import { createIpRateLimiter } from '../../lib/rate-limit.js';
 
 const router = Router();
+const kioskActivateRateLimiter = createIpRateLimiter({
+  keyPrefix: 'kiosk_activate',
+  windowMs: 5 * 60_000,
+  maxRequests: 30,
+  message: 'Demasiados intentos de activación Kiosko desde esta IP. Espera unos minutos.',
+});
 
 // ==========================================
 // 0. RESOLVEDOR PÚBLICO DE DOMINIOS DE EMPRESA
@@ -88,7 +95,7 @@ router.get('/resolve/:identifier', async (req: Request, res: Response): Promise<
 });
 
 // POST /api/v1/tenant/kiosk/activate-code - Canjea un código corto de QR (/kiosko?k=XXXXXXXXXX) por el token JWT de terminal
-router.post('/kiosk/activate-code', async (req: Request, res: Response): Promise<void> => {
+router.post('/kiosk/activate-code', kioskActivateRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const code = String(req.body?.code || '').trim().toUpperCase();
     if (!code || code.length < 6) {

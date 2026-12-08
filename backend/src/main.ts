@@ -12,6 +12,19 @@ import sunatRouter from './modules/sunat/sunat.controller.js';
 import tenantRouter from './modules/tenant/tenant.controller.js';
 
 const app = express();
+app.set('trust proxy', 1);
+
+if (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') {
+  if (!process.env.JWT_SECRET) {
+    console.warn('[SECURITY] JWT_SECRET no definido en variables de entorno; usando clave de respaldo.');
+  }
+  if (!process.env.RECAPTCHA_SECRET_KEY) {
+    console.warn('[SECURITY] RECAPTCHA_SECRET_KEY no definido en variables de entorno.');
+  }
+  if (!process.env.CORS_ORIGIN) {
+    console.warn('[SECURITY] CORS_ORIGIN vacío en producción; se permiten orígenes arbitrarios.');
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

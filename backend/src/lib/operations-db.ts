@@ -414,6 +414,152 @@ export function addDsoWorkTag(notes: string | null | undefined): string {
   return `[TRABAJO EN DSO] | ${notes.trim()}`;
 }
 
+export interface WorkedAttendanceMetricsInput {
+  checkIn: Date | null;
+  lunchOut: Date | null;
+  lunchReturn: Date | null;
+  checkOut: Date | null;
+  status: string;
+  notes: string | null;
+  lunchDurationMinutes: number | null;
+  lunchExcessMinutes: number | null;
+  lateMinutes: number | null;
+  effectiveHours: number | null;
+  overtimeHours: number | null;
+}
+
+export interface WorkedAttendanceMetricsResult {
+  shiftId: string;
+  lunchDurationMinutes: number;
+  lunchExcessMinutes: number;
+  lateMinutes: number;
+  earlyLeaveMinutes: number;
+  effectiveHours: number;
+  overtimeHours: number;
+  holidayOvertimeHours: number;
+  status: string;
+  notes: string | null;
+}
+
+/**
+ * Calcula tardanza, exceso de refrigerio, salida anticipada, horas efectivas/extras
+ * y estado final de una asistencia con base en su turno y reglas del tenant.
+ */
+export function computeWorkedAttendanceMetrics(
+  rec: WorkedAttendanceMetricsInput,
+  shift: TenantWorkShift,
+  isRestDay: boolean,
+  settings: { graceMinutes?: number | null; lunchAllowedMin: number; lunchGraceMin: number; lunchExcessAsLate: boolean }
+): WorkedAttendanceMetricsResult {
+  const rawGrace = Number(settings.graceMinutes);
+  const tolMin =
+    Number.isFinite(rawGrace) && rawGrace >= 0
+      ? rawGrace
+      : Math.max(0, Number(shift.toleranceMinutes ?? 15));
+
+  let lunchDurationMinutes = rec.lunchDurationMinutes || 0;
+  let lunchExcessMinutes = rec.lunchExcessMinutes || 0;
+  if (rec.lunchOut && rec.lunchReturn) {
+    lunchDurationMinutes = Math.max(
+      0,
+      Math.round((rec.lunchReturn.getTime() - rec.lunchOut.getTime()) / (60 * 1000))
+    );
+    lunchExcessMinutes =
+      !shift.isSplitShift && lunchDurationMinutes > settings.lunchAllowedMin + settings.lunchGraceMin
+        ? Math.max(0, lunchDurationMinutes - settings.lunchAllowedMin)
+        : 0;
+  }
+
+  let lateMinutes = rec.lateMinutes || 0;
+  if (rec.checkIn) {
+    const ciLima = getLimaDateInfo(rec.checkIn);
+    const schedStartMin = parseHHMMToMinutes(shift.startTime, 8 * 60);
+    const entryLate = ciLima.totalMinutes > schedStartMin + tolMin ? ciLima.totalMinutes - schedStartMin : 0;
+    let block2Late = 0;
+    if (shift.isSplitShift && shift.startTime2 && rec.lunchReturn) {
+      const lrLima = getLimaDateInfo(rec.lunchReturn);
+      const start2Min = parseHHMMToMinutes(shift.startTime2, 20 * 60);
+      let effLrMin = lrLima.totalMinutes;
+      if (effLrMin < start2Min - 360) effLrMin += 24 * 60;
+      block2Late = effLrMin > start2Min + tolMin ? effLrMin - start2Min : 0;
+    }
+    lateMinutes = entryLate + block2Late + (settings.lunchExcessAsLate ? lunchExcessMinutes : 0);
+  }
+
+  let earlyLeaveMinutes = 0;
+  let effectiveHours = rec.effectiveHours || 0;
+  let overtimeHours = rec.overtimeHours || 0;
+
+  if (rec.checkIn && rec.checkOut) {
+    const totalMin = Math.max(0, Math.round((rec.checkOut.getTime() - rec.checkIn.getTime()) / (60 * 1000)));
+    let effMin = 0;
+    let normalMin = 480;
+    let earlyBlock1 = 0;
+
+    if (shift.isSplitShift) {
+      const unpaidGapMinutes =
+        rec.lunchOut && rec.lunchReturn
+          ? Math.max(0, Math.round((rec.lunchReturn.getTime() - rec.lunchOut.getTime()) / (60 * 1000)))
+          : 0;
+      effMin = Math.max(0, totalMin - unpaidGapMinutes - (shift.breakMinutes || 0));
+      normalMin = Math.max(60, Math.round((shift.durationHours || 8) * 60 - (shift.breakMinutes || 0)));
+      if (rec.lunchOut) {
+        const loLima = getLimaDateInfo(rec.lunchOut);
+        const b1EndMin = parseHHMMToMinutes(shift.endTime, 17 * 60);
+        earlyBlock1 = loLima.totalMinutes < b1EndMin ? b1EndMin - loLima.totalMinutes : 0;
+      }
+    } else {
+      const breakDeduction =
+        (shift.durationHours || 8) >= 6 ? lunchDurationMinutes || shift.breakMinutes || settings.lunchAllowedMin : 0;
+      effMin = Math.max(0, totalMin - breakDeduction);
+      normalMin = Math.max(
+        60,
+        (shift.durationHours || 8) * 60 - ((shift.durationHours || 8) >= 6 ? shift.breakMinutes || 0 : 0)
+      );
+    }
+
+    effectiveHours = parseFloat((effMin / 60).toFixed(2));
+    overtimeHours = parseFloat((Math.max(0, effMin - normalMin) / 60).toFixed(2));
+
+    const coLima = getLimaDateInfo(rec.checkOut);
+    const effEndStr = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : shift.endTime || '17:00';
+    let schedEnd = parseHHMMToMinutes(effEndStr, 17 * 60);
+    const schedStart = parseHHMMToMinutes(shift.startTime, 8 * 60);
+    let actualEnd = coLima.totalMinutes;
+    if (schedEnd <= schedStart) {
+      schedEnd += 24 * 60;
+      if (actualEnd < schedStart - 120) actualEnd += 24 * 60;
+    }
+    const earlyBlockFinal = actualEnd < schedEnd ? schedEnd - actualEnd : 0;
+    earlyLeaveMinutes = earlyBlock1 + earlyBlockFinal;
+  }
+
+  const nextNotes = isRestDay ? addDsoWorkTag(rec.notes) : stripDsoWorkTag(rec.notes);
+  const holidayOvertimeHours = isRestDay ? effectiveHours : 0;
+  const preserveSpecialStatus =
+    rec.status === 'EXCUSED' || rec.status === 'HOLIDAY' || rec.status === 'VACATION';
+  const nextStatus = preserveSpecialStatus
+    ? rec.status
+    : lateMinutes > 0
+      ? 'LATE'
+      : rec.checkIn || rec.checkOut
+        ? 'PRESENT'
+        : rec.status;
+
+  return {
+    shiftId: shift.id,
+    lunchDurationMinutes,
+    lunchExcessMinutes,
+    lateMinutes,
+    earlyLeaveMinutes,
+    effectiveHours,
+    overtimeHours,
+    holidayOvertimeHours,
+    status: nextStatus,
+    notes: nextNotes,
+  };
+}
+
 export async function syncAttendanceRecordsForScheduleChange(
   tenantId: string,
   items: Array<{ employeeId: string; dateStr: string; shiftId: string; isRestDay: boolean }>,
@@ -443,7 +589,6 @@ export async function syncAttendanceRecordsForScheduleChange(
   }
 
   let updatedCount = 0;
-  const rawGrace = Number(settings.graceMinutes);
 
   for (const rec of existingRecords) {
     const dateStr = rec.date.toISOString().slice(0, 10);
@@ -456,114 +601,11 @@ export async function syncAttendanceRecordsForScheduleChange(
     const shift = shifts.find((s) => s.id === target.shiftId) || shifts[0];
     if (!shift) continue;
 
-    const tolMin =
-      Number.isFinite(rawGrace) && rawGrace >= 0
-        ? rawGrace
-        : Math.max(0, Number(shift.toleranceMinutes ?? 15));
-
-    let lunchDurationMinutes = rec.lunchDurationMinutes || 0;
-    let lunchExcessMinutes = rec.lunchExcessMinutes || 0;
-    if (rec.lunchOut && rec.lunchReturn) {
-      lunchDurationMinutes = Math.max(
-        0,
-        Math.round((rec.lunchReturn.getTime() - rec.lunchOut.getTime()) / (60 * 1000))
-      );
-      lunchExcessMinutes =
-        !shift.isSplitShift && lunchDurationMinutes > settings.lunchAllowedMin + settings.lunchGraceMin
-          ? Math.max(0, lunchDurationMinutes - settings.lunchAllowedMin)
-          : 0;
-    }
-
-    let lateMinutes = rec.lateMinutes || 0;
-    if (rec.checkIn) {
-      const ciLima = getLimaDateInfo(rec.checkIn);
-      const schedStartMin = parseHHMMToMinutes(shift.startTime, 8 * 60);
-      const entryLate = ciLima.totalMinutes > schedStartMin + tolMin ? ciLima.totalMinutes - schedStartMin : 0;
-      let block2Late = 0;
-      if (shift.isSplitShift && shift.startTime2 && rec.lunchReturn) {
-        const lrLima = getLimaDateInfo(rec.lunchReturn);
-        const start2Min = parseHHMMToMinutes(shift.startTime2, 20 * 60);
-        let effLrMin = lrLima.totalMinutes;
-        if (effLrMin < start2Min - 360) effLrMin += 24 * 60;
-        block2Late = effLrMin > start2Min + tolMin ? effLrMin - start2Min : 0;
-      }
-      lateMinutes = entryLate + block2Late + (settings.lunchExcessAsLate ? lunchExcessMinutes : 0);
-    }
-
-    let earlyLeaveMinutes = 0;
-    let effectiveHours = rec.effectiveHours || 0;
-    let overtimeHours = rec.overtimeHours || 0;
-
-    if (rec.checkIn && rec.checkOut) {
-      const totalMin = Math.max(0, Math.round((rec.checkOut.getTime() - rec.checkIn.getTime()) / (60 * 1000)));
-      let effMin = 0;
-      let normalMin = 480;
-      let earlyBlock1 = 0;
-
-      if (shift.isSplitShift) {
-        const unpaidGapMinutes =
-          rec.lunchOut && rec.lunchReturn
-            ? Math.max(0, Math.round((rec.lunchReturn.getTime() - rec.lunchOut.getTime()) / (60 * 1000)))
-            : 0;
-        effMin = Math.max(0, totalMin - unpaidGapMinutes - (shift.breakMinutes || 0));
-        normalMin = Math.max(60, Math.round((shift.durationHours || 8) * 60 - (shift.breakMinutes || 0)));
-        if (rec.lunchOut) {
-          const loLima = getLimaDateInfo(rec.lunchOut);
-          const b1EndMin = parseHHMMToMinutes(shift.endTime, 17 * 60);
-          earlyBlock1 = loLima.totalMinutes < b1EndMin ? b1EndMin - loLima.totalMinutes : 0;
-        }
-      } else {
-        const breakDeduction =
-          (shift.durationHours || 8) >= 6 ? lunchDurationMinutes || shift.breakMinutes || settings.lunchAllowedMin : 0;
-        effMin = Math.max(0, totalMin - breakDeduction);
-        normalMin = Math.max(
-          60,
-          (shift.durationHours || 8) * 60 - ((shift.durationHours || 8) >= 6 ? shift.breakMinutes || 0 : 0)
-        );
-      }
-
-      effectiveHours = parseFloat((effMin / 60).toFixed(2));
-      overtimeHours = parseFloat((Math.max(0, effMin - normalMin) / 60).toFixed(2));
-
-      const coLima = getLimaDateInfo(rec.checkOut);
-      const effEndStr = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : shift.endTime || '17:00';
-      let schedEnd = parseHHMMToMinutes(effEndStr, 17 * 60);
-      const schedStart = parseHHMMToMinutes(shift.startTime, 8 * 60);
-      let actualEnd = coLima.totalMinutes;
-      if (schedEnd <= schedStart) {
-        schedEnd += 24 * 60;
-        if (actualEnd < schedStart - 120) actualEnd += 24 * 60;
-      }
-      const earlyBlockFinal = actualEnd < schedEnd ? schedEnd - actualEnd : 0;
-      earlyLeaveMinutes = earlyBlock1 + earlyBlockFinal;
-    }
-
-    const nextNotes = target.isRestDay ? addDsoWorkTag(rec.notes) : stripDsoWorkTag(rec.notes);
-    const holidayOvertimeHours = target.isRestDay ? effectiveHours : 0;
-    const preserveSpecialStatus =
-      rec.status === 'EXCUSED' || rec.status === 'HOLIDAY' || rec.status === 'VACATION';
-    const nextStatus = preserveSpecialStatus
-      ? rec.status
-      : lateMinutes > 0
-        ? 'LATE'
-        : rec.checkIn || rec.checkOut
-          ? 'PRESENT'
-          : rec.status;
+    const metrics = computeWorkedAttendanceMetrics(rec, shift, target.isRestDay, settings);
 
     await prisma.attendanceRecord.update({
       where: { id: rec.id },
-      data: {
-        shiftId: shift.id,
-        lunchDurationMinutes,
-        lunchExcessMinutes,
-        lateMinutes,
-        earlyLeaveMinutes,
-        effectiveHours,
-        overtimeHours,
-        holidayOvertimeHours,
-        status: nextStatus,
-        notes: nextNotes,
-      },
+      data: metrics,
     });
     updatedCount++;
   }

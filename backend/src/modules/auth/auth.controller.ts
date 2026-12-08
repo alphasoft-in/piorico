@@ -5,8 +5,15 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { config } from '../../config/index.js';
 import { AuthRequest, authenticate, recordUserActivity, clearUserActivity } from '../../middleware/auth.js';
+import { createIpRateLimiter } from '../../lib/rate-limit.js';
 
 const router = Router();
+const loginRateLimiter = createIpRateLimiter({
+  keyPrefix: 'auth_login',
+  windowMs: 5 * 60_000,
+  maxRequests: 25,
+  message: 'Demasiados intentos de inicio de sesión desde esta IP. Espera unos minutos antes de reintentar.',
+});
 
 const loginSchema = z.object({
   email: z.string().email('Formato de correo electrónico inválido'),
@@ -64,7 +71,7 @@ async function verifyRecaptcha(token?: string, remoteIp?: string): Promise<{ suc
 }
 
 // POST /api/v1/auth/login
-router.post('/login', async (req, res: Response): Promise<void> => {
+router.post('/login', loginRateLimiter, async (req, res: Response): Promise<void> => {
   try {
     const parseResult = loginSchema.safeParse(req.body);
     if (!parseResult.success) {
