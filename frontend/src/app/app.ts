@@ -2669,7 +2669,9 @@ export class App implements OnInit {
     const date = this.controlDate();
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
 
-    this.isLoadingControl.set(true);
+    if (this.controlRecords().length === 0) {
+      this.isLoadingControl.set(true);
+    }
     this.warehouseDispatchesForControl.set([]);
 
     // 1. Sincronización autoritativa completa desde PostgreSQL (todas las áreas y fechas)
@@ -5717,7 +5719,9 @@ export class App implements OnInit {
 
   loadTenantUsers(): void {
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
-    this.isLoadingUsers.set(true);
+    if (this.tenantUsers().length === 0) {
+      this.isLoadingUsers.set(true);
+    }
     this.tenantPanelService.getUsers(tenantId).subscribe({
       next: (res) => {
         this.isLoadingUsers.set(false);
@@ -6771,25 +6775,45 @@ export class App implements OnInit {
   }
 
   loadTenantData(tenantId: string): void {
-    this.isLoadingDashboard.set(true);
-    this.isLoadingEmployees.set(true);
-    this.isLoadingPayroll.set(true);
-    this.isLoadingAttendance.set(true);
+    // Hidratación instantánea desde caché local para evitar skeletons en recargas
+    if (this.tenantEmployees().length === 0 && typeof window !== 'undefined') {
+      try {
+        const cachedEmp = localStorage.getItem('piorico_employees_list');
+        if (cachedEmp) {
+          const parsed = JSON.parse(cachedEmp);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            this.tenantEmployees.set(parsed);
+          }
+        }
+      } catch (_) { }
+    }
+    if (!this.tenantDashboardData()) this.isLoadingDashboard.set(true);
+    if (this.tenantEmployees().length === 0) this.isLoadingEmployees.set(true);
+    if (this.tenantPayrollPeriods().length === 0) this.isLoadingPayroll.set(true);
+    if (this.attendanceRecords().length === 0) this.isLoadingAttendance.set(true);
+
+    // Fase 1 (crítica): vista principal y colaboradores sin saturar el pool de conexiones
     this.loadTenantSettings(tenantId);
     this.loadRbacMatrix(tenantId);
-    this.loadWarehouseData(tenantId);
-    this.loadAdvancesData(tenantId);
-    this.loadValesData(tenantId);
     this.loadTenantDashboard(tenantId);
     this.loadTenantEmployees(tenantId);
     this.loadTenantPayroll(tenantId);
-    this.loadTenantAttendance(tenantId);
-    this.loadShifts(tenantId);
-    this.loadTenantUsers();
+
+    // Fase 2 (diferida 350ms): módulos secundarios en segundo plano
+    setTimeout(() => {
+      this.loadTenantAttendance(tenantId);
+      this.loadShifts(tenantId);
+      this.loadAdvancesData(tenantId);
+      this.loadValesData(tenantId);
+      this.loadWarehouseData(tenantId);
+      this.loadTenantUsers();
+    }, 350);
   }
 
   loadTenantDashboard(tenantId: string): void {
-    this.isLoadingDashboard.set(true);
+    if (!this.tenantDashboardData()) {
+      this.isLoadingDashboard.set(true);
+    }
     this.tenantPanelService.getDashboard(tenantId).subscribe({
       next: (res) => {
         this.isLoadingDashboard.set(false);
@@ -6805,7 +6829,9 @@ export class App implements OnInit {
   }
 
   loadTenantEmployees(tenantId: string): void {
-    this.isLoadingEmployees.set(true);
+    if (this.tenantEmployees().length === 0) {
+      this.isLoadingEmployees.set(true);
+    }
     this.tenantPanelService.getEmployees(tenantId).subscribe({
       next: (res) => {
         this.isLoadingEmployees.set(false);
@@ -6867,7 +6893,9 @@ export class App implements OnInit {
   }
 
   loadTenantPayroll(tenantId: string): void {
-    this.isLoadingPayroll.set(true);
+    if (this.tenantPayrollPeriods().length === 0) {
+      this.isLoadingPayroll.set(true);
+    }
     this.loadBenefitsSummary(tenantId);
     this.tenantPanelService.getPayrollPeriods(tenantId).subscribe({
       next: (res) => {
@@ -7477,7 +7505,9 @@ export class App implements OnInit {
 
     const from = this.attendanceRangeFrom().trim();
     const to = this.attendanceRangeTo().trim();
-    this.isLoadingAttendance.set(true);
+    if (this.attendanceRecords().length === 0) {
+      this.isLoadingAttendance.set(true);
+    }
     this.tenantPanelService.getAttendance(tid, (from || to) ? { from, to } : undefined).subscribe({
       next: (res) => {
         this.isLoadingAttendance.set(false);
@@ -7624,7 +7654,9 @@ export class App implements OnInit {
   loadTenantAuditLogs(): void {
     const tenant = this.currentTenant();
     if (!tenant) return;
-    this.isLoadingTenantAudit.set(true);
+    if (this.tenantAuditLogs().length === 0) {
+      this.isLoadingTenantAudit.set(true);
+    }
     this.tenantPanelService.getAuditLogs(tenant.id, {
       resource: this.auditFilterResource(),
       userEmail: this.auditFilterUser(),

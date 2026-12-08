@@ -1,5 +1,5 @@
 // Service Worker PWA para Pío Rico RRHH — Soporte Kiosko Tablet / Móvil Offline
-const CACHE_NAME = 'piorico-rrhh-v11';
+const CACHE_NAME = 'piorico-rrhh-v12';
 const PRECACHE_URLS = [
   '/index.html',
   '/kiosko',
@@ -101,6 +101,28 @@ self.addEventListener('fetch', (event) => {
   }
 
   const hasEnrollToken = url.searchParams.has('enroll') || url.searchParams.has('k');
+  const isImmutableHashedAsset =
+    /^\/(?:main|polyfills|styles|scripts|chunk)-[A-Za-z0-9_-]+\.(?:js|mjs|css)$/i.test(url.pathname) ||
+    url.pathname.startsWith('/models/');
+
+  // Cache-first para chunks con hash inmutable y modelos biométricos (cambio de pestaña instantáneo)
+  if (isImmutableHashedAsset) {
+    event.respondWith(
+      caches.match(req).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        return fetch(req).then((networkResponse) => {
+          if (isValidAssetResponse(url.pathname, networkResponse)) {
+            const responseClone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, responseClone).catch(() => {}));
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
 
   // Network-first con validación de Content-Type y fallback offline
   event.respondWith(

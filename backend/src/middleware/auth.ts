@@ -26,6 +26,18 @@ export interface AuthRequest extends Request {
 // Control deslizante de inactividad por usuario (Sliding Inactivity Window: 30 min sin actividad)
 const userLastActivityMap = new Map<string, number>();
 
+// Caché corta en memoria (30s) para evitar un roundtrip extra a Neon Postgres en cada request autenticado
+const AUTH_USER_CACHE_TTL_MS = 30_000;
+const authUserCache = new Map<string, { user: any; expiresAt: number }>();
+
+export function invalidateAuthUserCache(userId?: string): void {
+  if (userId) {
+    authUserCache.delete(userId);
+  } else {
+    authUserCache.clear();
+  }
+}
+
 export function recordUserActivity(userId: string): void {
   if (userLastActivityMap.size > 5000) {
     userLastActivityMap.clear();
@@ -391,10 +403,19 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.userId },
-      include: { tenant: true },
-    });
+    const nowMs = Date.now();
+    const cachedAuth = authUserCache.get(decoded.userId);
+    let user = cachedAuth && cachedAuth.expiresAt > nowMs ? cachedAuth.user : null;
+    if (!user) {
+      user = await prisma.user.findUnique({
+        where: { id: decoded.userId },
+        include: { tenant: true },
+      });
+      if (user) {
+        if (authUserCache.size > 500) authUserCache.clear();
+        authUserCache.set(decoded.userId, { user, expiresAt: nowMs + AUTH_USER_CACHE_TTL_MS });
+      }
+    }
 
     if (!user || !user.isActive) {
       res.status(401).json({ success: false, message: 'Usuario no autorizado o inactivo.' });
