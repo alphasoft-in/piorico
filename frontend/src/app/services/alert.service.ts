@@ -1,11 +1,19 @@
 import { Injectable } from '@angular/core';
-import Swal, { SweetAlertIcon, SweetAlertOptions } from 'sweetalert2';
+import type { SweetAlertIcon, SweetAlertOptions } from 'sweetalert2';
 
 @Injectable({
   providedIn: 'root'
 })
 export class AlertService {
   private toastHandler: ((msg: string, type: 'success' | 'info' | 'warning' | 'error') => void) | null = null;
+  private swalPromise: Promise<any> | null = null;
+
+  private getSwal(): Promise<any> {
+    if (!this.swalPromise) {
+      this.swalPromise = import('sweetalert2').then((m) => m.default || m);
+    }
+    return this.swalPromise;
+  }
 
   setToastHandler(handler: (msg: string, type: 'success' | 'info' | 'warning' | 'error') => void): void {
     this.toastHandler = handler;
@@ -25,7 +33,8 @@ export class AlertService {
   /**
    * Alerta de Éxito modal prominente
    */
-  success(title: string, message?: string): Promise<any> {
+  async success(title: string, message?: string): Promise<any> {
+    const Swal = await this.getSwal();
     return Swal.fire({
       icon: 'success',
       title,
@@ -44,7 +53,8 @@ export class AlertService {
   /**
    * Alerta de Error modal destacada para evitar confusiones
    */
-  error(title: string, message?: string): Promise<any> {
+  async error(title: string, message?: string): Promise<any> {
+    const Swal = await this.getSwal();
     return Swal.fire({
       icon: 'error',
       title,
@@ -63,7 +73,8 @@ export class AlertService {
   /**
    * Alerta de Advertencia modal
    */
-  warning(title: string, message?: string): Promise<any> {
+  async warning(title: string, message?: string): Promise<any> {
+    const Swal = await this.getSwal();
     return Swal.fire({
       icon: 'warning',
       title,
@@ -82,7 +93,8 @@ export class AlertService {
   /**
    * Alerta de Información modal
    */
-  info(title: string, message?: string): Promise<any> {
+  async info(title: string, message?: string): Promise<any> {
+    const Swal = await this.getSwal();
     return Swal.fire({
       icon: 'info',
       title,
@@ -110,6 +122,7 @@ export class AlertService {
     isDestructive?: boolean;
   }): Promise<boolean> {
     const isDestructive = options.isDestructive !== false;
+    const Swal = await this.getSwal();
     const result = await Swal.fire({
       title: options.title,
       text: options.text,
@@ -135,7 +148,8 @@ export class AlertService {
   /**
    * Acceso directo al motor Swal completo para configuraciones avanzadas
    */
-  fire(options: SweetAlertOptions): Promise<any> {
+  async fire(options: SweetAlertOptions): Promise<any> {
+    const Swal = await this.getSwal();
     return Swal.fire(options);
   }
 }

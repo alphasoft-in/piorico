@@ -7,13 +7,9 @@ import { LegalService, LegalParameter, FALLBACK_LEGAL_PARAMS } from './core/serv
 import { SunatService, SunatCompanyResult, SunatPersonResult } from './core/services/sunat.service';
 import { BiometricVisionService } from './core/services/biometric-vision.service';
 import { TenantPanelService, KioskAuthorizedDevice, KioskPendingEnrollment, WeeklyScheduleDayHeader, WeeklyScheduleCell, EmployeeWeeklyScheduleRow, Employee, PayrollPeriod, PayrollDetail, TenantDashboardData, AttendanceRecord, WorkShift, ShiftRosterItem, ControlRecord, TenantUser, WarehouseItem, WarehouseMovement, WarehouseSupplier, EmployeeSettlement, BulkDispatchResponse, BenefitEmployeeRow, StoredBenefitRun, VacationGrantRecord, VacationKardexRow } from './core/services/tenant-panel.service';
-import { Workbook } from 'exceljs';
-import { addStyledExcelSheet, downloadExcelWorkbook } from './core/utils/excel-export.util';
+import { createExcelWorkbook, addStyledExcelSheet, downloadExcelWorkbook } from './core/utils/excel-export.util';
 import { firstValueFrom } from 'rxjs';
-import * as XLSX from 'xlsx';
-import QRCode from 'qrcode';
 import { AlertService } from './services/alert.service';
-import Swal from 'sweetalert2';
 
 function getInitialPayrollPeriodCode(): string {
   const ym = getLocalTodayDateStr().slice(0, 7);
@@ -2205,19 +2201,29 @@ export class App implements OnInit {
       'BOLSA DE MOLLEJA'
     ],
     cocina: [
-      'POLLO A LA BRASA ENTERO',
-      '1/2 POLLO A LA BRASA',
-      '1/4 POLLO A LA BRASA',
-      '1/8 POLLO A LA BRASA',
-      'MOSTRITO DE POLLO',
-      'PAPAS FRITAS (PORCIONES)',
-      'PAPAS FRITAS (KILOS CRUDOS)',
-      'ENSALADA CLÁSICA',
-      'ENSALADA DELICIA',
-      'ARROZ CHAUFA (PORCIONES)',
-      'TEQUEÑOS DE POLLO',
-      'ALITAS BROASTER / BBQ',
-      'CREMA DE AJÍ / MAYONESA (LITROS)'
+      'POLLO/CHICHARRON',
+      'POLLO/CHICHARRON O',
+      '1/2 CHICHARRON',
+      '1/4 CHICHARRON',
+      'MOSTRITO CRISPY',
+      'PORCION CHICHARRON',
+      'ALITAS PICANTES',
+      'ALITAS BBQ/MARACUYÁ',
+      'LOMO SALTADO',
+      'LOMO A LO POBRE',
+      'TALLARIN SALTADO CARNE',
+      'SOPA DE CARNE',
+      'CHAUFA DE CARNE',
+      'POLLO SALTADO',
+      'POLLO S. A LO POBRE',
+      'TALLARIN SALTADO POLLO',
+      'SOPA DE POLLO',
+      'CHAUFA DE POLLO',
+      'CALDO DE GALLINA',
+      'MILANESA',
+      'BOLSA DE PECHUGA',
+      'GALLINA ENTERA',
+      'BOLSA DE ALAS'
     ],
     bar: [
       'INCA KOLA 1.5L',
@@ -3586,7 +3592,7 @@ export class App implements OnInit {
   }
 
   deleteAdvance(adv: SalaryAdvance): void {
-    Swal.fire({
+    this.alertService.fire({
       title: '¿Eliminar adelanto?',
       text: `¿Está seguro de eliminar el registro ${adv.code} por S/ ${adv.amount.toFixed(2)}?`,
       icon: 'warning',
@@ -3637,7 +3643,7 @@ export class App implements OnInit {
       return;
     }
     const tenant = this.currentTenant();
-    const wb = new Workbook();
+    const wb = await createExcelWorkbook();
     addStyledExcelSheet(wb, {
       sheetName: 'Adelantos de Sueldo',
       companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
@@ -3799,7 +3805,7 @@ export class App implements OnInit {
   }
 
   deleteVale(vale: Vale): void {
-    Swal.fire({
+    this.alertService.fire({
       title: '¿Eliminar vale?',
       text: `¿Está seguro de eliminar el registro ${vale.code} por S/ ${vale.amount.toFixed(2)}?`,
       icon: 'warning',
@@ -3850,7 +3856,7 @@ export class App implements OnInit {
       return;
     }
     const tenant = this.currentTenant();
-    const wb = new Workbook();
+    const wb = await createExcelWorkbook();
     addStyledExcelSheet(wb, {
       sheetName: 'Control de Vales',
       companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
@@ -3932,7 +3938,7 @@ export class App implements OnInit {
 
     const areaLabel = tab === 'resumen' ? 'CUADRE GENERAL CONSOLIDADO' : tab.toUpperCase();
     const tenant = this.currentTenant();
-    const wb = new Workbook();
+    const wb = await createExcelWorkbook();
     addStyledExcelSheet(wb, {
       sheetName: tab === 'resumen' ? 'Cuadre_General' : `Control_${tab}`,
       companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
@@ -4353,7 +4359,7 @@ export class App implements OnInit {
     const tenant = this.currentTenant();
     const companyHeader = `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`;
 
-    const wb = new Workbook();
+    const wb = await createExcelWorkbook();
     addStyledExcelSheet(wb, {
       sheetName: 'Inventario_Stock',
       companyHeader,
@@ -8060,7 +8066,7 @@ export class App implements OnInit {
     }
     try {
       const tenant = this.currentTenant();
-      const wb = new Workbook();
+      const wb = await createExcelWorkbook();
       addStyledExcelSheet(wb, {
         sheetName: 'Logs Auditoría',
         companyHeader: `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`,
@@ -8134,7 +8140,7 @@ export class App implements OnInit {
       return;
     }
     try {
-      const wb = new Workbook();
+      const wb = await createExcelWorkbook();
       const hdr = this.attendanceTenantHeader();
       const tenant = this.currentTenant();
       const razSoc = hdr?.businessName || this.editBusinessName() || tenant?.businessName || 'PÍO RICO S.A.C.';
@@ -9312,6 +9318,8 @@ export class App implements OnInit {
     this.kioskProvisionQrDataUrl.set(null);
     if (!url) return;
     try {
+      const qrMod: any = await import('qrcode');
+      const QRCode = qrMod.default || qrMod;
       const dataUrl = await QRCode.toDataURL(url, {
         width: 240,
         margin: 2,
@@ -9646,7 +9654,7 @@ export class App implements OnInit {
     confirmButtonColor?: string;
   }): void {
     this.isKioskAlertOpen.set(true);
-    void Swal.fire({
+    void this.alertService.fire({
       icon: opts.icon,
       title: opts.title,
       html: opts.html,
@@ -10308,7 +10316,7 @@ export class App implements OnInit {
     this.huelleroStats.set({ total: 0, uniqueEmployees: 0, lates: 0, earlyLeaves: 0, absences: 0, onTime: 0, totalLateMinutes: 0, totalEarlyLeaveMinutes: 0, totalHolidayOvertimeHours: 0, totalEffectiveHours: 0 });
   }
 
-  parseBiometricWorkbook(wb: any, fileName?: string): void {
+  parseBiometricWorkbook(wb: any, fileName?: string, xlsxLib?: any): void {
     try {
       const findSheet = (pattern: string): any => {
         const p = pattern.toLowerCase();
@@ -10323,7 +10331,7 @@ export class App implements OnInit {
         return;
       }
 
-      const eventRows: any[] = XLSX.utils.sheet_to_json(eventWs, { header: 1 });
+      const eventRows: any[] = (xlsxLib?.utils?.sheet_to_json(eventWs, { header: 1 }) || []) as any[];
       if (eventRows.length < 5) {
         this.showToast('La hoja de marcaciones no contiene datos válidos.', 'warning');
         return;
@@ -10536,8 +10544,10 @@ export class App implements OnInit {
 
     if (isExcel) {
       const reader = new FileReader();
-      reader.onload = (e: any) => {
+      reader.onload = async (e: any) => {
         try {
+          const xlsxMod: any = await import('xlsx');
+          const XLSX = xlsxMod.default || xlsxMod;
           const data = new Uint8Array(e.target.result);
           const workbook = XLSX.read(data, { type: 'array' });
           const hasZkSheets = workbook.SheetNames.some((s: string) => {
@@ -10545,7 +10555,7 @@ export class App implements OnInit {
             return ls.includes('excepcion') || ls.includes('estadístic') || ls.includes('turno') || ls.includes('evento') || ls.includes('asistencia');
           });
           if (hasZkSheets) {
-            this.parseBiometricWorkbook(workbook, file.name);
+            this.parseBiometricWorkbook(workbook, file.name, XLSX);
             return;
           }
           let combinedContent = '';
@@ -11698,7 +11708,7 @@ export class App implements OnInit {
     const tenant = this.currentTenant();
     if (!tenant) return;
 
-    Swal.fire({
+    this.alertService.fire({
       title: status === 'SIGNED' ? '¿Firmar Boleta de Pago?' : '¿Registrar Observación de Boleta?',
       text: status === 'SIGNED'
         ? `Se registrará la firma digital y acuse de recibo de ${detail.employee?.fullName} con fecha, hora, IP y hash criptográfico según D.S. N° 009-2011-TR.`
@@ -14055,7 +14065,7 @@ export class App implements OnInit {
     const filename = `Planilla_Oficial_DS001_${periodCode}_${ruc}.xlsx`;
 
     try {
-      const workbook = new Workbook();
+      const workbook = await createExcelWorkbook();
       workbook.creator = 'Pío Rico RRHH - Sistema de Nómina y Planillas';
       workbook.created = new Date();
 
@@ -15124,7 +15134,7 @@ export class App implements OnInit {
       }
     }
     try {
-      const wb = new Workbook();
+      const wb = await createExcelWorkbook();
       const tenant = this.currentTenant();
       const companyHeader = `${tenant?.businessName || this.editBusinessName() || 'PÍO RICO S.A.C.'} — RUC ${tenant?.ruc || this.editRuc() || ''}`;
       const subtitle = `Fecha Límite Legal: ${run.legalDeadline} | Semestre Computable: ${run.semesterStart} al ${run.semesterEnd} | Beneficiarios: ${run.totals.eligibleEmployees}`;
@@ -15206,7 +15216,7 @@ export class App implements OnInit {
     const list = this.vacationKardex();
     if (!list.length) return;
     try {
-      const wb = new Workbook();
+      const wb = await createExcelWorkbook();
       const tenant = this.currentTenant();
       addStyledExcelSheet(wb, {
         sheetName: 'Kárdex Vacacional',

@@ -1,4 +1,10 @@
-import { Workbook } from 'exceljs';
+import type { Workbook } from 'exceljs';
+
+export async function createExcelWorkbook(): Promise<Workbook> {
+  const excelMod: any = await import('exceljs');
+  const WorkbookCtor = excelMod.Workbook || excelMod.default?.Workbook;
+  return new WorkbookCtor();
+}
 
 export type ExcelColumnFormat = 'text' | 'center' | 'integer' | 'decimal' | 'currency';
 
