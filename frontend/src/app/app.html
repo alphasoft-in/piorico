@@ -399,7 +399,7 @@
 
         <!-- Botón 4: Control de Asistencia & Biometría -->
         @if (canAccessModule('attendance', 'OWN')) {
-        <button (click)="tenantTab.set('attendance'); loadTenantAttendance(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('attendance'); loadTenantAttendance(); loadShifts(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'attendance' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -493,7 +493,7 @@
         </div>
 
         <!-- Botón 7: Usuarios del Sistema -->
-        <button (click)="tenantTab.set('users'); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('users'); loadTenantUsers(); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'users' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">

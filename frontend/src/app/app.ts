@@ -6192,7 +6192,6 @@ export class App implements OnInit {
         return;
       }
       this.initPioRicoSystem();
-      this.loadControlData();
     } else {
       this.initRecaptcha();
     }
@@ -6350,11 +6349,10 @@ export class App implements OnInit {
     this.isLoadingPayroll.set(this.tenantPayrollPeriods().length === 0);
     this.isLoadingAttendance.set(this.attendanceRecords().length === 0);
 
-    // Fase 1 (crítica en paralelo): Resumen, Colaboradores, Planilla, Configuración y RBAC sin cascada
+    // Carga inicial ligera: solo los 4 endpoints esenciales de la vista principal (el resto carga bajo demanda al abrir su pestaña)
     this.loadTenantSettings(tenantId);
     this.loadRbacMatrix();
     this.loadTenantEmployees(tenantId);
-    this.loadTenantPayroll(tenantId);
 
     this.tenantPanelService.getDashboard(tenantId).subscribe({
       next: (res) => {
@@ -6385,16 +6383,6 @@ export class App implements OnInit {
         this.isLoadingDashboard.set(false);
       }
     });
-
-    // Fase 2 (diferida 300ms): módulos secundarios en segundo plano sin competir con la carga inicial
-    setTimeout(() => {
-      this.loadTenantAttendance(tenantId);
-      this.loadShifts(tenantId);
-      this.loadTenantUsers();
-      this.loadWarehouseData();
-      this.loadAdvancesData();
-      this.loadValesData();
-    }, 300);
   }
 
   private toastTimer: any = null;
