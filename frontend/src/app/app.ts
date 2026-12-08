@@ -6776,13 +6776,44 @@ export class App implements OnInit {
 
   loadTenantData(tenantId: string): void {
     // Hidratación instantánea desde caché local para evitar skeletons en recargas
-    if (this.tenantEmployees().length === 0 && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       try {
-        const cachedEmp = localStorage.getItem('piorico_employees_list');
-        if (cachedEmp) {
-          const parsed = JSON.parse(cachedEmp);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            this.tenantEmployees.set(parsed);
+        if (!this.tenantDashboardData()) {
+          const cachedDash = localStorage.getItem('piorico_dashboard_data');
+          if (cachedDash) {
+            const parsedDash = JSON.parse(cachedDash);
+            if (parsedDash && typeof parsedDash === 'object') {
+              this.tenantDashboardData.set(parsedDash);
+            }
+          }
+        }
+        if (this.tenantEmployees().length === 0) {
+          const cachedEmp = localStorage.getItem('piorico_employees_list');
+          if (cachedEmp) {
+            const parsed = JSON.parse(cachedEmp);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              this.tenantEmployees.set(parsed);
+            }
+          }
+        }
+        if (this.tenantPayrollPeriods().length === 0) {
+          const cachedPeriods = localStorage.getItem('piorico_payroll_periods');
+          if (cachedPeriods) {
+            const parsedPeriods = JSON.parse(cachedPeriods);
+            if (Array.isArray(parsedPeriods) && parsedPeriods.length > 0) {
+              this.tenantPayrollPeriods.set(parsedPeriods);
+              const match = parsedPeriods.find((p: any) => p.periodCode === this.selectedPeriodCode());
+              if (match) this.selectedPayrollPeriod.set(match);
+            }
+          }
+        }
+        if (this.payrollDetails().length === 0) {
+          const cachedDetails = localStorage.getItem('piorico_payroll_details');
+          if (cachedDetails) {
+            const parsedDetails = JSON.parse(cachedDetails);
+            if (Array.isArray(parsedDetails) && parsedDetails.length > 0) {
+              this.payrollDetails.set(parsedDetails);
+            }
           }
         }
       } catch (_) { }
@@ -6819,6 +6850,9 @@ export class App implements OnInit {
         this.isLoadingDashboard.set(false);
         if (res.success) {
           this.tenantDashboardData.set(res.data);
+          try {
+            localStorage.setItem('piorico_dashboard_data', JSON.stringify(res.data));
+          } catch (_) { }
         }
       },
       error: (err) => {
@@ -6901,6 +6935,9 @@ export class App implements OnInit {
       next: (res) => {
         if (res.success) {
           this.tenantPayrollPeriods.set(res.data);
+          try {
+            localStorage.setItem('piorico_payroll_periods', JSON.stringify(res.data));
+          } catch (_) { }
           const currentCode = this.selectedPeriodCode();
           const match = res.data.find(p => p.periodCode === currentCode);
           if (match) {
@@ -6941,12 +6978,17 @@ export class App implements OnInit {
   }
 
   loadPayrollDetails(tenantId: string, periodId: string): void {
-    this.isLoadingPayroll.set(true);
+    if (this.payrollDetails().length === 0) {
+      this.isLoadingPayroll.set(true);
+    }
     this.tenantPanelService.getPayrollDetails(tenantId, periodId).subscribe({
       next: (res) => {
         this.isLoadingPayroll.set(false);
         if (res.success) {
           this.payrollDetails.set(res.data);
+          try {
+            localStorage.setItem('piorico_payroll_details', JSON.stringify(res.data));
+          } catch (_) { }
         }
       },
       error: (err) => {

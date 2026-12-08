@@ -197,16 +197,19 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
         : null;
 
     const [
-      activeEmployees,
-      onLeaveEmployees,
+      allEmployees,
       latestPeriod,
       attendancesToday,
       pendingAdvancesAgg,
       pendingValesAgg,
       warehouseItems,
+      benefitRuns,
+      vacSummary,
     ] = await Promise.all([
-      prisma.employee.count({ where: { tenantId, status: 'ACTIVE' } }),
-      prisma.employee.count({ where: { tenantId, status: { in: ['ON_LEAVE', 'SUSPENDED'] } } }),
+      prisma.employee.findMany({
+        where: { tenantId },
+        select: { status: true, basicSalary: true, hasFamilyAllowance: true },
+      }),
       canViewPayrollMetrics
         ? prisma.payrollPeriod.findFirst({
             where: { tenantId },
@@ -240,21 +243,19 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
             select: { currentStock: true, minimumStock: true },
           })
         : Promise.resolve([]),
+      canViewPayrollMetrics
+        ? BenefitsService.getStoredBenefitRuns(tenantId).catch(() => [])
+        : Promise.resolve([]),
+      canViewPayrollMetrics
+        ? BenefitsService.computeVacationsSummary(tenantId, settings).catch(() => ({ kardex: [], records: [] }))
+        : Promise.resolve({ kardex: [], records: [] }),
     ]);
 
     const criticalWarehouseCount = warehouseItems.filter((w) => w.currentStock <= w.minimumStock).length;
-
-    // Calcular costo estimado solo si el rol tiene permiso de lectura/total sobre Planillas
-    const [employees, benefitRuns, vacSummary] = canViewPayrollMetrics
-      ? await Promise.all([
-          prisma.employee.findMany({
-            where: { tenantId, status: 'ACTIVE' },
-            select: { basicSalary: true, hasFamilyAllowance: true },
-          }),
-          BenefitsService.getStoredBenefitRuns(tenantId).catch(() => []),
-          BenefitsService.computeVacationsSummary(tenantId, settings).catch(() => ({ kardex: [], records: [] })),
-        ])
-      : [[], [], { kardex: [], records: [] }];
+    const activeEmployeesList = allEmployees.filter((e) => e.status === 'ACTIVE');
+    const activeEmployees = activeEmployeesList.length;
+    const onLeaveEmployees = allEmployees.filter((e) => e.status === 'ON_LEAVE' || e.status === 'SUSPENDED').length;
+    const employees = canViewPayrollMetrics ? activeEmployeesList : [];
 
     const totalBasicSalary = employees.reduce((sum, e) => sum + e.basicSalary, 0);
     const totalFamilyAllowance = employees.reduce((sum, e) => sum + (e.hasFamilyAllowance ? settings.asigFam : 0), 0);
