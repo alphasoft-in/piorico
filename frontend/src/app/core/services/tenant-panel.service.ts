@@ -1135,9 +1135,10 @@ export class TenantPanelService {
     });
   }
 
-  getKioskLiveData(tenantId = ''): Observable<{
+  getKioskLiveData(tenantId = '', includePhotos = true): Observable<{
     success: boolean;
     data: {
+      photosIncluded?: boolean;
       employees: Array<{ id: string; fullName: string; documentNumber: string; position: string; department?: string; birthDate?: string | null; photoUrl?: string; biometricEnrolled?: boolean; enrolledAt?: string | null }>;
       recentPunches: Array<{ employeeName: string; documentNumber: string; step: string; time: string; status: 'on_time' | 'late' | 'break' | 'checkout'; statusLabel: string }>;
       shifts: Array<{ id: string; code: string; name: string; hours: string; isSplitShift: boolean; toleranceMinutes: number; breakMinutes: number; type: string }>;
@@ -1145,7 +1146,8 @@ export class TenantPanelService {
       summary: { totalActiveEmployees: number; markedTodayCount: number; totalEventsToday: number };
     };
   }> {
-    return this.http.get<any>(`${this.apiUrl}/kiosk/live-data`, {
+    const query = includePhotos ? '' : '?lite=1';
+    return this.http.get<any>(`${this.apiUrl}/kiosk/live-data${query}`, {
       headers: this.getHeaders(tenantId),
     });
   }

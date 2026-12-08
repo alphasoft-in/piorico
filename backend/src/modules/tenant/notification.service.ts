@@ -14,6 +14,34 @@ export interface SendPayslipResult {
   whatsappUrl?: string;
 }
 
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolvePortalBaseUrl(portalUrl?: string, customDomain?: string | null, subdomain?: string | null): string {
+  const candidates = [
+    portalUrl,
+    process.env.APP_URL,
+    process.env.FRONTEND_URL,
+    customDomain ? (customDomain.startsWith('http') ? customDomain : `https://${customDomain}`) : '',
+    subdomain ? `https://${subdomain}.vercel.app` : '',
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  ];
+  for (const c of candidates) {
+    const clean = String(c || '').trim().replace(/\/+$/, '');
+    if (clean && /^https?:\/\//i.test(clean)) {
+      return clean;
+    }
+  }
+  return 'http://localhost:4201';
+}
+
 export class NotificationService {
   private transporter: Transporter | null = null;
   private isConfigured = false;
@@ -67,7 +95,7 @@ export class NotificationService {
     portalUrl?: string
   ): string {
     const fn = (v: number) => (v || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const appUrl = portalUrl || process.env.APP_URL || 'http://localhost:4201';
+    const appUrl = resolvePortalBaseUrl(portalUrl);
     const accessLink = `${appUrl}/#boleta?period=${encodeURIComponent(periodCode)}`;
 
     const text = `*${businessName.toUpperCase()}*\n` +
@@ -97,7 +125,11 @@ export class NotificationService {
     portalUrl?: string
   ): string {
     const fn = (v: number) => (v || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const appUrl = portalUrl || process.env.APP_URL || 'http://localhost:4201';
+    const appUrl = escapeHtml(resolvePortalBaseUrl(portalUrl));
+    const safeName = escapeHtml(employeeName);
+    const safePeriod = escapeHtml(periodCode);
+    const safeBusiness = escapeHtml(businessName);
+    const safeRuc = escapeHtml(ruc);
 
     return `<!DOCTYPE html>
 <html lang="es">
@@ -120,20 +152,20 @@ export class NotificationService {
 <body>
   <div class="card">
     <div class="header">
-      <h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">${businessName}</h2>
-      <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">RUC: ${ruc}</p>
+      <h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">${safeBusiness}</h2>
+      <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">RUC: ${safeRuc}</p>
       <div class="badge">Boleta de Pago Electrónica Oficial</div>
     </div>
     <div class="content">
-      <p style="font-size: 14px; margin-top: 0;">Estimado(a) <strong>${employeeName}</strong>:</p>
+      <p style="font-size: 14px; margin-top: 0;">Estimado(a) <strong>${safeName}</strong>:</p>
       <p style="font-size: 13px; color: #475569; line-height: 1.5;">
-        Se ha emitido tu Boleta Oficial de Pago correspondiente al periodo <strong>${periodCode}</strong> conforme a la legislación laboral peruana (D.S. N° 001-98-TR y D.S. N° 009-2011-TR).
+        Se ha emitido tu Boleta Oficial de Pago correspondiente al periodo <strong>${safePeriod}</strong> conforme a la legislación laboral peruana (D.S. N° 001-98-TR y D.S. N° 009-2011-TR).
       </p>
 
       <div class="box">
         <div class="row">
           <span style="color: #64748b;">Periodo Liquidado:</span>
-          <span style="font-weight: 600;">${periodCode}</span>
+          <span style="font-weight: 600;">${safePeriod}</span>
         </div>
         <div class="row">
           <span style="color: #64748b;">Total Ingresos Brutos:</span>
@@ -152,7 +184,7 @@ export class NotificationService {
       <a href="${appUrl}" target="_blank" class="btn">Ingresar al Portal de Autoservicio</a>
     </div>
     <div class="footer">
-      Este es un mensaje automático de nómina emitido por el Sistema Integral de Recursos Humanos de ${businessName}.<br>
+      Este es un mensaje automático de nómina emitido por el Sistema Integral de Recursos Humanos de ${safeBusiness}.<br>
       Validez legal amparada por la Ley de Firmas y Certificados Digitales N° 27269.
     </div>
   </div>
@@ -205,7 +237,8 @@ export class NotificationService {
     tenantId: string,
     payrollPeriodId: string,
     channel: 'EMAIL' | 'WHATSAPP' | 'BOTH',
-    employeeIds?: string[]
+    employeeIds?: string[],
+    portalUrl?: string
   ): Promise<{
     periodCode: string;
     totalEmployees: number;
@@ -242,6 +275,7 @@ export class NotificationService {
       ? period.details.filter(d => employeeIds.includes(d.employeeId))
       : period.details;
 
+    const effectivePortalUrl = resolvePortalBaseUrl(portalUrl, tenant.customDomain, tenant.subdomain);
     const results: SendPayslipResult[] = [];
     let sentEmailCount = 0;
     let failedEmailCount = 0;
@@ -269,7 +303,8 @@ export class NotificationService {
             d.totalDeductions,
             d.netSalary,
             tenant.businessName,
-            tenant.ruc
+            tenant.ruc,
+            effectivePortalUrl
           );
           emailStatus = emailRes.status;
           emailError = emailRes.error;
@@ -291,7 +326,8 @@ export class NotificationService {
             emp.fullName,
             period.periodCode,
             d.netSalary,
-            tenant.businessName
+            tenant.businessName,
+            effectivePortalUrl
           );
           whatsappStatus = 'READY';
           readyWhatsAppCount++;

@@ -116,6 +116,21 @@ export interface VacationKardexRow {
 }
 
 export class BenefitsService {
+  private static writeQueues = new Map<string, Promise<unknown>>();
+
+  private static withSettingLock<T>(lockKey: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.writeQueues.get(lockKey) || Promise.resolve();
+    const run = prev.catch(() => undefined).then(task);
+    const tail = run.catch(() => undefined);
+    this.writeQueues.set(lockKey, tail);
+    tail.finally(() => {
+      if (this.writeQueues.get(lockKey) === tail) {
+        this.writeQueues.delete(lockKey);
+      }
+    });
+    return run;
+  }
+
   private static parseUtcDateOnly(d: Date | string | null | undefined, fallbackIso = '2026-01-01'): Date {
     if (!d) {
       const [y, m, day] = fallbackIso.split('-').map(Number);
@@ -273,11 +288,14 @@ export class BenefitsService {
   }
 
   private static async saveBenefitRun(tenantId: string, run: StoredBenefitRun): Promise<StoredBenefitRun[]> {
-    const current = await this.getStoredBenefitRuns(tenantId);
-    const filtered = current.filter((r) => r.periodCode !== run.periodCode);
-    const updated = [run, ...filtered].slice(0, 24);
-    await this.upsertSystemSettingJson(tenantId, `TENANT_BENEFIT_RUNS_${tenantId}`, `Beneficios Sociales (${tenantId})`, updated);
-    return updated;
+    const key = `TENANT_BENEFIT_RUNS_${tenantId}`;
+    return this.withSettingLock(key, async () => {
+      const current = await this.getStoredBenefitRuns(tenantId);
+      const filtered = current.filter((r) => r.periodCode !== run.periodCode);
+      const updated = [run, ...filtered].slice(0, 60);
+      await this.upsertSystemSettingJson(tenantId, key, `Beneficios Sociales (${tenantId})`, updated);
+      return updated;
+    });
   }
 
   public static async getVacationRecords(tenantId: string): Promise<VacationGrantRecord[]> {
@@ -904,9 +922,12 @@ export class BenefitsService {
       createdBy,
     };
 
-    const existing = await this.getVacationRecords(tenantId);
-    const next = [record, ...existing];
-    await this.saveVacationRecords(tenantId, next);
+    const vacKey = `TENANT_VACATION_RECORDS_${tenantId}`;
+    await this.withSettingLock(vacKey, async () => {
+      const existing = await this.getVacationRecords(tenantId);
+      const next = [record, ...existing];
+      await this.saveVacationRecords(tenantId, next);
+    });
 
     // Cruce real Vacaciones -> Asistencia: marcar los días de goce físico como 'VACATION' si no tienen marcación reloj
     if (grantType === 'GOCE_FISICO') {
@@ -950,10 +971,14 @@ export class BenefitsService {
     recordId: string,
     settings: TenantOperationalSettings
   ): Promise<{ kardex: VacationKardexRow[]; records: VacationGrantRecord[] }> {
-    const existing = await this.getVacationRecords(tenantId);
-    const target = existing.find((r) => r.id === recordId);
-    const filtered = existing.filter((r) => r.id !== recordId);
-    await this.saveVacationRecords(tenantId, filtered);
+    const vacKey = `TENANT_VACATION_RECORDS_${tenantId}`;
+    const target = await this.withSettingLock(vacKey, async () => {
+      const existing = await this.getVacationRecords(tenantId);
+      const found = existing.find((r) => r.id === recordId);
+      const filtered = existing.filter((r) => r.id !== recordId);
+      await this.saveVacationRecords(tenantId, filtered);
+      return found;
+    });
 
     // Revertir los días 'VACATION' generados automáticamente si no tienen marcación biométrica
     if (target && target.grantType === 'GOCE_FISICO') {

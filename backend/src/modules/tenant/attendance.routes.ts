@@ -2203,8 +2203,8 @@ attendanceRouter.patch('/attendance/:recordId/correct', requireModuleAccess('att
 
     const { lunchAllowedMin, lunchGraceMin, lunchExcessAsLate } = resolveLunchRules(settings);
 
-    let lunchDurationMinutes = existing.lunchDurationMinutes || 0;
-    let lunchExcessMinutes = existing.lunchExcessMinutes || 0;
+    let lunchDurationMinutes = 0;
+    let lunchExcessMinutes = 0;
     if (nextLunchOut && nextLunchReturn) {
       lunchDurationMinutes = Math.max(0, Math.round((nextLunchReturn.getTime() - nextLunchOut.getTime()) / (60 * 1000)));
       lunchExcessMinutes = !shift?.isSplitShift && lunchDurationMinutes > (lunchAllowedMin + lunchGraceMin)
@@ -2212,10 +2212,11 @@ attendanceRouter.patch('/attendance/:recordId/correct', requireModuleAccess('att
         : 0;
     }
 
-    let lateMinutes = existing.lateMinutes || 0;
-    let earlyLeaveMinutes = existing.earlyLeaveMinutes || 0;
-    let effectiveHours = existing.effectiveHours || 0;
-    let overtimeHours = existing.overtimeHours || 0;
+    let lateMinutes = 0;
+    let earlyLeaveMinutes = 0;
+    let effectiveHours = 0;
+    let overtimeHours = 0;
+    let holidayOvertimeHours = 0;
 
     const rawGrace = Number(settings.graceMinutes);
     const tolMin = Number.isFinite(rawGrace) && rawGrace >= 0
@@ -2261,6 +2262,9 @@ attendanceRouter.patch('/attendance/:recordId/correct', requireModuleAccess('att
       }
       effectiveHours = parseFloat((effMin / 60).toFixed(2));
       overtimeHours = parseFloat((Math.max(0, effMin - normalMin) / 60).toFixed(2));
+      if (existing.notes?.includes('[TRABAJO EN DSO]')) {
+        holidayOvertimeHours = effectiveHours;
+      }
 
       const coLima = getLimaDateInfo(nextCheckOut);
       const effEndStr = shift.isSplitShift && shift.endTime2 ? shift.endTime2 : (shift.endTime || '17:00');
@@ -2296,6 +2300,7 @@ attendanceRouter.patch('/attendance/:recordId/correct', requireModuleAccess('att
         earlyLeaveMinutes,
         effectiveHours,
         overtimeHours,
+        holidayOvertimeHours,
         status: nextStatus,
         deviceSource: 'MANUAL_RRHH',
         notes: existing.notes ? `${existing.notes} | ${auditTag}` : auditTag,

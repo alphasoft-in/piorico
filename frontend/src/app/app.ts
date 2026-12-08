@@ -8243,6 +8243,13 @@ export class App implements OnInit {
       try {
         bioMap = JSON.parse(localStorage.getItem('piorico_biometric_photos') || '{}') || {};
       } catch {}
+      const existingEmployees = this.tenantEmployees();
+      const existingById = new Map(existingEmployees.map((emp) => [emp.id, emp]));
+      const existingByDoc = new Map(
+        existingEmployees
+          .filter((emp) => emp.documentNumber)
+          .map((emp) => [String(emp.documentNumber).trim().toUpperCase(), emp])
+      );
       const mapped = liveData.employees.map((e: any) => {
         let docBioPhoto: string | undefined;
         try {
@@ -8251,7 +8258,15 @@ export class App implements OnInit {
             docBioPhoto = JSON.parse(perDoc)?.photoUrl;
           }
         } catch {}
-        const resolvedPhoto = e.photoUrl || docBioPhoto || bioMap[e.documentNumber]?.photoUrl || bioMap[e.id]?.photoUrl || undefined;
+        const docKey = String(e.documentNumber || '').trim().toUpperCase();
+        const prevEmp = existingById.get(e.id) || existingByDoc.get(docKey);
+        const resolvedPhoto =
+          e.photoUrl ||
+          prevEmp?.photoUrl ||
+          docBioPhoto ||
+          bioMap[e.documentNumber]?.photoUrl ||
+          bioMap[e.id]?.photoUrl ||
+          undefined;
         return {
           ...e,
           status: 'ACTIVE',
@@ -8262,12 +8277,18 @@ export class App implements OnInit {
       if (this.isKioskStandaloneRoute() || this.tenantEmployees().length === 0) {
         this.tenantEmployees.set(mapped);
       }
+      if (liveData.photosIncluded === false && mapped.some((emp: any) => emp.biometricEnrolled && !emp.photoUrl)) {
+        this.refreshKioskLiveData(true);
+      }
     }
     if (Array.isArray(liveData.shifts) && liveData.shifts.length > 0 && this.officialShifts().length === 0) {
       this.officialShifts.set(liveData.shifts);
     }
     try {
-      localStorage.setItem('piorico_kiosk_live_cache', JSON.stringify(liveData));
+      const cachePayload = liveData.photosIncluded === false
+        ? { ...liveData, employees: this.tenantEmployees() }
+        : liveData;
+      localStorage.setItem('piorico_kiosk_live_cache', JSON.stringify(cachePayload));
     } catch {}
   }
 
@@ -8277,12 +8298,15 @@ export class App implements OnInit {
     }
   };
 
-  refreshKioskLiveData(): void {
+  refreshKioskLiveData(forceFullPhotos = false): void {
     const tenantId = this.currentTenant()?.id || this.kioskVerifiedTenant()?.id || '';
     if (!tenantId && !this.isKioskStandaloneRoute()) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
-    this.tenantPanelService.getKioskLiveData(tenantId).subscribe({
+    const alreadyHasPhotos = this.tenantEmployees().some((e) => Boolean(e.photoUrl));
+    const includePhotos = forceFullPhotos || !alreadyHasPhotos;
+
+    this.tenantPanelService.getKioskLiveData(tenantId, includePhotos).subscribe({
       next: (res) => {
         if (res.success && res.data) {
           this.applyKioskLiveData(res.data);
@@ -9850,8 +9874,15 @@ export class App implements OnInit {
           }
         },
         error: (err) => {
-          // Si es error de validación (ej. DNI inexistente o límite 4/4), descartar esa marca para no atascar el resto de la cola
-          if (err?.status >= 400 && err?.status < 500 && err?.status !== 401 && err?.status !== 403) {
+          const isRetryableHttp = err?.status === 408 || err?.status === 409 || err?.status === 429;
+          // Si es error definitivo de validación (ej. DNI inexistente o límite 4/4), descartar esa marca; nunca descartar 409/429 transitorios
+          if (
+            err?.status >= 400 &&
+            err?.status < 500 &&
+            err?.status !== 401 &&
+            err?.status !== 403 &&
+            !isRetryableHttp
+          ) {
             queue.shift();
             localStorage.setItem('piorico_kiosk_offline_queue', JSON.stringify(queue));
             this.kioskOfflinePendingCount.set(queue.length);

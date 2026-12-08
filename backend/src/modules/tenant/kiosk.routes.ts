@@ -828,7 +828,7 @@ kioskProtectedRouter.post('/kiosk/rotate-secret', requireModuleAccess('attendanc
 });
 
 // Helper seguro: datos operativos reales para el Kiosko (colaboradores activos, marcaciones reales del día y turnos configurados)
-async function buildKioskLiveData(tenantId: string) {
+async function buildKioskLiveData(tenantId: string, includePhotos = true) {
   const { utcDate } = getLimaDateInfo(new Date());
   const [settings, shifts, activeEmployees, todayRecords] = await Promise.all([
     getEffectiveTenantSettings(tenantId),
@@ -845,7 +845,7 @@ async function buildKioskLiveData(tenantId: string) {
         birthDate: true,
         biometric: {
           select: {
-            faceDescriptor: true,
+            ...(includePhotos ? { faceDescriptor: true } : {}),
             isActive: true,
             deviceSyncDate: true,
           },
@@ -938,8 +938,11 @@ async function buildKioskLiveData(tenantId: string) {
   const recentPunches = events.slice(0, 12).map(({ ts: _ts, ...rest }) => rest);
 
   return {
-    employees: activeEmployees.map((e) => {
-      const bioPhoto = e.biometric?.isActive && e.biometric?.faceDescriptor ? e.biometric.faceDescriptor : undefined;
+    photosIncluded: includePhotos,
+    employees: activeEmployees.map((e: any) => {
+      const bioPhoto = includePhotos && e.biometric?.isActive && e.biometric?.faceDescriptor
+        ? e.biometric.faceDescriptor
+        : undefined;
       return {
         id: e.id,
         fullName: e.fullName,
@@ -949,7 +952,7 @@ async function buildKioskLiveData(tenantId: string) {
         department: e.department,
         birthDate: e.birthDate ? e.birthDate.toISOString() : null,
         photoUrl: bioPhoto,
-        biometricEnrolled: Boolean(bioPhoto),
+        biometricEnrolled: Boolean(e.biometric?.isActive),
         enrolledAt: e.biometric?.deviceSyncDate ? e.biometric.deviceSyncDate.toISOString() : null,
       };
     }),
@@ -994,7 +997,8 @@ kioskProtectedRouter.get('/kiosk/live-data', async (req: AuthRequest, res: Respo
       return;
     }
 
-    const liveData = await buildKioskLiveData(tenantId);
+    const includePhotos = !(req.query.lite === '1' || req.query.lite === 'true' || req.query.includePhotos === '0' || req.query.includePhotos === 'false');
+    const liveData = await buildKioskLiveData(tenantId, includePhotos);
     res.json({ success: true, data: liveData });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al obtener datos en vivo del Kiosko.' });

@@ -366,67 +366,74 @@ export class BiometricVisionService {
           ? await this.loadImage(liveCanvasOrDataUrl)
           : liveCanvasOrDataUrl;
 
-      const hasNeural = await this.waitForModels(5000);
+      const hasNeural = await this.waitForModels(15000);
 
-      if (hasNeural && this.faceApi) {
-        const refCacheKey = this.getCacheKey(referenceDataUrl);
-        let refDescriptors = this.descriptorCache.get(refCacheKey);
-        if (!refDescriptors) {
-          refDescriptors = await this.extractNeuralDescriptors(refImg, true);
-          if (refDescriptors.length > 0) {
-            if (this.descriptorCache.size > 150) {
-              const firstKey = this.descriptorCache.keys().next().value;
-              if (firstKey) this.descriptorCache.delete(firstKey);
-            }
-            this.descriptorCache.set(refCacheKey, refDescriptors);
-          }
-        }
+      if (!hasNeural || !this.faceApi) {
+        return {
+          match: false,
+          score: 0,
+          confidence: 'FAILED',
+          message: 'El motor biométrico facial aún está cargando. Espere unos segundos y vuelva a intentarlo.'
+        };
+      }
 
-        const liveDescriptors = await this.extractNeuralDescriptors(liveSource, false);
-
-        if (liveDescriptors.length === 0) {
-          return {
-            match: false,
-            score: 0,
-            confidence: 'FAILED',
-            message: 'No se detectó un rostro claro en la captura en vivo. Mire de frente a la cámara.'
-          };
-        }
-
+      const refCacheKey = this.getCacheKey(referenceDataUrl);
+      let refDescriptors = this.descriptorCache.get(refCacheKey);
+      if (!refDescriptors) {
+        refDescriptors = await this.extractNeuralDescriptors(refImg, true);
         if (refDescriptors.length > 0) {
-          let bestDist = Infinity;
-          for (const rDesc of refDescriptors) {
-            for (const lDesc of liveDescriptors) {
-              const d = this.faceApi.euclideanDistance(rDesc, lDesc);
-              if (d < bestDist) bestDist = d;
-            }
+          if (this.descriptorCache.size > 150) {
+            const firstKey = this.descriptorCache.keys().next().value;
+            if (firstKey) this.descriptorCache.delete(firstKey);
           }
-
-          // Calibración ResNet-34 optimizada para cámaras tablet/kitchen (umbral operativo d <= 0.63):
-          // d <= 0.63 -> 64%..99.6% (Aprobado); d > 0.63 -> <58% (Rechazado)
-          const thresholdDist = 0.63;
-          let calibratedScore = 0;
-          if (bestDist <= thresholdDist) {
-            calibratedScore = 64 + ((thresholdDist - bestDist) / 0.45) * 35.6;
-          } else {
-            calibratedScore = Math.max(0, 58 - ((bestDist - thresholdDist) / 0.35) * 58);
-          }
-
-          const finalScore = Math.round(Math.max(0, Math.min(99.6, calibratedScore)) * 10) / 10;
-          const match = bestDist <= thresholdDist;
-
-          return {
-            match,
-            score: finalScore,
-            confidence: finalScore >= 82 ? 'HIGH' : (match ? 'MEDIUM' : 'LOW'),
-            message: match
-              ? `Coincidencia biométrica verificada (${finalScore}%).`
-              : `Rostro no coincide con el perfil oficial (Coincidencia: ${finalScore}% - Mínimo requerido: 60%).`
-          };
+          this.descriptorCache.set(refCacheKey, refDescriptors);
         }
       }
 
-      // Respaldo multi-escala e invariante a espejo si no se pudo usar embeddings neurales
+      const liveDescriptors = await this.extractNeuralDescriptors(liveSource, false);
+
+      if (liveDescriptors.length === 0) {
+        return {
+          match: false,
+          score: 0,
+          confidence: 'FAILED',
+          message: 'No se detectó un rostro claro en la captura en vivo. Mire de frente a la cámara.'
+        };
+      }
+
+      if (refDescriptors.length > 0) {
+        let bestDist = Infinity;
+        for (const rDesc of refDescriptors) {
+          for (const lDesc of liveDescriptors) {
+            const d = this.faceApi.euclideanDistance(rDesc, lDesc);
+            if (d < bestDist) bestDist = d;
+          }
+        }
+
+        // Calibración ResNet-34 optimizada para cámaras tablet/kitchen (umbral operativo d <= 0.63):
+        // d <= 0.63 -> 64%..99.6% (Aprobado); d > 0.63 -> <58% (Rechazado)
+        const thresholdDist = 0.63;
+        let calibratedScore = 0;
+        if (bestDist <= thresholdDist) {
+          calibratedScore = 64 + ((thresholdDist - bestDist) / 0.45) * 35.6;
+        } else {
+          calibratedScore = Math.max(0, 58 - ((bestDist - thresholdDist) / 0.35) * 58);
+        }
+
+        const finalScore = Math.round(Math.max(0, Math.min(99.6, calibratedScore)) * 10) / 10;
+        const match = bestDist <= thresholdDist;
+
+        return {
+          match,
+          score: finalScore,
+          confidence: finalScore >= 82 ? 'HIGH' : (match ? 'MEDIUM' : 'LOW'),
+          message: match
+            ? `Coincidencia biométrica verificada (${finalScore}%).`
+            : `Rostro no coincide con el perfil oficial (Coincidencia: ${finalScore}% - Mínimo requerido: 60%).`
+        };
+      }
+
+      // Respaldo estricto solo cuando el rostro en vivo sí fue validado neuralmente pero la foto histórica de referencia no extrajo embedding
       return this.fallbackPixelCompare(refImg, liveSource);
     } catch (e) {
       console.warn('Error comparando fotos biométricas:', e);
@@ -531,12 +538,12 @@ export class BiometricVisionService {
     }
 
     let calibratedScore = 0;
-    if (bestCombined >= 0.35) {
-      calibratedScore = 70 + ((bestCombined - 0.35) / 0.55) * 29;
-    } else if (bestCombined >= 0.22) {
-      calibratedScore = 50 + ((bestCombined - 0.22) / 0.13) * 20;
+    if (bestCombined >= 0.48) {
+      calibratedScore = 65 + ((bestCombined - 0.48) / 0.42) * 34;
+    } else if (bestCombined >= 0.30) {
+      calibratedScore = 40 + ((bestCombined - 0.30) / 0.18) * 18;
     } else {
-      calibratedScore = (bestCombined / 0.22) * 50;
+      calibratedScore = (bestCombined / 0.30) * 40;
     }
     const finalScore = Math.round(Math.max(0, Math.min(99.2, calibratedScore)) * 10) / 10;
     const match = finalScore >= 60.0;

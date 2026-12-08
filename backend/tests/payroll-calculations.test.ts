@@ -4,7 +4,9 @@ import {
   computeEmployerContributions,
   computeProgressiveTax5thAnnual,
   computeTax5thCategoryMonthly,
+  selectPlamePeriodsForMonth,
 } from '../src/modules/tenant/payroll-benefits.routes.js';
+import { SettlementService } from '../src/modules/tenant/settlement.service.js';
 
 const baseSettings: any = {
   essaludPct: 9.0,
@@ -89,4 +91,96 @@ test('computeTax5thCategoryMonthly exonera <= 7 UIT y divide según mes Art. 40 
     priorMonthsData: new Map(),
   });
   assert.equal(taxableQuincena, 61.83);
+});
+
+test('selectPlamePeriodsForMonth nunca suma Mes Completo + Quincenas Q1/Q2 al 200%', () => {
+  const fullOld = { periodCode: '2026-12', updatedAt: '2026-12-01T10:00:00Z' };
+  const q1New = { periodCode: '2026-12-Q1', updatedAt: '2026-12-15T18:00:00Z' };
+  const q2New = { periodCode: '2026-12-Q2', updatedAt: '2026-12-30T18:00:00Z' };
+
+  const selectedQuincenas = selectPlamePeriodsForMonth([fullOld, q1New, q2New], '2026-12');
+  assert.deepEqual(
+    selectedQuincenas.map((p) => p.periodCode),
+    ['2026-12-Q1', '2026-12-Q2']
+  );
+
+  const fullNewer = { periodCode: '2026-12', updatedAt: '2026-12-31T22:00:00Z' };
+  const selectedFull = selectPlamePeriodsForMonth([fullNewer, q1New, q2New], '2026-12');
+  assert.deepEqual(
+    selectedFull.map((p) => p.periodCode),
+    ['2026-12']
+  );
+});
+
+test('SettlementService.calculateSettlement cumple D.S. 005-2002-TR (mes calendario completo) y Art. 18 D. Leg. 650 (1/6 Grati percibida)', () => {
+  const tenant = { id: 't1', businessName: 'PÍO RICO', ruc: '20600000001' };
+
+  // 1) Ingreso 01-Ene-2026 y cese 30-Mar-2026 (marzo tiene 31 días): solo Ene y Feb son meses completos (2 meses), y sin grati previa percibida (1/6 = 0)
+  const march30 = SettlementService.calculateSettlement({
+    tenant,
+    employee: {
+      id: 'e1',
+      fullName: 'COLABORADOR NUEVO',
+      documentNumber: '12345678',
+      hireDate: '2026-01-01',
+      basicSalary: 1800,
+      hasFamilyAllowance: false,
+      regime: 'DL_728',
+      pensionSystem: 'ONP',
+      healthSystem: 'ESSALUD',
+    },
+    terminationDate: '2026-03-30',
+    terminationReason: '01 - Renuncia Voluntaria',
+    rmv: 1230,
+  });
+  assert.equal(march30.gratification.monthsComputed, 2);
+  assert.equal(march30.cts.computableRemuneration, 1800); // 1/6 grati = 0 porque no percibió grati en Dic-2025
+
+  // 2) Mismo colaborador cesando el 31-Mar-2026: completa marzo (3 meses de gratificación trunca)
+  const march31 = SettlementService.calculateSettlement({
+    tenant,
+    employee: {
+      id: 'e1',
+      fullName: 'COLABORADOR NUEVO',
+      documentNumber: '12345678',
+      hireDate: '2026-01-01',
+      basicSalary: 1800,
+      hasFamilyAllowance: false,
+      regime: 'DL_728',
+      pensionSystem: 'ONP',
+      healthSystem: 'ESSALUD',
+    },
+    terminationDate: '2026-03-31',
+    terminationReason: '01 - Renuncia Voluntaria',
+    rmv: 1230,
+  });
+  assert.equal(march31.gratification.monthsComputed, 3);
+
+  // 3) Colaborador antiguo (ingreso 2025-01-01) que cesa 2026-08-31 (percibió Grati Julio 2026 íntegra) + bono fijo + AFP configurable
+  const veteran = SettlementService.calculateSettlement({
+    tenant,
+    employee: {
+      id: 'e2',
+      fullName: 'COLABORADOR ANTIGUO',
+      documentNumber: '87654321',
+      hireDate: '2025-01-01',
+      basicSalary: 1600,
+      fixedBonus: 200,
+      hasFamilyAllowance: false,
+      regime: 'DL_728',
+      pensionSystem: 'INTEGRA',
+      afpCommissionType: 'FLUJO',
+      healthSystem: 'ESSALUD',
+    },
+    terminationDate: '2026-08-31',
+    terminationReason: '01 - Renuncia Voluntaria',
+    rmv: 1230,
+    afpRates: {
+      INTEGRA: { fondo: 10, seguro: 1.5, comision: 1.5 }, // 13% exacto
+    },
+  });
+  // principal = 1600 + 200 = 1800; 1/6 grati Julio = 300; computable CTS = 2100
+  assert.equal(veteran.cts.computableRemuneration, 2100);
+  assert.equal(veteran.gratification.monthsComputed, 2); // Julio y Agosto completos
+  assert.equal(veteran.vacations.pensionRate, 0.13);
 });

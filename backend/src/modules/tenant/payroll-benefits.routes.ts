@@ -969,6 +969,67 @@ payrollBenefitsRouter.get('/payroll/periods/:id/details', async (req: AuthReques
   }
 });
 
+function resolveRequestPortalUrl(req: AuthRequest): string | undefined {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin && /^https?:\/\//i.test(origin)) {
+    return origin.replace(/\/+$/, '');
+  }
+  const host = typeof req.headers['x-forwarded-host'] === 'string'
+    ? req.headers['x-forwarded-host'].split(',')[0].trim()
+    : (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+  if (!host) return undefined;
+  const proto = typeof req.headers['x-forwarded-proto'] === 'string'
+    ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+    : (req.protocol || 'https');
+  return `${proto}://${host}`;
+}
+
+/**
+ * Selecciona los periodos de un mes para consolidación PDT PLAME sin duplicar
+ * Mes Completo (YYYY-MM) junto con Quincenas (YYYY-MM-Q1 / YYYY-MM-Q2).
+ */
+export function selectPlamePeriodsForMonth<
+  T extends { periodCode: string; updatedAt?: Date | string; createdAt?: Date | string }
+>(periods: T[], monthPrefix: string): T[] {
+  const getTimeMs = (p: T): number => {
+    const raw = p.updatedAt ?? p.createdAt;
+    if (!raw) return 0;
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+
+  const fullPeriods = periods.filter((p) => p.periodCode === monthPrefix);
+  const quincenalByCode = new Map<string, T>();
+  for (const p of periods) {
+    if (p.periodCode.startsWith(`${monthPrefix}-Q`)) {
+      const prev = quincenalByCode.get(p.periodCode);
+      if (!prev || getTimeMs(p) >= getTimeMs(prev)) {
+        quincenalByCode.set(p.periodCode, p);
+      }
+    }
+  }
+  const quincenalPeriods = Array.from(quincenalByCode.values()).sort((a, b) =>
+    a.periodCode.localeCompare(b.periodCode)
+  );
+
+  if (fullPeriods.length > 0 && quincenalPeriods.length > 0) {
+    const latestFullMs = Math.max(...fullPeriods.map(getTimeMs));
+    const latestQuincenalMs = Math.max(...quincenalPeriods.map(getTimeMs));
+    if (latestFullMs > latestQuincenalMs) {
+      const latestFull = [...fullPeriods].sort((a, b) => getTimeMs(b) - getTimeMs(a))[0];
+      return latestFull ? [latestFull] : [];
+    }
+    return quincenalPeriods;
+  }
+
+  if (quincenalPeriods.length > 0) return quincenalPeriods;
+  if (fullPeriods.length > 0) {
+    const latestFull = [...fullPeriods].sort((a, b) => getTimeMs(b) - getTimeMs(a))[0];
+    return latestFull ? [latestFull] : [];
+  }
+  return periods;
+}
+
 // GET /api/v1/tenant/payroll/monthly-plame-consolidated (Consolidación mensual de períodos quincenales para PDT PLAME .rem y .jor)
 payrollBenefitsRouter.get('/payroll/monthly-plame-consolidated', requireModuleAccess('plame_afp', 'READ'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -982,7 +1043,7 @@ payrollBenefitsRouter.get('/payroll/monthly-plame-consolidated', requireModuleAc
     }
 
     const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
-    const periods = await prisma.payrollPeriod.findMany({
+    const rawPeriods = await prisma.payrollPeriod.findMany({
       where: {
         tenantId,
         OR: [
@@ -999,6 +1060,8 @@ payrollBenefitsRouter.get('/payroll/monthly-plame-consolidated', requireModuleAc
       },
       orderBy: { periodCode: 'asc' }
     });
+
+    const periods = selectPlamePeriodsForMonth(rawPeriods, monthPrefix);
 
     if (!periods || periods.length === 0) {
       res.json({ success: true, data: [], periodsCount: 0, periods: [] });
@@ -1335,7 +1398,8 @@ payrollBenefitsRouter.post('/payroll/periods/:id/send-bulk', requireModuleAccess
       tenantId,
       id,
       channel,
-      employeeIds
+      employeeIds,
+      resolveRequestPortalUrl(req)
     );
 
     res.json({
@@ -1387,7 +1451,8 @@ payrollBenefitsRouter.post('/payroll/details/:id/send-email', requireModuleAcces
       detail.totalDeductions,
       detail.netSalary,
       tenant?.businessName || 'PÍO RICO',
-      tenant?.ruc || '20100000001'
+      tenant?.ruc || '20100000001',
+      resolveRequestPortalUrl(req)
     );
 
     if (sendRes.status === 'FAILED') {
@@ -1443,7 +1508,8 @@ payrollBenefitsRouter.get('/payroll/details/:id/whatsapp-link', requireModuleAcc
       detail.employee.fullName,
       detail.payrollPeriod.periodCode,
       detail.netSalary,
-      tenant?.businessName || 'PÍO RICO'
+      tenant?.businessName || 'PÍO RICO',
+      resolveRequestPortalUrl(req)
     );
 
     res.json({

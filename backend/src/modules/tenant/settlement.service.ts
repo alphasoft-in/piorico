@@ -60,6 +60,7 @@ export interface EmployeeSettlement {
     days: number;
     monthlyRate: number;
     dailyRate: number;
+    computableRemuneration?: number;
     grossAmount: number;
     regimeMultiplier: number;
     netAmount: number;
@@ -68,6 +69,7 @@ export interface EmployeeSettlement {
     periodStart: string;
     periodEnd: string;
     months: number;
+    monthsComputed?: number;
     monthlyRate: number;
     grossAmount: number;
     regimeMultiplier: number;
@@ -286,6 +288,7 @@ export class SettlementService {
     rmv?: number;
     familyAllowanceAmount?: number;
     onpRate?: number;
+    afpRates?: Record<string, { fondo?: number; seguro?: number; comision?: number }>;
     absentDaysInCtsSemester?: number;
     absentDaysInGratiSemester?: number;
     vacationsTakenDays?: number;
@@ -316,16 +319,51 @@ export class SettlementService {
 
     const formattedService = `${years > 0 ? years + (years === 1 ? ' año, ' : ' años, ') : ''}${months} ${months === 1 ? 'mes' : 'meses'} y ${days} ${days === 1 ? 'día' : 'días'}`;
 
-    // 2. Remuneración Computable (cruzada con parámetros legales vigentes)
+    // 2. Remuneración Computable (cruzada con parámetros legales vigentes + conceptos remunerativos fijos)
     const rmv = Number(params.rmv) || 1230.0;
     const basicSalary = Number(employee.basicSalary) || rmv;
     const hasFamilyAllowance = Boolean(employee.hasFamilyAllowance);
     const familyAllowanceUnit = Number(params.familyAllowanceAmount) || Math.round(rmv * 0.10 * 100) / 100;
     const familyAllowance = hasFamilyAllowance ? familyAllowanceUnit : 0.0;
-    const principalMonthly = Math.round((basicSalary + familyAllowance) * 100) / 100;
+    const fixedBonus = Number(employee.fixedBonus) || 0.0;
+    const fixedCommission = Number(employee.fixedCommission) || 0.0;
+    const principalMonthly = Math.round((basicSalary + familyAllowance + fixedBonus + fixedCommission) * 100) / 100;
 
-    // Un sexto de la gratificación legal para la base computable de la CTS (D.L. 650 Art. 18)
-    const sixthOfGratification = Math.round((principalMonthly / 6) * 100) / 100;
+    // Un sexto de la última gratificación legal efectivamente percibida en el semestre previo (Art. 18 D. Leg. 650)
+    const tYear = safeTerm.getUTCFullYear();
+    const tMonth = safeTerm.getUTCMonth();
+    const tDay = safeTerm.getUTCDate();
+    let prevGratiYear = tYear;
+    let prevGratiStartMonth = 0; // 0 = Jul (Ene-Jun), 6 = Dic (Jul-Dic)
+    if (tMonth >= 6 && tMonth <= 9) {
+      prevGratiYear = tYear;
+      prevGratiStartMonth = 0;
+    } else if (tMonth >= 10) {
+      if (tMonth === 11 && tDay >= 15) {
+        prevGratiYear = tYear;
+        prevGratiStartMonth = 6;
+      } else {
+        prevGratiYear = tYear;
+        prevGratiStartMonth = 0;
+      }
+    } else {
+      prevGratiYear = tYear - 1;
+      prevGratiStartMonth = 6;
+    }
+    let priorGratiFullMonths = 0;
+    for (let mOff = 0; mOff < 6; mOff++) {
+      const mStart = new Date(Date.UTC(prevGratiYear, prevGratiStartMonth + mOff, 1));
+      const mEnd = new Date(Date.UTC(prevGratiYear, prevGratiStartMonth + mOff + 1, 0));
+      if (hire.getTime() <= mStart.getTime() && safeTerm.getTime() >= mEnd.getTime()) {
+        priorGratiFullMonths += 1;
+      }
+    }
+    const perceivedPriorGrati = priorGratiFullMonths > 0
+      ? Math.round((principalMonthly * (priorGratiFullMonths / 6)) * 100) / 100
+      : 0;
+    const sixthOfGratification = perceivedPriorGrati > 0
+      ? Math.round((perceivedPriorGrati / 6) * 100) / 100
+      : 0;
     const computableForCts = Math.round((principalMonthly + sixthOfGratification) * 100) / 100;
 
     // Factor según Régimen Laboral
@@ -392,7 +430,7 @@ export class SettlementService {
     if (safeTerm.getTime() >= effectiveGratiStart.getTime()) {
       gratiMonths = (termYear - effectiveGratiStart.getUTCFullYear()) * 12 + (termMonth - effectiveGratiStart.getUTCMonth());
       const lastDayTermMonth = new Date(Date.UTC(termYear, termMonth + 1, 0)).getUTCDate();
-      const isEndOfMonth = termDay >= lastDayTermMonth || termDay >= 30;
+      const isEndOfMonth = termDay >= lastDayTermMonth;
       if (isEndOfMonth) {
         gratiMonths += 1;
       }
@@ -457,19 +495,25 @@ export class SettlementService {
       );
     }
 
-    // Tasas previsionales exactas según sistema de pensiones y tipo de comisión
-    const AFP_COMMISSIONS: Record<string, number> = {
-      INTEGRA: 0.0155,
-      PRIMA: 0.0160,
-      PROFUTURO: 0.0169,
-      HABITAT: 0.0147,
+    // Tasas previsionales exactas según sistema de pensiones y tipo de comisión (usa configuración vigente si se proporciona)
+    const DEFAULT_AFP: Record<string, { fondo: number; seguro: number; comision: number }> = {
+      INTEGRA: { fondo: 10.0, seguro: 1.37, comision: 1.55 },
+      PRIMA: { fondo: 10.0, seguro: 1.37, comision: 1.60 },
+      PROFUTURO: { fondo: 10.0, seguro: 1.37, comision: 1.69 },
+      HABITAT: { fondo: 10.0, seguro: 1.37, comision: 1.47 },
     };
     const onpRate = Number(params.onpRate) || 0.13;
     const pensionSystem = String(employee.pensionSystem || 'ONP').toUpperCase();
     let pensionRate = onpRate;
     if (pensionSystem !== 'ONP') {
-      const commission = employee.afpCommissionType === 'FLUJO' ? (AFP_COMMISSIONS[pensionSystem] || 0.0155) : 0;
-      pensionRate = Math.round((0.10 + 0.0137 + commission) * 10000) / 10000;
+      const configured = params.afpRates?.[pensionSystem];
+      const fallback = DEFAULT_AFP[pensionSystem] || DEFAULT_AFP.INTEGRA;
+      const fondo = Number(configured?.fondo ?? fallback.fondo) / 100;
+      const seguro = Number(configured?.seguro ?? fallback.seguro) / 100;
+      const comisionPct = employee.afpCommissionType === 'FLUJO'
+        ? Number(configured?.comision ?? fallback.comision) / 100
+        : 0;
+      pensionRate = Math.round((fondo + seguro + comisionPct) * 10000) / 10000;
     }
 
     const vacPensionDeduction = Math.round(rawVacGross * pensionRate * 100) / 100;
@@ -564,6 +608,7 @@ export class SettlementService {
         days: ctsDays,
         monthlyRate: ctsMonthlyRate,
         dailyRate: ctsDailyRate,
+        computableRemuneration: computableForCts,
         grossAmount: rawCtsGross,
         regimeMultiplier: regimeMultiplierCtsGrati,
         netAmount: ctsNetAmount,
@@ -572,6 +617,7 @@ export class SettlementService {
         periodStart: this.formatDateDMY(effectiveGratiStart),
         periodEnd: this.formatDateDMY(safeTerm),
         months: gratiMonths,
+        monthsComputed: gratiMonths,
         monthlyRate: gratiMonthlyRate,
         grossAmount: rawGratiGross,
         regimeMultiplier: regimeMultiplierCtsGrati,
@@ -638,6 +684,7 @@ export class SettlementService {
       rmv: customParams?.rmv,
       familyAllowanceAmount: customParams?.familyAllowanceAmount,
       onpRate: customParams?.onpRate,
+      afpRates: customParams?.afpRates,
       absentDaysInCtsSemester: customParams?.absentDaysInCtsSemester,
       absentDaysInGratiSemester: customParams?.absentDaysInGratiSemester,
       vacationsTakenDays: customParams?.vacationsTakenDays,
@@ -647,17 +694,17 @@ export class SettlementService {
   /**
    * Persiste la liquidación oficial del colaborador en PostgreSQL
    */
-  public static async saveSettlement(settlement: EmployeeSettlement): Promise<void> {
+  public static async saveSettlement(settlement: EmployeeSettlement, dbClient: any = prisma): Promise<void> {
     const key = `SETTLEMENT_${settlement.tenantId}_${settlement.employeeId}`;
     const serialized = JSON.stringify(settlement);
 
     try {
-      const existing = await prisma.legalParameter.findFirst({
+      const existing = await dbClient.legalParameter.findFirst({
         where: { parameterKey: key, category: 'SETTLEMENT_RECORD' },
       });
 
       if (existing) {
-        await prisma.legalParameter.update({
+        await dbClient.legalParameter.update({
           where: { id: existing.id },
           data: {
             name: `Liquidación ${settlement.employee?.fullName || settlement.employeeId}`,
@@ -668,7 +715,7 @@ export class SettlementService {
           },
         });
       } else {
-        await prisma.legalParameter.create({
+        await dbClient.legalParameter.create({
           data: {
             parameterKey: key,
             category: 'SETTLEMENT_RECORD',
@@ -683,6 +730,9 @@ export class SettlementService {
       }
     } catch (e) {
       console.error('Error al guardar liquidación en PostgreSQL:', e);
+      if (dbClient !== prisma) {
+        throw e;
+      }
     }
 
     // Respaldo opcional en archivo local (ignorado en entornos serverless de solo lectura)

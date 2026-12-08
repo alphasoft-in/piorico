@@ -623,34 +623,14 @@ employeesRouter.post('/employees/:id/terminate', requireModuleAccess('directory'
     const tDateIso = tDate.toISOString().slice(0, 10);
     const tReason = terminationReason || '01 - Renuncia Voluntaria';
 
-    const updated = await prisma.employee.update({
-      where: { id },
-      data: {
-        status: 'TERMINATED',
-        terminationDate: tDate,
-        terminationReason: notes ? `${tReason} - ${notes}` : tReason,
-      },
-    });
-
-    // Desactivar cuenta de usuario vinculada para revocar acceso de inmediato
-    await prisma.user.updateMany({
-      where: {
-        tenantId,
-        OR: [
-          { employeeId: id },
-          ...(existing.email ? [{ email: existing.email.toLowerCase() }] : []),
-        ],
-      },
-      data: { isActive: false },
-    }).catch(() => { });
-
-    const [tenant, settings, pendingAdv, pendingVal] = await Promise.all([
+    const [tenant, settings, pendingAdv, pendingVal, crossData] = await Promise.all([
       prisma.tenant.findUnique({ where: { id: tenantId } }),
       getEffectiveTenantSettings(tenantId),
       prisma.salaryAdvance.findMany({ where: { tenantId, employeeId: id, status: 'PENDING' } }),
       prisma.vale.findMany({
         where: { tenantId, employeeId: id, status: 'PENDING', hasEmployee: true, isDeductibleFromLiquidation: true },
       }),
+      BenefitsService.getEmployeeSettlementCrossData(tenantId, id, tDateIso),
     ]);
 
     const deductionItems: { concept: string; amount: number }[] = [];
@@ -663,18 +643,36 @@ employeesRouter.post('/employees/:id/terminate', requireModuleAccess('directory'
       }
     }
 
-    // Calcular y guardar liquidación oficial de beneficios sociales (Finiquito) cruzada con asistencia y vacaciones
-    let settlement: any = null;
-    try {
-      const crossData = await BenefitsService.getEmployeeSettlementCrossData(tenantId, id, tDateIso);
-      settlement = SettlementService.calculateSettlement({
+    const { updated, settlement } = await prisma.$transaction(async (tx) => {
+      const terminatedEmployee = await tx.employee.update({
+        where: { id },
+        data: {
+          status: 'TERMINATED',
+          terminationDate: tDate,
+          terminationReason: notes ? `${tReason} - ${notes}` : tReason,
+        },
+      });
+
+      // Desactivar cuenta de usuario vinculada para revocar acceso de inmediato
+      await tx.user.updateMany({
+        where: {
+          tenantId,
+          OR: [
+            { employeeId: id },
+            ...(existing.email ? [{ email: existing.email.toLowerCase() }] : []),
+          ],
+        },
+        data: { isActive: false },
+      });
+
+      const calculatedSettlement = SettlementService.calculateSettlement({
         tenant: {
           id: tenantId,
           businessName: tenant?.businessName || 'PÍO RICO S.A.C.',
           ruc: tenant?.ruc || '20100000001',
           address: (tenant as any)?.address || 'Domicilio Fiscal Registrado en T-Registro SUNAT',
         },
-        employee: updated,
+        employee: terminatedEmployee,
         terminationDate: tDateIso,
         terminationReason: tReason,
         notes: notes ? String(notes).trim() : undefined,
@@ -683,30 +681,32 @@ employeesRouter.post('/employees/:id/terminate', requireModuleAccess('directory'
         rmv: settings.rmv,
         familyAllowanceAmount: settings.asigFam,
         onpRate: settings.onpPct / 100,
+        afpRates: settings.afpRates,
         absentDaysInCtsSemester: crossData.absentDaysInCtsSemester,
         absentDaysInGratiSemester: crossData.absentDaysInGratiSemester,
         vacationsTakenDays: crossData.vacationsTakenDays,
       });
-      await SettlementService.saveSettlement(settlement);
+
+      await SettlementService.saveSettlement(calculatedSettlement, tx);
 
       // Cruce real en PostgreSQL: amortizar adelantos y vales descontados en esta liquidación
       if (applyPendingDeductions && (pendingAdv.length > 0 || pendingVal.length > 0)) {
         if (pendingAdv.length > 0) {
-          await prisma.salaryAdvance.updateMany({
+          await tx.salaryAdvance.updateMany({
             where: { id: { in: pendingAdv.map((a) => a.id) }, tenantId },
             data: { status: 'DEDUCTED', notes: `Descontado en Liquidación de Cese (${tDateIso})` },
           });
         }
         if (pendingVal.length > 0) {
-          await prisma.vale.updateMany({
+          await tx.vale.updateMany({
             where: { id: { in: pendingVal.map((v) => v.id) }, tenantId },
             data: { status: 'DEDUCTED', notes: `Descontado en Liquidación de Cese (${tDateIso})` },
           });
         }
       }
-    } catch (settleErr) {
-      console.warn('Advertencia al generar liquidación automática:', settleErr);
-    }
+
+      return { updated: terminatedEmployee, settlement: calculatedSettlement };
+    });
 
     res.json({
       success: true,
@@ -795,6 +795,7 @@ employeesRouter.get('/employees/:id/settlement', requireModuleAccess('payroll', 
         rmv: settings.rmv,
         familyAllowanceAmount: settings.asigFam,
         onpRate: settings.onpPct / 100,
+        afpRates: settings.afpRates,
         absentDaysInCtsSemester: crossData.absentDaysInCtsSemester,
         absentDaysInGratiSemester: crossData.absentDaysInGratiSemester,
         vacationsTakenDays: crossData.vacationsTakenDays,
@@ -883,6 +884,7 @@ employeesRouter.post('/employees/:id/settlement', requireModuleAccess('payroll',
       rmv: settings.rmv,
       familyAllowanceAmount: settings.asigFam,
       onpRate: settings.onpPct / 100,
+      afpRates: settings.afpRates,
       absentDaysInCtsSemester: crossData.absentDaysInCtsSemester,
       absentDaysInGratiSemester: crossData.absentDaysInGratiSemester,
       vacationsTakenDays: crossData.vacationsTakenDays,
