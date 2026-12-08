@@ -6346,8 +6346,8 @@ export class App implements OnInit {
 
     this.isLoadingDashboard.set(!this.tenantDashboardData());
     this.isLoadingEmployees.set(this.tenantEmployees().length === 0);
-    this.isLoadingPayroll.set(this.tenantPayrollPeriods().length === 0);
-    this.isLoadingAttendance.set(this.attendanceRecords().length === 0);
+    this.isLoadingPayroll.set(false);
+    this.isLoadingAttendance.set(false);
 
     // Carga inicial ligera: solo los 4 endpoints esenciales de la vista principal (el resto carga bajo demanda al abrir su pestaña)
     this.loadTenantSettings(tenantId);
@@ -6853,8 +6853,8 @@ export class App implements OnInit {
     }
     this.isLoadingDashboard.set(!this.tenantDashboardData());
     this.isLoadingEmployees.set(this.tenantEmployees().length === 0);
-    this.isLoadingPayroll.set(this.tenantPayrollPeriods().length === 0);
-    this.isLoadingAttendance.set(this.attendanceRecords().length === 0);
+    this.isLoadingPayroll.set(false);
+    this.isLoadingAttendance.set(false);
 
     // Fase 1 (crítica): vista principal y colaboradores sin saturar el pool de conexiones
     this.loadTenantSettings(tenantId);
@@ -7032,8 +7032,7 @@ export class App implements OnInit {
   }
 
   loadShifts(tenantId?: string): void {
-    const tid = tenantId || this.currentTenant()?.id;
-    if (!tid) return;
+    const tid = tenantId || this.currentTenant()?.id || 'piorico-rrhh-id';
 
     this.isLoadingShifts.set(true);
     this.tenantPanelService.getShifts(tid).subscribe({
@@ -7575,8 +7574,7 @@ export class App implements OnInit {
   // ASISTENCIA Y MARCADOR WORKERA (QWANTEC)
   // ==========================================
   loadTenantAttendance(tenantId?: string): void {
-    const tid = tenantId || this.currentTenant()?.id;
-    if (!tid) return;
+    const tid = tenantId || this.currentTenant()?.id || 'piorico-rrhh-id';
 
     const from = this.attendanceRangeFrom().trim();
     const to = this.attendanceRangeTo().trim();
@@ -14608,13 +14606,12 @@ export class App implements OnInit {
   }
 
   refreshEmployeesIfActive(): void {
-    const t = this.currentTenant();
-    if (!t) return;
+    const tid = this.currentTenant()?.id || 'piorico-rrhh-id';
     if (this.tenantEmployees().length === 0) {
-      this.loadTenantEmployees(t.id);
+      this.loadTenantEmployees(tid);
       return;
     }
-    this.tenantPanelService.getEmployees(t.id).subscribe({
+    this.tenantPanelService.getEmployees(tid).subscribe({
       next: (res) => {
         if (res.success && Array.isArray(res.data)) {
           this.tenantEmployees.set(res.data);
