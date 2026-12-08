@@ -125,54 +125,17 @@ export const DEFAULT_RBAC_MATRIX: ModulePermissionRow[] = [
   },
 ];
 
-let cachedRbacMatrix: ModulePermissionRow[] | null = null;
-let cachedRbacTimestamp = 0;
-
-export async function getRbacMatrix(): Promise<ModulePermissionRow[]> {
-  const now = Date.now();
-  if (cachedRbacMatrix && now - cachedRbacTimestamp < 15000) {
-    return cachedRbacMatrix;
-  }
-
-  const base: ModulePermissionRow[] = JSON.parse(JSON.stringify(DEFAULT_RBAC_MATRIX));
-  try {
-    const dbRows = await prisma.rolePermission.findMany();
-    if (dbRows && dbRows.length > 0) {
-      for (const row of base) {
-        const roles: TenantRoleKey[] = ['TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST', 'ATTENDANCE_SUPERVISOR', 'EMPLOYEE'];
-        for (const r of roles) {
-          if (r === 'TENANT_ADMIN') {
-            row.permissions.TENANT_ADMIN = 'TOTAL';
-            continue;
-          }
-          const match = dbRows.find((d) => d.module === row.id && d.role === r);
-          if (match) {
-            if (match.canCreate || match.canUpdate || match.canDelete) {
-              row.permissions[r] = 'TOTAL';
-            } else if (match.permissionKey === `${row.id.toUpperCase()}_OWN`) {
-              row.permissions[r] = 'OWN';
-            } else if (match.canRead) {
-              row.permissions[r] = 'READ';
-            } else {
-              row.permissions[r] = 'NONE';
-            }
-          }
-        }
-      }
-    }
-  } catch {
-    // Fallback a defaults si hay error de BD
-  }
-
-  cachedRbacMatrix = base;
-  cachedRbacTimestamp = now;
-  return base;
+interface CachedRbacEntry {
+  matrix: ModulePermissionRow[];
+  timestamp: number;
 }
 
-export async function saveRbacMatrixToDb(rows: ModulePermissionRow[]): Promise<ModulePermissionRow[]> {
+const cachedRbacByTenant = new Map<string, CachedRbacEntry>();
+
+function sanitizeRbacRows(rows: ModulePermissionRow[]): ModulePermissionRow[] {
   const roles: TenantRoleKey[] = ['TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST', 'ATTENDANCE_SUPERVISOR', 'EMPLOYEE'];
-  const sanitized = DEFAULT_RBAC_MATRIX.map((def) => {
-    const incoming = rows.find((r) => r.id === def.id);
+  return DEFAULT_RBAC_MATRIX.map((def) => {
+    const incoming = Array.isArray(rows) ? rows.find((r) => r && r.id === def.id) : undefined;
     const perms = { ...def.permissions };
     if (incoming?.permissions) {
       for (const r of roles) {
@@ -185,47 +148,169 @@ export async function saveRbacMatrixToDb(rows: ModulePermissionRow[]): Promise<M
     }
     return { ...def, permissions: perms };
   });
+}
 
-  for (const row of sanitized) {
-    for (const r of roles) {
-      const level = row.permissions[r];
-      const permissionKey = `${row.id.toUpperCase()}_${level === 'OWN' ? 'OWN' : 'ACCESS'}`;
-      const canRead = level === 'TOTAL' || level === 'READ' || level === 'OWN';
-      const canWrite = level === 'TOTAL';
+export async function getRbacMatrix(tenantId?: string | null): Promise<ModulePermissionRow[]> {
+  const cleanTenantId = tenantId ? String(tenantId).trim() : '';
+  const cacheKey = cleanTenantId || '__GLOBAL__';
+  const now = Date.now();
+  const cached = cachedRbacByTenant.get(cacheKey);
+  if (cached && now - cached.timestamp < 15000) {
+    return cached.matrix;
+  }
 
-      await prisma.rolePermission.deleteMany({
-        where: { role: r, module: row.id },
-      });
+  let resolved: ModulePermissionRow[] | null = null;
 
-      await prisma.rolePermission.create({
-        data: {
-          role: r,
-          module: row.id,
-          permissionKey,
-          canRead,
-          canCreate: canWrite,
-          canUpdate: canWrite,
-          canDelete: canWrite,
+  // 1. Buscar matriz RBAC aislada por empresa (TENANT_RBAC_<tenantId>)
+  if (cleanTenantId) {
+    try {
+      const tenantRbacRow = await prisma.legalParameter.findFirst({
+        where: {
+          parameterKey: `TENANT_RBAC_${cleanTenantId}`,
+          category: 'SYSTEM_SETTINGS',
         },
+        orderBy: { updatedAt: 'desc' },
       });
+      if (tenantRbacRow?.stringValue) {
+        const parsed = JSON.parse(tenantRbacRow.stringValue);
+        if (Array.isArray(parsed)) {
+          resolved = sanitizeRbacRows(parsed);
+        }
+      }
+    } catch {
+      // Fallback a tabla global legado o defaults
     }
   }
 
-  cachedRbacMatrix = sanitized;
-  cachedRbacTimestamp = Date.now();
+  // 2. Fallback a tabla RolePermission legado (si la empresa aún no personalizó su propia matriz)
+  if (!resolved) {
+    const base: ModulePermissionRow[] = JSON.parse(JSON.stringify(DEFAULT_RBAC_MATRIX));
+    try {
+      const dbRows = await prisma.rolePermission.findMany();
+      if (dbRows && dbRows.length > 0) {
+        for (const row of base) {
+          const roles: TenantRoleKey[] = ['TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST', 'ATTENDANCE_SUPERVISOR', 'EMPLOYEE'];
+          for (const r of roles) {
+            if (r === 'TENANT_ADMIN') {
+              row.permissions.TENANT_ADMIN = 'TOTAL';
+              continue;
+            }
+            const match = dbRows.find((d) => d.module === row.id && d.role === r);
+            if (match) {
+              if (match.canCreate || match.canUpdate || match.canDelete) {
+                row.permissions[r] = 'TOTAL';
+              } else if (match.permissionKey === `${row.id.toUpperCase()}_OWN`) {
+                row.permissions[r] = 'OWN';
+              } else if (match.canRead) {
+                row.permissions[r] = 'READ';
+              } else {
+                row.permissions[r] = 'NONE';
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback a defaults si hay error de BD
+    }
+    resolved = base;
+  }
+
+  if (cachedRbacByTenant.size > 500) {
+    cachedRbacByTenant.clear();
+  }
+  cachedRbacByTenant.set(cacheKey, { matrix: resolved, timestamp: now });
+  return resolved;
+}
+
+export async function saveRbacMatrixToDb(
+  rows: ModulePermissionRow[],
+  tenantId?: string | null
+): Promise<ModulePermissionRow[]> {
+  const cleanTenantId = tenantId ? String(tenantId).trim() : '';
+  const sanitized = sanitizeRbacRows(rows);
+
+  if (cleanTenantId) {
+    const dbKey = `TENANT_RBAC_${cleanTenantId}`;
+    const serialized = JSON.stringify(sanitized);
+    const existingRow = await prisma.legalParameter.findFirst({
+      where: { parameterKey: dbKey, category: 'SYSTEM_SETTINGS' },
+    });
+    if (existingRow) {
+      await prisma.legalParameter.update({
+        where: { id: existingRow.id },
+        data: { stringValue: serialized, referenceLaw: cleanTenantId },
+      });
+    } else {
+      await prisma.legalParameter.create({
+        data: {
+          parameterKey: dbKey,
+          category: 'SYSTEM_SETTINGS',
+          name: `Matriz RBAC (${cleanTenantId})`,
+          numericValue: 0,
+          stringValue: serialized,
+          effectiveStartDate: new Date(),
+          referenceLaw: cleanTenantId,
+          description: 'Matriz de roles y permisos aislada por empresa',
+        },
+      });
+    }
+    cachedRbacByTenant.set(cleanTenantId, { matrix: sanitized, timestamp: Date.now() });
+    return sanitized;
+  }
+
+  const roles: TenantRoleKey[] = ['TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST', 'ATTENDANCE_SUPERVISOR', 'EMPLOYEE'];
+  await prisma.$transaction(async (tx) => {
+    for (const row of sanitized) {
+      for (const r of roles) {
+        const level = row.permissions[r];
+        const permissionKey = `${row.id.toUpperCase()}_${level === 'OWN' ? 'OWN' : 'ACCESS'}`;
+        const canRead = level === 'TOTAL' || level === 'READ' || level === 'OWN';
+        const canWrite = level === 'TOTAL';
+
+        await tx.rolePermission.deleteMany({
+          where: { role: r, module: row.id },
+        });
+
+        await tx.rolePermission.create({
+          data: {
+            role: r,
+            module: row.id,
+            permissionKey,
+            canRead,
+            canCreate: canWrite,
+            canUpdate: canWrite,
+            canDelete: canWrite,
+          },
+        });
+      }
+    }
+  });
+
+  cachedRbacByTenant.set('__GLOBAL__', { matrix: sanitized, timestamp: Date.now() });
   return sanitized;
 }
 
-export async function resetRbacMatrixInDb(): Promise<ModulePermissionRow[]> {
+export async function resetRbacMatrixInDb(tenantId?: string | null): Promise<ModulePermissionRow[]> {
+  const cleanTenantId = tenantId ? String(tenantId).trim() : '';
+  const defaults: ModulePermissionRow[] = JSON.parse(JSON.stringify(DEFAULT_RBAC_MATRIX));
+
+  if (cleanTenantId) {
+    return saveRbacMatrixToDb(defaults, cleanTenantId);
+  }
+
   await prisma.rolePermission.deleteMany({});
-  cachedRbacMatrix = JSON.parse(JSON.stringify(DEFAULT_RBAC_MATRIX));
-  cachedRbacTimestamp = Date.now();
-  return cachedRbacMatrix!;
+  cachedRbacByTenant.set('__GLOBAL__', { matrix: defaults, timestamp: Date.now() });
+  return defaults;
 }
 
-export async function getUserModulePermission(role: string, moduleId: string): Promise<PermissionLevel> {
+export async function getUserModulePermission(
+  role: string,
+  moduleId: string,
+  tenantId?: string | null
+): Promise<PermissionLevel> {
   if (role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN') return 'TOTAL';
-  const matrix = await getRbacMatrix();
+  const matrix = await getRbacMatrix(tenantId);
   const row = matrix.find((m) => m.id === moduleId);
   if (!row) return 'NONE';
   return row.permissions[role as TenantRoleKey] || 'NONE';
@@ -238,7 +323,13 @@ export function requireModuleAccess(moduleId: string, minLevel: 'TOTAL' | 'READ'
       return;
     }
 
-    const level = await getUserModulePermission(req.user.role, moduleId);
+    const headerTenantId = req.headers['x-tenant-id'] as string | undefined;
+    const effectiveTenantId =
+      req.user.role === 'SUPER_ADMIN' && headerTenantId
+        ? headerTenantId
+        : req.user.tenantId || headerTenantId || null;
+
+    const level = await getUserModulePermission(req.user.role, moduleId, effectiveTenantId);
     const rank: Record<PermissionLevel, number> = { NONE: 0, OWN: 1, READ: 2, TOTAL: 3 };
 
     if (rank[level] < rank[minLevel]) {
@@ -250,6 +341,7 @@ export function requireModuleAccess(moduleId: string, minLevel: 'TOTAL' | 'READ'
     }
 
     (req as any).modulePermissionLevel = level;
+    (req as any).modulePermission = level;
     next();
   };
 }
@@ -583,28 +675,7 @@ export async function saveTenantOperationalSettings(
     console.warn('Error guardando settings en PostgreSQL:', e);
   }
 
-  // 2. Sincronizar también en LegalParameter de PostgreSQL si cambiaron RMV/UIT/EsSalud/ONP
-  try {
-    const syncParam = async (key: string, val: number) => {
-      const existing = await prisma.legalParameter.findFirst({
-        where: { parameterKey: key, category: { notIn: ['SYSTEM_SETTINGS', 'SETTLEMENT_RECORD'] } },
-      });
-      if (existing) {
-        await prisma.legalParameter.update({
-          where: { id: existing.id },
-          data: { numericValue: val },
-        });
-      }
-    };
-    if (partial.rmv !== undefined) await syncParam('RMV', Number(partial.rmv));
-    if (partial.uit !== undefined) await syncParam('UIT', Number(partial.uit));
-    if (partial.essaludPct !== undefined) await syncParam('ESSALUD_REGULAR', Number(partial.essaludPct) / 100);
-    if (partial.onpPct !== undefined) await syncParam('ONP_PERCENTAGE', Number(partial.onpPct) / 100);
-  } catch (e) {
-    console.warn('No se pudo sincronizar LegalParameter:', e);
-  }
-
-  // 3. Respaldo opcional en disco local (ignorado silenciosamente en entornos de solo lectura)
+  // 2. Respaldo opcional en disco local (ignorado silenciosamente en entornos de solo lectura)
   try {
     const dir = path.join(process.cwd(), 'data', 'settings');
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });

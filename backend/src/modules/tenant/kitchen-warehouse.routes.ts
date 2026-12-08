@@ -8,6 +8,7 @@ import {
   getDailyControlWithWarehouse,
   getAllControlRecordsFromDb,
   getLimaDateInfo,
+  nextSequentialCode,
 } from '../../lib/operations-db.js';
 import { getTenantId } from './tenant-context.js';
 
@@ -39,49 +40,61 @@ kitchenWarehouseRouter.post('/warehouse/items', requireModuleAccess('warehouse',
     }
 
     let itemCode = String(code || '').trim().toUpperCase();
-    if (!itemCode) {
-      const count = await prisma.warehouseItem.count({ where: { tenantId } });
-      itemCode = `INS-${String(count + 1).padStart(3, '0')}`;
+    if (!itemCode && !id) {
+      const existingCodes = await prisma.warehouseItem.findMany({
+        where: { tenantId, code: { startsWith: 'INS-' } },
+        select: { code: true },
+      });
+      itemCode = nextSequentialCode(existingCodes, 'INS-');
     }
 
-    const item = id
-      ? await prisma.warehouseItem.update({
-          where: { id },
-          data: {
-            name: String(name).trim(),
-            category: String(category),
-            unit: String(unit),
-            currentStock: Number(currentStock) || 0,
-            minimumStock: Number(minStock) || 5,
-            costPrice: Number(unitCost) || 0,
-            salePrice: Number(idealStock) || 20,
-          },
-        })
-      : await prisma.warehouseItem.upsert({
-          where: { tenantId_code: { tenantId, code: itemCode } },
-          create: {
-            tenantId,
-            code: itemCode,
-            name: String(name).trim(),
-            category: String(category),
-            unit: String(unit),
-            currentStock: Number(currentStock) || 0,
-            minimumStock: Number(minStock) || 5,
-            costPrice: Number(unitCost) || 0,
-            salePrice: Number(idealStock) || 20,
-            isActive: true,
-          },
-          update: {
-            name: String(name).trim(),
-            category: String(category),
-            unit: String(unit),
-            currentStock: Number(currentStock) || 0,
-            minimumStock: Number(minStock) || 5,
-            costPrice: Number(unitCost) || 0,
-            salePrice: Number(idealStock) || 20,
-            isActive: true,
-          },
-        });
+    let item;
+    if (id) {
+      const existing = await prisma.warehouseItem.findFirst({ where: { id: String(id), tenantId } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Insumo no encontrado en esta empresa.' });
+        return;
+      }
+      item = await prisma.warehouseItem.update({
+        where: { id: existing.id },
+        data: {
+          ...(itemCode ? { code: itemCode } : {}),
+          name: String(name).trim(),
+          category: String(category),
+          unit: String(unit),
+          currentStock: Number(currentStock) || 0,
+          minimumStock: Number(minStock) || 5,
+          costPrice: Number(unitCost) || 0,
+          salePrice: Number(idealStock) || 20,
+        },
+      });
+    } else {
+      item = await prisma.warehouseItem.upsert({
+        where: { tenantId_code: { tenantId, code: itemCode } },
+        create: {
+          tenantId,
+          code: itemCode,
+          name: String(name).trim(),
+          category: String(category),
+          unit: String(unit),
+          currentStock: Number(currentStock) || 0,
+          minimumStock: Number(minStock) || 5,
+          costPrice: Number(unitCost) || 0,
+          salePrice: Number(idealStock) || 20,
+          isActive: true,
+        },
+        update: {
+          name: String(name).trim(),
+          category: String(category),
+          unit: String(unit),
+          currentStock: Number(currentStock) || 0,
+          minimumStock: Number(minStock) || 5,
+          costPrice: Number(unitCost) || 0,
+          salePrice: Number(idealStock) || 20,
+          isActive: true,
+        },
+      });
+    }
 
     res.json({
       success: true,
@@ -290,65 +303,70 @@ kitchenWarehouseRouter.post('/control/:category/save', requireModuleAccess('clos
     const cleanCat = category.toUpperCase();
     const targetDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
-    const controlHeader = await prisma.dailyShiftControl.upsert({
-      where: {
-        tenantId_category_date_shiftType: {
-          tenantId,
-          category: cleanCat,
-          date: targetDate,
-          shiftType: 'AMBOS',
-        },
-      },
-      create: {
-        tenantId,
-        category: cleanCat,
-        date: targetDate,
-        shiftType: 'AMBOS',
-        status: 'CLOSED',
-        supervisor: supervisor || req.user?.fullName || '',
-        notes: notes || '',
-      },
-      update: {
-        supervisor: supervisor || req.user?.fullName || '',
-        notes: notes || '',
-        status: 'CLOSED',
-      },
-    });
-
-    await prisma.dailyShiftControlItem.deleteMany({
-      where: { controlId: controlHeader.id },
-    });
-
     const itemsList = Array.isArray(items) ? items : [];
-    if (itemsList.length === 0) {
-      await prisma.dailyShiftControl.delete({
-        where: { id: controlHeader.id },
-      });
-    } else {
-      await prisma.dailyShiftControlItem.createMany({
-        data: itemsList.map((it: any) => ({
-          controlId: controlHeader.id,
-          productName: String(it.productName || 'PRODUCTO').toUpperCase(),
-          shift: it.shift === 'NIGHT' ? 'NIGHT' : 'DAY',
-          initialStock: Number(it.initialStock) || 0,
-          incomingQty: Number(it.production) || 0,
-          totalAvailable: Number(it.totalStock) || 0,
-          salesShop: Number(it.salesStore) || 0,
-          salesDelivery: Number(it.salesDelivery) || 0,
-          salesTotal: Number(it.totalSales) || 0,
-          reportedLoss: Number(it.physicalLoss) || 0,
-          finalStock: Number(it.finalStock) || 0,
-          calculatedStock: Number(it.realConsumption) || 0,
-          difference: Number(it.difference) || 0,
-          responsible: String(it.supervisor || supervisor || ''),
-          notes: JSON.stringify({
-            salesAmount: Number(it.salesAmount) || 0,
-            textNotes: it.notes || '',
-            salesBreakdown: it.salesBreakdown || undefined,
-          }),
-        })),
-      });
-    }
+    await prisma.$transaction(
+      async (tx) => {
+        const controlHeader = await tx.dailyShiftControl.upsert({
+          where: {
+            tenantId_category_date_shiftType: {
+              tenantId,
+              category: cleanCat,
+              date: targetDate,
+              shiftType: 'AMBOS',
+            },
+          },
+          create: {
+            tenantId,
+            category: cleanCat,
+            date: targetDate,
+            shiftType: 'AMBOS',
+            status: 'CLOSED',
+            supervisor: supervisor || req.user?.fullName || '',
+            notes: notes || '',
+          },
+          update: {
+            supervisor: supervisor || req.user?.fullName || '',
+            notes: notes || '',
+            status: 'CLOSED',
+          },
+        });
+
+        await tx.dailyShiftControlItem.deleteMany({
+          where: { controlId: controlHeader.id },
+        });
+
+        if (itemsList.length === 0) {
+          await tx.dailyShiftControl.delete({
+            where: { id: controlHeader.id },
+          });
+        } else {
+          await tx.dailyShiftControlItem.createMany({
+            data: itemsList.map((it: any) => ({
+              controlId: controlHeader.id,
+              productName: String(it.productName || 'PRODUCTO').toUpperCase(),
+              shift: it.shift === 'NIGHT' ? 'NIGHT' : 'DAY',
+              initialStock: Number(it.initialStock) || 0,
+              incomingQty: Number(it.production) || 0,
+              totalAvailable: Number(it.totalStock) || 0,
+              salesShop: Number(it.salesStore) || 0,
+              salesDelivery: Number(it.salesDelivery) || 0,
+              salesTotal: Number(it.totalSales) || 0,
+              reportedLoss: Number(it.physicalLoss) || 0,
+              finalStock: Number(it.finalStock) || 0,
+              calculatedStock: Number(it.realConsumption) || 0,
+              difference: Number(it.difference) || 0,
+              responsible: String(it.supervisor || supervisor || ''),
+              notes: JSON.stringify({
+                salesAmount: Number(it.salesAmount) || 0,
+                textNotes: it.notes || '',
+                salesBreakdown: it.salesBreakdown || undefined,
+              }),
+            })),
+          });
+        }
+      },
+      { maxWait: 10000, timeout: 15000 }
+    );
 
     const payload = {
       tenantId,

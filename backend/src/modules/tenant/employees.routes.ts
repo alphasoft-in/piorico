@@ -37,7 +37,7 @@ employeesRouter.get('/employees', async (req: AuthRequest, res: Response): Promi
       return;
     }
 
-    const level = await getUserModulePermission(req.user!.role, 'directory');
+    const level = await getUserModulePermission(req.user!.role, 'directory', tenantId);
     // Un colaborador con rol EMPLOYEE o sin acceso completo solo ve su propio legajo si existe
     if (level === 'NONE' && req.user!.role === 'EMPLOYEE') {
       if (!req.user!.employeeId) {
@@ -62,7 +62,11 @@ employeesRouter.get('/employees', async (req: AuthRequest, res: Response): Promi
 
     const { search, status } = req.query;
     const where: any = { tenantId };
-    if (level === 'OWN' && req.user!.employeeId) {
+    if (level === 'OWN') {
+      if (!req.user!.employeeId) {
+        res.json({ success: true, data: [] });
+        return;
+      }
       where.id = req.user!.employeeId;
     }
 
@@ -431,9 +435,9 @@ employeesRouter.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'),
     const firstName = d.firstName ?? existing.firstName;
     const paternalSurname = d.paternalSurname !== undefined ? d.paternalSurname : (existing.paternalSurname || '');
     const maternalSurname = d.maternalSurname !== undefined ? d.maternalSurname : (existing.maternalSurname || '');
-    
+
     const surnameParts = [paternalSurname, maternalSurname].filter(s => s && s.trim() !== '' && s !== '-' && s !== 'General');
-    const fullName = surnameParts.length > 0 
+    const fullName = surnameParts.length > 0
       ? `${surnameParts.join(' ')}, ${firstName}`.toUpperCase()
       : firstName.toUpperCase();
 
@@ -638,7 +642,7 @@ employeesRouter.post('/employees/:id/terminate', requireModuleAccess('directory'
         ],
       },
       data: { isActive: false },
-    }).catch(() => {});
+    }).catch(() => { });
 
     const [tenant, settings, pendingAdv, pendingVal] = await Promise.all([
       prisma.tenant.findUnique({ where: { id: tenantId } }),
@@ -970,7 +974,7 @@ employeesRouter.post('/employees/:id/reactivate', requireModuleAccess('directory
         ],
       },
       data: { isActive: true },
-    }).catch(() => {});
+    }).catch(() => { });
 
     res.json({
       success: true,

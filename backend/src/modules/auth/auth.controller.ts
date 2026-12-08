@@ -4,7 +4,13 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { config } from '../../config/index.js';
-import { AuthRequest, authenticate, recordUserActivity, clearUserActivity } from '../../middleware/auth.js';
+import {
+  AuthRequest,
+  authenticate,
+  recordUserActivity,
+  clearUserActivity,
+  computePasswordSignature,
+} from '../../middleware/auth.js';
 import { createIpRateLimiter } from '../../lib/rate-limit.js';
 
 const router = Router();
@@ -146,13 +152,14 @@ router.post('/login', loginRateLimiter, async (req, res: Response): Promise<void
     // Registrar actividad inicial del usuario
     recordUserActivity(user.id);
 
-    // Generar JWT
+    // Generar JWT con firma de versión de contraseña para revocación inmediata ante cambio de clave
     const token = jwt.sign(
       {
         userId: user.id,
         email: user.email,
         role: user.role,
         tenantId: user.tenantId,
+        pwdSig: computePasswordSignature(user.passwordHash),
       },
       config.jwtSecret,
       { expiresIn: config.jwtExpiresIn as any }
@@ -217,6 +224,7 @@ router.post('/refresh', authenticate, async (req: AuthRequest, res: Response): P
         email: user.email,
         role: user.role,
         tenantId: user.tenantId,
+        pwdSig: computePasswordSignature(user.passwordHash),
       },
       config.jwtSecret,
       { expiresIn: config.jwtExpiresIn as any }
@@ -330,6 +338,18 @@ router.post('/change-password', authenticate, async (req: AuthRequest, res: Resp
       data: { passwordHash: newHash },
     });
 
+    const refreshedToken = jwt.sign(
+      {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        tenantId: user.tenantId,
+        pwdSig: computePasswordSignature(newHash),
+      },
+      config.jwtSecret,
+      { expiresIn: config.jwtExpiresIn as any }
+    );
+
     await prisma.auditLog.create({
       data: {
         tenantId: user.tenantId,
@@ -343,7 +363,11 @@ router.post('/change-password', authenticate, async (req: AuthRequest, res: Resp
       },
     }).catch(() => {});
 
-    res.json({ success: true, message: 'Contraseña de acceso actualizada correctamente en base de datos.' });
+    res.json({
+      success: true,
+      message: 'Contraseña de acceso actualizada correctamente en base de datos.',
+      data: { token: refreshedToken },
+    });
   } catch (error) {
     console.error('Error al cambiar contraseña:', error);
     res.status(500).json({ success: false, message: 'Error interno al actualizar contraseña.' });

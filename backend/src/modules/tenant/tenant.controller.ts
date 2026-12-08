@@ -15,6 +15,7 @@ import {
   saveTenantOperationalSettings,
 } from '../../lib/system-config.js';
 import { createAuditMiddleware, queryAuditLogs } from '../../lib/audit-trail.js';
+import { getLimaDateInfo } from '../../lib/operations-db.js';
 import { getTenantId } from './tenant-context.js';
 import { kitchenWarehouseRouter } from './kitchen-warehouse.routes.js';
 import { kioskPublicRouter, kioskProtectedRouter } from './kiosk.routes.js';
@@ -104,9 +105,10 @@ router.use(payrollBenefitsRouter);
 // ==========================================
 // 0.1 MATRIZ DE ROLES Y PERMISOS (RBAC DINÁMICO)
 // ==========================================
-router.get('/rbac', async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/rbac', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const matrix = await getRbacMatrix();
+    const tenantId = getTenantId(req);
+    const matrix = await getRbacMatrix(tenantId);
     res.json({ success: true, data: matrix });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al consultar matriz RBAC.' });
@@ -115,15 +117,16 @@ router.get('/rbac', async (_req: AuthRequest, res: Response): Promise<void> => {
 
 router.put('/rbac', requireModuleAccess('settings', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const tenantId = getTenantId(req);
     const { matrix } = req.body;
     if (!Array.isArray(matrix) || matrix.length === 0) {
       res.status(400).json({ success: false, message: 'Matriz de permisos inválida.' });
       return;
     }
-    const saved = await saveRbacMatrixToDb(matrix);
+    const saved = await saveRbacMatrixToDb(matrix, tenantId);
     await prisma.auditLog.create({
       data: {
-        tenantId: getTenantId(req),
+        tenantId,
         userId: req.user?.id,
         userEmail: req.user?.email || 'system',
         userRole: req.user?.role || 'SYSTEM',
@@ -139,9 +142,10 @@ router.put('/rbac', requireModuleAccess('settings', 'TOTAL'), async (req: AuthRe
   }
 });
 
-router.post('/rbac/reset', requireModuleAccess('settings', 'TOTAL'), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.post('/rbac/reset', requireModuleAccess('settings', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const restored = await resetRbacMatrixInDb();
+    const tenantId = getTenantId(req);
+    const restored = await resetRbacMatrixInDb(tenantId);
     res.json({ success: true, message: 'Matriz RBAC restablecida a los valores oficiales.', data: restored });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al restablecer matriz RBAC.' });
@@ -174,8 +178,23 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    const todayStart = getLimaDateInfo().utcDate;
+    const callerRole = req.user?.role || 'EMPLOYEE';
+    const [payrollPerm, advancesPerm, warehousePerm] = await Promise.all([
+      getUserModulePermission(callerRole, 'payroll', tenantId),
+      getUserModulePermission(callerRole, 'advances_vales', tenantId),
+      getUserModulePermission(callerRole, 'warehouse', tenantId),
+    ]);
+    const canViewPayrollMetrics = payrollPerm === 'TOTAL' || payrollPerm === 'READ';
+    const canViewAllAdvances = advancesPerm === 'TOTAL' || advancesPerm === 'READ';
+    const canViewOwnAdvances = advancesPerm === 'OWN' && Boolean(req.user?.employeeId);
+    const canViewWarehouse = warehousePerm === 'TOTAL' || warehousePerm === 'READ';
+
+    const advancesWhere: any = canViewAllAdvances
+      ? { tenantId, status: 'PENDING' }
+      : canViewOwnAdvances
+        ? { tenantId, status: 'PENDING', employeeId: req.user!.employeeId }
+        : null;
 
     const [
       activeEmployees,
@@ -188,10 +207,12 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
     ] = await Promise.all([
       prisma.employee.count({ where: { tenantId, status: 'ACTIVE' } }),
       prisma.employee.count({ where: { tenantId, status: { in: ['ON_LEAVE', 'SUSPENDED'] } } }),
-      prisma.payrollPeriod.findFirst({
-        where: { tenantId },
-        orderBy: { periodCode: 'desc' },
-      }),
+      canViewPayrollMetrics
+        ? prisma.payrollPeriod.findFirst({
+            where: { tenantId },
+            orderBy: { periodCode: 'desc' },
+          })
+        : Promise.resolve(null),
       prisma.attendanceRecord.count({
         where: {
           tenantId,
@@ -199,33 +220,41 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
           status: { in: ['PRESENT', 'LATE'] },
         },
       }),
-      prisma.salaryAdvance.aggregate({
-        where: { tenantId, status: 'PENDING' },
-        _count: { id: true },
-        _sum: { amount: true },
-      }),
-      prisma.vale.aggregate({
-        where: { tenantId, status: 'PENDING' },
-        _count: { id: true },
-        _sum: { amount: true },
-      }),
-      prisma.warehouseItem.findMany({
-        where: { tenantId, isActive: true },
-        select: { currentStock: true, minimumStock: true },
-      }),
+      advancesWhere
+        ? prisma.salaryAdvance.aggregate({
+            where: advancesWhere,
+            _count: { id: true },
+            _sum: { amount: true },
+          })
+        : Promise.resolve({ _count: { id: 0 }, _sum: { amount: 0 } }),
+      advancesWhere
+        ? prisma.vale.aggregate({
+            where: advancesWhere,
+            _count: { id: true },
+            _sum: { amount: true },
+          })
+        : Promise.resolve({ _count: { id: 0 }, _sum: { amount: 0 } }),
+      canViewWarehouse
+        ? prisma.warehouseItem.findMany({
+            where: { tenantId, isActive: true },
+            select: { currentStock: true, minimumStock: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const criticalWarehouseCount = warehouseItems.filter((w) => w.currentStock <= w.minimumStock).length;
 
-    // Calcular costo estimado usando parámetros legales vigentes en Configuración + Beneficios Sociales (CTS, Grati, Vacaciones)
-    const [employees, benefitRuns, vacSummary] = await Promise.all([
-      prisma.employee.findMany({
-        where: { tenantId, status: 'ACTIVE' },
-        select: { basicSalary: true, hasFamilyAllowance: true },
-      }),
-      BenefitsService.getStoredBenefitRuns(tenantId).catch(() => []),
-      BenefitsService.computeVacationsSummary(tenantId, settings).catch(() => ({ kardex: [], records: [] })),
-    ]);
+    // Calcular costo estimado solo si el rol tiene permiso de lectura/total sobre Planillas
+    const [employees, benefitRuns, vacSummary] = canViewPayrollMetrics
+      ? await Promise.all([
+          prisma.employee.findMany({
+            where: { tenantId, status: 'ACTIVE' },
+            select: { basicSalary: true, hasFamilyAllowance: true },
+          }),
+          BenefitsService.getStoredBenefitRuns(tenantId).catch(() => []),
+          BenefitsService.computeVacationsSummary(tenantId, settings).catch(() => ({ kardex: [], records: [] })),
+        ])
+      : [[], [], { kardex: [], records: [] }];
 
     const totalBasicSalary = employees.reduce((sum, e) => sum + e.basicSalary, 0);
     const totalFamilyAllowance = employees.reduce((sum, e) => sum + (e.hasFamilyAllowance ? settings.asigFam : 0), 0);
@@ -304,17 +333,29 @@ router.get('/settings', async (req: AuthRequest, res: Response): Promise<void> =
       prisma.tenant.findUnique({ where: { id: tenantId } }),
       getEffectiveTenantSettings(tenantId),
     ]);
-    const isAdminOrHr = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes(req.user?.role || '');
+    const callerRole = req.user?.role || '';
+    const isAdminOrHr = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes(callerRole);
     const {
       kioskDeviceSecret: _secret,
       kioskPendingEnrollments: _pending,
+      kioskAuthorizedDevices: rawDevices,
       kioskExitPin,
+      biometricPassword: _bioPass,
       ...publicSettings
     } = settings as any;
+    const sanitizedDevices = Array.isArray(rawDevices)
+      ? rawDevices.map(({ nonce: _n, fingerprintHash: _fp, ...rest }: any) => rest)
+      : [];
     const safeSettings = isAdminOrHr
-      ? { ...publicSettings, kioskExitPin, kioskProvisioned: !!_secret }
+      ? { ...publicSettings, kioskExitPin, kioskAuthorizedDevices: sanitizedDevices, kioskProvisioned: !!_secret }
       : { ...publicSettings, kioskProvisioned: !!_secret };
-    res.json({ success: true, data: { tenant, settings: safeSettings } });
+    const safeTenant = tenant
+      ? (({ workeraToken: _wt, ...restTenant }: any) => ({
+          ...restTenant,
+          workeraConnected: Boolean(_wt),
+        }))(tenant)
+      : null;
+    res.json({ success: true, data: { tenant: safeTenant, settings: safeSettings } });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al cargar configuración del sistema.' });
   }
@@ -426,7 +467,7 @@ router.get('/backup/export', requireModuleAccess('settings', 'TOTAL'), async (re
     ] = await Promise.all([
       prisma.tenant.findUnique({ where: { id: tenantId } }),
       getEffectiveTenantSettings(tenantId),
-      getRbacMatrix(),
+      getRbacMatrix(tenantId),
       prisma.employee.findMany({ where: { tenantId } }),
       prisma.shift.findMany({ where: { tenantId } }),
       prisma.employeeShift.findMany({ where: { tenantId } }),
@@ -444,14 +485,30 @@ router.get('/backup/export', requireModuleAccess('settings', 'TOTAL'), async (re
     ]);
 
     const settlements = await SettlementService.listSettlements(tenantId);
+    const {
+      kioskDeviceSecret: _backupSecret,
+      kioskPendingEnrollments: _backupPending,
+      ...safeBackupSettings
+    } = (settings || {}) as any;
+    if (Array.isArray(safeBackupSettings.kioskAuthorizedDevices)) {
+      safeBackupSettings.kioskAuthorizedDevices = safeBackupSettings.kioskAuthorizedDevices.map(
+        ({ nonce: _n, fingerprintHash: _fp, ...rest }: any) => rest
+      );
+    }
+    const safeBackupTenant = tenant
+      ? (({ workeraToken: _wt, ...restTenant }: any) => ({
+          ...restTenant,
+          workeraConnected: Boolean(_wt),
+        }))(tenant)
+      : null;
 
     res.json({
       success: true,
       data: {
         exportDate: new Date().toISOString(),
         system: 'Pío Rico RRHH - Respaldo Integral Cross-Module',
-        tenant,
-        settings,
+        tenant: safeBackupTenant,
+        settings: safeBackupSettings,
         rbacMatrix,
         totalEmployees: employees.length,
         employees,
@@ -514,7 +571,7 @@ router.get('/users', async (req: AuthRequest, res: Response): Promise<void> => {
       return;
     }
 
-    const permLevel = await getUserModulePermission(req.user?.role || 'EMPLOYEE', 'settings');
+    const permLevel = await getUserModulePermission(req.user?.role || 'EMPLOYEE', 'settings', tenantId);
     const whereClause: any = { tenantId };
     if (req.user?.role !== 'SUPER_ADMIN' && permLevel !== 'TOTAL' && permLevel !== 'READ') {
       if (req.user?.role === 'HR_MANAGER') {
@@ -812,7 +869,7 @@ router.get('/audit-logs', async (req: AuthRequest, res: Response): Promise<void>
     }
 
     const role = String(req.user?.role || '').toUpperCase();
-    const settingsPerm = await getUserModulePermission(role, 'settings');
+    const settingsPerm = await getUserModulePermission(role, 'settings', tenantId);
     const isPrivileged = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'PAYROLL_ANALYST'].includes(role) || settingsPerm !== 'NONE';
     if (!isPrivileged) {
       res.status(403).json({ success: false, message: 'No tienes permisos para auditar logs del sistema.' });

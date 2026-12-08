@@ -27,8 +27,8 @@ payrollBenefitsRouter.get('/payroll/periods', async (req: AuthRequest, res: Resp
     }
 
     const [payrollLvl, payslipsLvl] = await Promise.all([
-      getUserModulePermission(req.user!.role, 'payroll'),
-      getUserModulePermission(req.user!.role, 'payslips'),
+      getUserModulePermission(req.user!.role, 'payroll', tenantId),
+      getUserModulePermission(req.user!.role, 'payslips', tenantId),
     ]);
     if (payrollLvl === 'NONE' && payslipsLvl === 'NONE') {
       res.status(403).json({ success: false, message: 'Sin permisos para consultar periodos de planilla.' });
@@ -43,7 +43,18 @@ payrollBenefitsRouter.get('/payroll/periods', async (req: AuthRequest, res: Resp
       orderBy: { periodCode: 'desc' },
     });
 
-    res.json({ success: true, data: periods });
+    const isOwnPayslipOnly = payrollLvl === 'NONE' && payslipsLvl === 'OWN';
+    const responsePeriods = isOwnPayslipOnly
+      ? periods.map((p) => ({
+          ...p,
+          totalGrossSalary: 0,
+          totalDeductions: 0,
+          totalNetSalary: 0,
+          totalEssaludEmployer: 0,
+        }))
+      : periods;
+
+    res.json({ success: true, data: responsePeriods });
   } catch (error: any) {
     res.status(500).json({ success: false, message: 'Error al listar periodos de planilla.' });
   }
@@ -251,21 +262,6 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       },
     });
 
-    // Restablecer adelantos y vales previamente amortizados en ESTE periodo antes de recalcular (evita pérdida en recálculos)
-    await (prisma as any).salaryAdvance.updateMany({
-      where: { tenantId, deductedInPeriodId: period.id, status: 'DEDUCTED' },
-      data: { status: 'PENDING', deductedInPeriodId: null, payrollDetailId: null },
-    }).catch(() => {});
-    await (prisma as any).vale.updateMany({
-      where: { tenantId, deductedInPeriodId: period.id, status: 'DEDUCTED' },
-      data: { status: 'PENDING', deductedInPeriodId: null, payrollDetailId: null },
-    }).catch(() => {});
-
-    // Limpiar cálculos previos de este periodo
-    await prisma.payrollDetail.deleteMany({
-      where: { payrollPeriodId: period.id },
-    });
-
     // Consultar marcaciones diarias del periodo para cálculo legal preciso (Soporte quincenal Q1: 01-15, Q2: 16-fin de mes, o Mes Completo)
     const periodStart = isQ2
       ? new Date(Date.UTC(year, month - 1, 16, 0, 0, 0, 0))
@@ -286,25 +282,31 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       BenefitsService.getVacationRecords(tenantId).catch(() => []),
     ]);
 
-    // Consultar adelantos de sueldo pendientes del periodo (Cruce relacional 1:N)
-    const pendingAdvances = await (prisma as any).salaryAdvance.findMany({
+    // Consultar adelantos pendientes o previamente amortizados en ESTE periodo (sin borrar datos antes de concluir cálculo)
+    const pendingAdvances = await prisma.salaryAdvance.findMany({
       where: {
         tenantId,
-        status: 'PENDING',
-        date: { lte: periodEnd }
-      }
-    }).catch(() => []);
+        date: { lte: periodEnd },
+        OR: [
+          { status: 'PENDING' },
+          { status: 'DEDUCTED', deductedInPeriodId: period.id },
+        ],
+      },
+    });
 
-    // Consultar vales de consumo descontables pendientes del periodo (Cruce relacional 1:N)
-    const pendingVales = await (prisma as any).vale.findMany({
+    // Consultar vales descontables pendientes o previamente amortizados en ESTE periodo
+    const pendingVales = await prisma.vale.findMany({
       where: {
         tenantId,
-        status: 'PENDING',
         hasEmployee: true,
         isDeductibleFromLiquidation: true,
-        date: { lte: periodEnd }
-      }
-    }).catch(() => []);
+        date: { lte: periodEnd },
+        OR: [
+          { status: 'PENDING' },
+          { status: 'DEDUCTED', deductedInPeriodId: period.id },
+        ],
+      },
+    });
 
     // Helper: Cálculo de Horas Nocturnas efectivas en hora Lima UTC-5 (ventana legal 22:00 a 06:00 - Art. 8 D.L. 728)
     const computeNightHours = (checkIn: Date | null, checkOut: Date | null): number => {
@@ -325,6 +327,11 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
     let totalDeductions = 0;
     let totalNet = 0;
     let totalEssalud = 0;
+    const preparedPayrollRows: Array<{
+      detailData: any;
+      advanceIds: string[];
+      valeIds: string[];
+    }> = [];
 
     for (const emp of employees) {
       const empAtt = allAttendance.filter(a => a.employeeId === emp.id);
@@ -533,8 +540,8 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       totalNet = Math.round((totalNet + net) * 100) / 100;
       totalEssalud = Math.round((totalEssalud + essalud) * 100) / 100;
 
-      const createdDetail = await prisma.payrollDetail.create({
-        data: {
+      preparedPayrollRows.push({
+        detailData: {
           payrollPeriodId: period.id,
           employeeId: emp.id,
           daysWorked: daysWorked,
@@ -576,43 +583,65 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
           sctrContribution,
           vidaLeyContribution,
         },
+        advanceIds: empAdvances.map((a: any) => a.id),
+        valeIds: empVales.map((v: any) => v.id),
       });
-
-      // Cruce relacional: marcar adelantos y vales como amortizados en esta boleta
-      for (const adv of empAdvances) {
-        await (prisma as any).salaryAdvance.update({
-          where: { id: adv.id },
-          data: {
-            status: 'DEDUCTED',
-            deductedInPeriodId: period.id,
-            payrollDetailId: createdDetail.id
-          }
-        }).catch(() => {});
-      }
-
-      for (const val of empVales) {
-        await (prisma as any).vale.update({
-          where: { id: val.id },
-          data: {
-            status: 'DEDUCTED',
-            deductedInPeriodId: period.id,
-            payrollDetailId: createdDetail.id
-          }
-        }).catch(() => {});
-      }
     }
 
-    // Actualizar totales en el periodo
-    const updatedPeriod = await prisma.payrollPeriod.update({
-      where: { id: period.id },
-      data: {
-        totalGrossSalary: totalGross,
-        totalDeductions,
-        totalNetSalary: totalNet,
-        totalEssaludEmployer: totalEssalud,
-        totalEmployeesProcessed: employees.length,
+    // Persistir limpieza previa, nuevas boletas, amortización de adelantos/vales y totales en una sola transacción atómica
+    const updatedPeriod = await prisma.$transaction(
+      async (tx) => {
+        await tx.salaryAdvance.updateMany({
+          where: { tenantId, deductedInPeriodId: period.id, status: 'DEDUCTED' },
+          data: { status: 'PENDING', deductedInPeriodId: null, payrollDetailId: null },
+        });
+        await tx.vale.updateMany({
+          where: { tenantId, deductedInPeriodId: period.id, status: 'DEDUCTED' },
+          data: { status: 'PENDING', deductedInPeriodId: null, payrollDetailId: null },
+        });
+        await tx.payrollDetail.deleteMany({
+          where: { payrollPeriodId: period.id },
+        });
+
+        for (const row of preparedPayrollRows) {
+          const createdDetail = await tx.payrollDetail.create({
+            data: row.detailData,
+          });
+          if (row.advanceIds.length > 0) {
+            await tx.salaryAdvance.updateMany({
+              where: { tenantId, id: { in: row.advanceIds } },
+              data: {
+                status: 'DEDUCTED',
+                deductedInPeriodId: period.id,
+                payrollDetailId: createdDetail.id,
+              },
+            });
+          }
+          if (row.valeIds.length > 0) {
+            await tx.vale.updateMany({
+              where: { tenantId, id: { in: row.valeIds } },
+              data: {
+                status: 'DEDUCTED',
+                deductedInPeriodId: period.id,
+                payrollDetailId: createdDetail.id,
+              },
+            });
+          }
+        }
+
+        return tx.payrollPeriod.update({
+          where: { id: period.id },
+          data: {
+            totalGrossSalary: totalGross,
+            totalDeductions,
+            totalNetSalary: totalNet,
+            totalEssaludEmployer: totalEssalud,
+            totalEmployeesProcessed: employees.length,
+          },
+        });
       },
-    });
+      { maxWait: 10000, timeout: 25000 }
+    );
 
     const mm = String(month).padStart(2, '0');
     const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -903,8 +932,8 @@ payrollBenefitsRouter.get('/payroll/periods/:id/details', async (req: AuthReques
     const { id } = req.params;
 
     const [payrollLvl, payslipsLvl] = await Promise.all([
-      getUserModulePermission(req.user!.role, 'payroll'),
-      getUserModulePermission(req.user!.role, 'payslips'),
+      getUserModulePermission(req.user!.role, 'payroll', tenantId),
+      getUserModulePermission(req.user!.role, 'payslips', tenantId),
     ]);
     if (payrollLvl === 'NONE' && payslipsLvl === 'NONE') {
       res.status(403).json({ success: false, message: 'Sin permisos para consultar boletas de pago.' });
@@ -1198,79 +1227,81 @@ payrollBenefitsRouter.put('/payroll/details/:id', requireModuleAccess('payroll',
       isAgrarian,
     });
 
-    const updated = await prisma.payrollDetail.update({
-      where: { id },
-      data: {
-        basicSalary,
-        familyAllowance,
-        overtimeHours25,
-        overtimeAmount25,
-        overtimeHours35,
-        overtimeAmount35,
-        bonuses,
-        commissions,
-        mobilityAllowance,
-        agrarianBeta,
-        agrarianBenefits,
-        nonRemunerativeTotal,
-        grossSalary,
-        daysUnworked,
-        absenceDeduction,
-        tardinessMinutes,
-        tardinessDeduction,
-        advancesDeduction,
-        valesDeduction,
-        otherDeductions,
-        incomeTax5thCategory,
-        onpDeduction: onpDed,
-        afpFundDeduction: afpFund,
-        afpInsuranceDeduction: afpSec,
-        afpCommissionDeduction: afpCom,
-        totalPensionDeduction,
-        totalDeductions,
-        netSalary,
-        essaludContribution,
-        epsContribution,
-        sctrContribution,
-        vidaLeyContribution,
-      },
-      include: {
-        employee: true,
-        payrollPeriod: true,
-      },
-    });
+    const updated = await prisma.$transaction(async (tx) => {
+      const updatedDetail = await tx.payrollDetail.update({
+        where: { id },
+        data: {
+          basicSalary,
+          familyAllowance,
+          overtimeHours25,
+          overtimeAmount25,
+          overtimeHours35,
+          overtimeAmount35,
+          bonuses,
+          commissions,
+          mobilityAllowance,
+          agrarianBeta,
+          agrarianBenefits,
+          nonRemunerativeTotal,
+          grossSalary,
+          daysUnworked,
+          absenceDeduction,
+          tardinessMinutes,
+          tardinessDeduction,
+          advancesDeduction,
+          valesDeduction,
+          otherDeductions,
+          incomeTax5thCategory,
+          onpDeduction: onpDed,
+          afpFundDeduction: afpFund,
+          afpInsuranceDeduction: afpSec,
+          afpCommissionDeduction: afpCom,
+          totalPensionDeduction,
+          totalDeductions,
+          netSalary,
+          essaludContribution,
+          epsContribution,
+          sctrContribution,
+          vidaLeyContribution,
+        },
+        include: {
+          employee: true,
+          payrollPeriod: true,
+        },
+      });
 
-    // Cruce relacional: si se incluyeron adelantos/vales en la edición manual, amortizar los pendientes en PostgreSQL
-    if (advancesDeduction > 0) {
-      await prisma.salaryAdvance.updateMany({
-        where: { tenantId, employeeId: emp.id, status: 'PENDING' },
-        data: { status: 'DEDUCTED', deductedInPeriodId: existing.payrollPeriodId, payrollDetailId: updated.id },
-      }).catch(() => {});
-    }
-    if (valesDeduction > 0) {
-      await prisma.vale.updateMany({
-        where: { tenantId, employeeId: emp.id, status: 'PENDING', hasEmployee: true, isDeductibleFromLiquidation: true },
-        data: { status: 'DEDUCTED', deductedInPeriodId: existing.payrollPeriodId, payrollDetailId: updated.id },
-      }).catch(() => {});
-    }
+      if (advancesDeduction > 0) {
+        await tx.salaryAdvance.updateMany({
+          where: { tenantId, employeeId: emp.id, status: 'PENDING' },
+          data: { status: 'DEDUCTED', deductedInPeriodId: existing.payrollPeriodId, payrollDetailId: updatedDetail.id },
+        });
+      }
+      if (valesDeduction > 0) {
+        await tx.vale.updateMany({
+          where: { tenantId, employeeId: emp.id, status: 'PENDING', hasEmployee: true, isDeductibleFromLiquidation: true },
+          data: { status: 'DEDUCTED', deductedInPeriodId: existing.payrollPeriodId, payrollDetailId: updatedDetail.id },
+        });
+      }
 
-    // Actualizar totales consolidados del periodo (campo correcto: totalEssaludEmployer)
-    const allDetails = await prisma.payrollDetail.findMany({
-      where: { payrollPeriodId: existing.payrollPeriodId },
-    });
-    const periodGross = allDetails.reduce((s, d) => s + (d.grossSalary || 0), 0);
-    const periodDeductions = allDetails.reduce((s, d) => s + (d.totalDeductions || 0), 0);
-    const periodNet = allDetails.reduce((s, d) => s + (d.netSalary || 0), 0);
-    const periodEssalud = allDetails.reduce((s, d) => s + (d.essaludContribution || 0), 0);
+      const allDetails = await tx.payrollDetail.findMany({
+        where: { payrollPeriodId: existing.payrollPeriodId },
+      });
+      const periodGross = allDetails.reduce((s, d) => s + (d.grossSalary || 0), 0);
+      const periodDeductions = allDetails.reduce((s, d) => s + (d.totalDeductions || 0), 0);
+      const periodNet = allDetails.reduce((s, d) => s + (d.netSalary || 0), 0);
+      const periodEssalud = allDetails.reduce((s, d) => s + (d.essaludContribution || 0), 0);
 
-    await prisma.payrollPeriod.update({
-      where: { id: existing.payrollPeriodId },
-      data: {
-        totalGrossSalary: Math.round(periodGross * 100) / 100,
-        totalDeductions: Math.round(periodDeductions * 100) / 100,
-        totalNetSalary: Math.round(periodNet * 100) / 100,
-        totalEssaludEmployer: Math.round(periodEssalud * 100) / 100,
-      },
+      await tx.payrollPeriod.update({
+        where: { id: existing.payrollPeriodId },
+        data: {
+          totalGrossSalary: Math.round(periodGross * 100) / 100,
+          totalDeductions: Math.round(periodDeductions * 100) / 100,
+          totalNetSalary: Math.round(periodNet * 100) / 100,
+          totalEssaludEmployer: Math.round(periodEssalud * 100) / 100,
+        },
+      });
+
+      return updatedDetail;
     });
 
     res.json({
@@ -1455,7 +1486,7 @@ payrollBenefitsRouter.post('/payroll/details/:id/acknowledge', requireModuleAcce
     }
 
     const level = (req as any).modulePermissionLevel;
-    if (level === 'OWN' && req.user?.employeeId && detail.employeeId !== req.user.employeeId) {
+    if (level === 'OWN' && (!req.user?.employeeId || detail.employeeId !== req.user.employeeId)) {
       res.status(403).json({ success: false, message: 'Solo puedes firmar tus propias boletas de pago.' });
       return;
     }

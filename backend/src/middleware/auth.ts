@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/index.js';
 import { prisma } from '../lib/prisma.js';
@@ -26,11 +27,22 @@ export interface AuthRequest extends Request {
 const userLastActivityMap = new Map<string, number>();
 
 export function recordUserActivity(userId: string): void {
+  if (userLastActivityMap.size > 5000) {
+    userLastActivityMap.clear();
+  }
   userLastActivityMap.set(userId, Date.now());
 }
 
 export function clearUserActivity(userId: string): void {
   userLastActivityMap.delete(userId);
+}
+
+/**
+ * Firma derivada del hash de contraseña para revocar automáticamente JWTs previos
+ * en todos los dispositivos cuando cambia la contraseña del usuario.
+ */
+export function computePasswordSignature(passwordHash: string): string {
+  return crypto.createHash('sha256').update(String(passwordHash || '')).digest('hex').slice(0, 16);
 }
 
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -55,6 +67,7 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       secret?: string;
       nonce?: string;
       boundDeviceId?: string;
+      pwdSig?: string;
     };
 
     // Modo Terminal Kiosko (JWT persistente + Vinculación estricta por ID y Huella de Hardware)
@@ -385,6 +398,15 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
     if (!user || !user.isActive) {
       res.status(401).json({ success: false, message: 'Usuario no autorizado o inactivo.' });
+      return;
+    }
+
+    if (decoded.pwdSig && decoded.pwdSig !== computePasswordSignature(user.passwordHash)) {
+      res.status(401).json({
+        success: false,
+        code: 'PASSWORD_CHANGED',
+        message: 'Tu sesión fue cerrada porque la contraseña de la cuenta cambió. Inicia sesión nuevamente.',
+      });
       return;
     }
 

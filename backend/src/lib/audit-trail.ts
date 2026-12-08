@@ -156,8 +156,8 @@ async function fetchBeforeSnapshot(tenantId: string, method: string, path: strin
     }
     m = path.match(/^\/payroll\/details\/([^/]+)$/);
     if (m) {
-      return await prisma.payrollDetail.findUnique({
-        where: { id: m[1] },
+      return await prisma.payrollDetail.findFirst({
+        where: { id: m[1], employee: { tenantId } },
         select: { basicSalary: true, familyAllowance: true, bonuses: true, commissions: true, mobilityAllowance: true, overtimeAmount25: true, overtimeAmount35: true, incomeTax5thCategory: true, totalDeductions: true, netSalary: true },
       });
     }

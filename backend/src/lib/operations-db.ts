@@ -373,19 +373,45 @@ export async function assignEmployeeShiftInDb(
   const dayIdx = dayNames.findIndex((d) => d.toLowerCase() === (restDayName || 'Domingo').toLowerCase());
   const dayOfWeek = dayIdx >= 0 ? dayIdx : 0;
 
-  await prisma.employeeShift.deleteMany({
-    where: { tenantId, employeeId, specificDate: null },
-  });
+  return prisma.$transaction(async (tx) => {
+    await tx.employeeShift.deleteMany({
+      where: { tenantId, employeeId, specificDate: null },
+    });
 
-  return prisma.employeeShift.create({
-    data: {
-      tenantId,
-      employeeId,
-      shiftId: targetShift.id,
-      dayOfWeek,
-      isRestDay: false,
-    },
+    return tx.employeeShift.create({
+      data: {
+        tenantId,
+        employeeId,
+        shiftId: targetShift.id,
+        dayOfWeek,
+        isRestDay: false,
+      },
+    });
   });
+}
+
+/**
+ * Calcula el siguiente código secuencial (ej. INS-001, ADE-005, VAL-012) a partir del sufijo
+ * numérico máximo existente en vez de count() + 1 para evitar colisiones tras eliminaciones.
+ */
+export function nextSequentialCode(
+  existingRows: Array<{ code?: string | null }>,
+  prefix: string,
+  padWidth = 3
+): string {
+  const cleanPrefix = String(prefix || '');
+  let maxNum = 0;
+  for (const row of existingRows) {
+    const raw = String(row?.code || '').trim().toUpperCase();
+    if (!raw.startsWith(cleanPrefix.toUpperCase())) continue;
+    const suffix = raw.slice(cleanPrefix.length).replace(/\D/g, '');
+    if (!suffix) continue;
+    const parsed = parseInt(suffix, 10);
+    if (Number.isFinite(parsed) && parsed > maxNum) {
+      maxNum = parsed;
+    }
+  }
+  return `${cleanPrefix}${String(maxNum + 1).padStart(padWidth, '0')}`;
 }
 
 export function parseHHMMToMinutes(timeStr: string | null | undefined, fallbackMinutes: number): number {

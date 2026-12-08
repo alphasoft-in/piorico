@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { SunatService } from './sunat.service.js';
 import { createIpRateLimiter } from '../../lib/rate-limit.js';
+import { authenticate } from '../../middleware/auth.js';
 
 const router = Router();
 
@@ -13,6 +14,9 @@ router.use(
     message: 'Demasiadas consultas SUNAT/RENIEC desde esta IP. Intenta nuevamente en 1 minuto.',
   })
 );
+
+// Todas las consultas SUNAT/RENIEC requieren sesión autenticada
+router.use(authenticate);
 
 /**
  * GET /api/v1/sunat/ruc/:ruc

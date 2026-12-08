@@ -30,6 +30,20 @@ const kioskActivateRateLimiter = createIpRateLimiter({
   message: 'Demasiados intentos de activación Kiosko desde esta IP. Espera unos minutos.',
 });
 
+const kioskAutoReconnectRateLimiter = createIpRateLimiter({
+  keyPrefix: 'kiosk_reconnect',
+  windowMs: 5 * 60_000,
+  maxRequests: 30,
+  message: 'Demasiados intentos de reconexión Kiosko desde esta IP. Espera unos minutos.',
+});
+
+const kioskUnlockRateLimiter = createIpRateLimiter({
+  keyPrefix: 'kiosk_unlock_pin',
+  windowMs: 5 * 60_000,
+  maxRequests: 8,
+  message: 'Demasiados intentos de PIN de supervisor. Espera 5 minutos antes de volver a intentar.',
+});
+
 // ==================== RUTAS PÚBLICAS DE ACTIVACIÓN / RECONEXIÓN KIOSKO ====================
 
 // POST /api/v1/tenant/kiosk/activate-code - Canjea un código corto de QR (/kiosko?k=XXXXXXXXXX) por el token JWT de terminal
@@ -145,7 +159,7 @@ kioskPublicRouter.post('/kiosk/activate-code', kioskActivateRateLimiter, async (
 });
 
 // POST /api/v1/tenant/kiosk/auto-reconnect - Reconexión automática de terminal YA registrada tras Desbloquear → Conectar en RRHH
-kioskPublicRouter.post('/kiosk/auto-reconnect', async (req: Request, res: Response): Promise<void> => {
+kioskPublicRouter.post('/kiosk/auto-reconnect', kioskAutoReconnectRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const deviceId = String(req.headers['x-kiosk-device-id'] || '').trim();
     const fingerprintHash = String(req.headers['x-kiosk-device-fingerprint'] || '').trim();
@@ -969,17 +983,17 @@ async function buildKioskLiveData(tenantId: string) {
 // GET /api/v1/tenant/kiosk/live-data - Obtener marcaciones reales del día y colaboradores activos en el Kiosko
 kioskProtectedRouter.get('/kiosk/live-data', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const tenantId = getTenantId(req);
     const role = req.user?.role || '';
     const isKioskRole = role === 'KIOSK_TERMINAL';
     const isSupervisorRole = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'].includes(role);
-    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance')) === 'TOTAL';
+    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance', tenantId)) === 'TOTAL';
 
     if (!isKioskRole && !isSupervisorRole && !hasAttendanceTotal) {
       res.status(403).json({ success: false, message: 'No autorizado para consultar datos del Kiosko.' });
       return;
     }
 
-    const tenantId = getTenantId(req);
     const liveData = await buildKioskLiveData(tenantId);
     res.json({ success: true, data: liveData });
   } catch (error: any) {
@@ -990,10 +1004,11 @@ kioskProtectedRouter.get('/kiosk/live-data', async (req: AuthRequest, res: Respo
 // GET /api/v1/tenant/kiosk/verify - Verifica si la terminal/sesión está autorizada para operar e instalar el Kiosko PWA
 kioskProtectedRouter.get('/kiosk/verify', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const tenantId = getTenantId(req);
     const role = req.user?.role || '';
     const isKioskRole = role === 'KIOSK_TERMINAL';
     const isSupervisorRole = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'].includes(role);
-    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance')) === 'TOTAL';
+    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance', tenantId)) === 'TOTAL';
 
     if (!isKioskRole && !isSupervisorRole && !hasAttendanceTotal) {
       res.status(403).json({
@@ -1003,7 +1018,6 @@ kioskProtectedRouter.get('/kiosk/verify', async (req: AuthRequest, res: Response
       return;
     }
 
-    const tenantId = getTenantId(req);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { id: true, businessName: true, tradeName: true, status: true },
@@ -1037,7 +1051,7 @@ kioskProtectedRouter.get('/kiosk/verify', async (req: AuthRequest, res: Response
 });
 
 // POST /api/v1/tenant/kiosk/unlock - Valida el PIN de supervisor para desbloquear acciones del Kiosko
-kioskProtectedRouter.post('/kiosk/unlock', async (req: AuthRequest, res: Response): Promise<void> => {
+kioskProtectedRouter.post('/kiosk/unlock', kioskUnlockRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const tenantId = getTenantId(req);
     const pin = String(req.body?.pin || '').trim();
@@ -1063,17 +1077,17 @@ kioskProtectedRouter.post('/kiosk/unlock', async (req: AuthRequest, res: Respons
 // POST /api/v1/tenant/kiosk/employees/enroll - Registrar nuevo colaborador y/o guardar enrolamiento facial desde la tablet Kiosko
 kioskProtectedRouter.post('/kiosk/employees/enroll', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const tenantId = getTenantId(req);
     const role = req.user?.role || '';
     const isKioskRole = role === 'KIOSK_TERMINAL';
     const isSupervisorRole = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'ATTENDANCE_SUPERVISOR'].includes(role);
-    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance')) === 'TOTAL';
+    const hasAttendanceTotal = (await getUserModulePermission(role, 'attendance', tenantId)) === 'TOTAL';
 
     if (!isKioskRole && !isSupervisorRole && !hasAttendanceTotal) {
       res.status(403).json({ success: false, message: 'No autorizado para registrar o enrolar colaboradores desde el Kiosko.' });
       return;
     }
 
-    const tenantId = getTenantId(req);
     const body = req.body || {};
     const mode: 'NEW' | 'EXISTING' = body.mode === 'EXISTING' ? 'EXISTING' : 'NEW';
     const cleanDoc = String(body.documentNumber || '').trim().replace(/\s+/g, '').toUpperCase();

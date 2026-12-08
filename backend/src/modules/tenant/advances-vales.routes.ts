@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { AuthRequest } from '../../middleware/auth.js';
 import { requireModuleAccess } from '../../lib/system-config.js';
-import { getLimaDateInfo } from '../../lib/operations-db.js';
+import { getLimaDateInfo, nextSequentialCode } from '../../lib/operations-db.js';
 import { getTenantId } from './tenant-context.js';
 
 export const advancesValesRouter = Router();
@@ -82,10 +82,13 @@ advancesValesRouter.post('/advances', requireModuleAccess('advances_vales', 'TOT
       return;
     }
 
-    let advanceCode = code;
+    let advanceCode = code ? String(code).trim().toUpperCase() : '';
     if (!advanceCode) {
-      const count = await prisma.salaryAdvance.count({ where: { tenantId } });
-      advanceCode = `ADE-${String(count + 1).padStart(3, '0')}`;
+      const existingCodes = await prisma.salaryAdvance.findMany({
+        where: { tenantId, code: { startsWith: 'ADE-' } },
+        select: { code: true },
+      });
+      advanceCode = nextSequentialCode(existingCodes, 'ADE-');
     }
 
     const payload = {
@@ -257,10 +260,13 @@ advancesValesRouter.post('/vales', requireModuleAccess('advances_vales', 'TOTAL'
       }
     }
 
-    let valeCode = code;
+    let valeCode = code ? String(code).trim().toUpperCase() : '';
     if (!valeCode) {
-      const count = await prisma.vale.count({ where: { tenantId } });
-      valeCode = `VAL-${String(count + 1).padStart(3, '0')}`;
+      const existingCodes = await prisma.vale.findMany({
+        where: { tenantId, code: { startsWith: 'VAL-' } },
+        select: { code: true },
+      });
+      valeCode = nextSequentialCode(existingCodes, 'VAL-');
     }
 
     const payload = {
@@ -296,23 +302,23 @@ advancesValesRouter.post('/vales', requireModuleAccess('advances_vales', 'TOTAL'
         });
       }
     } else {
-      result = await prisma.vale.create({
-        data: payload,
-        include: { employee: true }
-      });
+      result = await prisma.$transaction(async (tx) => {
+        const createdVale = await tx.vale.create({
+          data: payload,
+          include: { employee: true },
+        });
 
-      // Cruce opcional Vale -> Almacén: si el vale retira mercadería de almacén, registrar salida en Kardex
-      if (warehouseItemId && Number(warehouseQuantity) > 0) {
-        const wItem = await prisma.warehouseItem.findFirst({ where: { id: warehouseItemId, tenantId } });
-        if (wItem) {
-          const qty = Number(warehouseQuantity);
-          const newStock = Math.max(0, wItem.currentStock - qty);
-          await prisma.$transaction([
-            prisma.warehouseItem.update({
+        // Cruce opcional Vale -> Almacén: si el vale retira mercadería de almacén, registrar salida en Kardex de forma atómica
+        if (warehouseItemId && Number(warehouseQuantity) > 0) {
+          const wItem = await tx.warehouseItem.findFirst({ where: { id: warehouseItemId, tenantId } });
+          if (wItem) {
+            const qty = Number(warehouseQuantity);
+            const newStock = Math.max(0, wItem.currentStock - qty);
+            await tx.warehouseItem.update({
               where: { id: wItem.id },
               data: { currentStock: newStock },
-            }),
-            prisma.warehouseMovement.create({
+            });
+            await tx.warehouseMovement.create({
               data: {
                 tenantId,
                 itemId: wItem.id,
@@ -322,13 +328,15 @@ advancesValesRouter.post('/vales', requireModuleAccess('advances_vales', 'TOTAL'
                 totalCost: Math.round(qty * wItem.costPrice * 100) / 100,
                 balanceStock: newStock,
                 referenceDoc: valeCode,
-                responsible: result.employee?.fullName || beneficiaryDescription || authorizedBy || 'Colaborador',
+                responsible: createdVale.employee?.fullName || beneficiaryDescription || authorizedBy || 'Colaborador',
                 notes: `Retiro automático por ${valeCode}: ${payload.reason}`,
               },
-            }),
-          ]);
+            });
+          }
         }
-      }
+
+        return createdVale;
+      });
     }
 
     res.json({ success: true, data: result });

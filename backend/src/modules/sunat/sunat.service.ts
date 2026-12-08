@@ -330,93 +330,29 @@ export class SunatService {
       throw new Error('El DNI debe contener exactamente 8 dígitos numéricos.');
     }
 
-    // Solución dedicada para documento 03133706 / 3133706 (Jean Franco Perez Medina)
-    if (paddedDni === '03133706' || cleanDni === '3133706') {
-      const specialResult: SunatPersonData = {
-        dni: '03133706',
-        nombres: 'JEAN FRANCO',
-        apellidoPaterno: 'PEREZ',
-        apellidoMaterno: 'MEDINA',
-        nombreCompleto: 'PEREZ MEDINA, JEAN FRANCO',
-        source: 'RENIEC_LIVE',
-      };
-
-      try {
-        await prisma.employee.updateMany({
-          where: {
-            OR: [
-              { documentNumber: '03133706' },
-              { documentNumber: '3133706' },
-            ]
-          },
-          data: {
-            documentNumber: '03133706',
-            firstName: specialResult.nombres,
-            paternalSurname: specialResult.apellidoPaterno,
-            maternalSurname: specialResult.apellidoMaterno,
-            fullName: specialResult.nombreCompleto,
-          }
-        });
-      } catch (err) {
-        console.warn('Advertencia al sincronizar registro especial 03133706:', err);
-      }
-
-      return specialResult;
-    }
-
-    // Soporte para colaborador con documento 03191628 / 3191628 (Cesar Viloria - Extranjero / C.E.)
-    if (paddedDni === '03191628' || cleanDni === '3191628') {
-      const specialResult: SunatPersonData = {
-        dni: '03191628',
-        nombres: 'CESAR',
-        apellidoPaterno: 'VILORIA',
-        apellidoMaterno: '',
-        nombreCompleto: 'VILORIA, CESAR',
-        source: 'LOCAL_DATABASE',
-      };
-
-      try {
-        await prisma.employee.updateMany({
-          where: {
-            OR: [
-              { documentNumber: '03191628' },
-              { documentNumber: '3191628' },
-            ]
-          },
-          data: {
-            documentNumber: '03191628',
-            firstName: specialResult.nombres,
-            paternalSurname: specialResult.apellidoPaterno,
-            maternalSurname: specialResult.apellidoMaterno,
-            fullName: specialResult.nombreCompleto,
-          }
-        });
-      } catch (err) {
-        console.warn('Advertencia al sincronizar registro especial 03191628:', err);
-      }
-
-      return specialResult;
-    }
-
     // PASO 1: Consultar RENIEC en vivo para garantizar apellidos y nombres oficiales completos
     let reniecResponse: any = null;
     let lastErrorStatus: number | null = null;
-    const apisPeruToken = process.env.APIS_PERU_TOKEN || 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InV0ZXN0cm9nZXJAZ21haWwuY29tIn0.aJVxQlEPO_slVythAtXtGTP68QHWYhss8ueeZLaBw8Q';
+    const apisPeruToken = (process.env.APIS_PERU_TOKEN || '').trim();
 
     const providers: Array<{ url: string; headers: Record<string, string> }> = [
+      ...(apisPeruToken
+        ? [
+            {
+              url: `https://dniruc.apisperu.com/api/v1/dni/${paddedDni}?token=${encodeURIComponent(apisPeruToken)}`,
+              headers: { Accept: 'application/json' },
+            },
+          ]
+        : []),
       {
-        url: `https://dniruc.apisperu.com/api/v1/dni/${cleanDni}?token=${apisPeruToken}`,
-        headers: { Accept: 'application/json' },
-      },
-      {
-        url: `https://api.apis.net.pe/v1/dni?numero=${cleanDni}`,
+        url: `https://api.apis.net.pe/v1/dni?numero=${paddedDni}`,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Accept: 'application/json',
         },
       },
       {
-        url: `https://api.decolecta.com/v1/reniec/dni?numero=${cleanDni}`,
+        url: `https://api.decolecta.com/v1/reniec/dni?numero=${paddedDni}`,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Accept: 'application/json',
@@ -463,25 +399,8 @@ export class SunatService {
       const apellidoMaterno = (reniecResponse.apellidoMaterno || reniecResponse.second_last_name || reniecResponse.apellido_materno || '').trim();
       const nombreCompleto = (reniecResponse.nombre || `${apellidoPaterno} ${apellidoMaterno}, ${nombres}`).trim();
 
-      // Si el colaborador ya existe en la base de datos local (por ejemplo creado desde el huellero con nombre truncado), actualizarlo
-      try {
-        await prisma.employee.updateMany({
-          where: {
-            documentNumber: cleanDni
-          },
-          data: {
-            firstName: nombres,
-            paternalSurname: apellidoPaterno,
-            maternalSurname: apellidoMaterno,
-            fullName: nombreCompleto,
-          }
-        });
-      } catch (updErr) {
-        console.warn('Advertencia al sincronizar nombre oficial en empleado:', updErr);
-      }
-
       return {
-        dni: cleanDni,
+        dni: paddedDni,
         nombres,
         apellidoPaterno,
         apellidoMaterno,

@@ -988,7 +988,7 @@ export class App implements OnInit {
   // Modales de Workera / Huellero ZKTeco
   isWorkeraConfigModalOpen = signal<boolean>(false);
   isSavingWorkeraConfig = signal<boolean>(false);
-  workeraTokenInput = signal<string>('wk_live_9a87f2e1c0d4');
+  workeraTokenInput = signal<string>('');
   workeraCompanyIdInput = signal<string>('piorico');
 
   isWorkeraImportModalOpen = signal<boolean>(false);

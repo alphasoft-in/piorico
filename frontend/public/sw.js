@@ -1,5 +1,5 @@
 // Service Worker PWA para Pío Rico RRHH — Soporte Kiosko Tablet / Móvil Offline
-const CACHE_NAME = 'piorico-rrhh-v10';
+const CACHE_NAME = 'piorico-rrhh-v11';
 const PRECACHE_URLS = [
   '/index.html',
   '/kiosko',
@@ -24,6 +24,24 @@ function isValidAssetResponse(pathname, response) {
   return true;
 }
 
+function precacheDeferredChunksFromBundle(jsSource, cache) {
+  const chunkMatches = jsSource.match(/chunk-[A-Za-z0-9_-]+\.(?:js|mjs)/g) || [];
+  const uniqueChunks = Array.from(new Set(chunkMatches));
+  for (const chunkName of uniqueChunks) {
+    const chunkUrl = `/${chunkName}`;
+    cache.match(chunkUrl).then((cached) => {
+      if (cached) return;
+      fetch(chunkUrl)
+        .then((res) => {
+          if (isValidAssetResponse(chunkUrl, res)) {
+            cache.put(chunkUrl, res).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }).catch(() => {});
+  }
+}
+
 function precacheHtmlAssets(htmlText, cache) {
   const assetMatches = htmlText.match(/(?:href|src)="(\/?(?:styles|main|polyfills|scripts|chunk)[^"]+\.(?:css|js|mjs))"/gi) || [];
   for (const attr of assetMatches) {
@@ -32,7 +50,12 @@ function precacheHtmlAssets(htmlText, cache) {
     fetch(normalized)
       .then((res) => {
         if (isValidAssetResponse(normalized, res)) {
+          const isMainBundle = /^\/main[^/]*\.(?:js|mjs)$/i.test(normalized);
+          const textClone = isMainBundle ? res.clone() : null;
           cache.put(normalized, res).catch(() => {});
+          if (textClone) {
+            textClone.text().then((js) => precacheDeferredChunksFromBundle(js, cache)).catch(() => {});
+          }
         }
       })
       .catch(() => {});

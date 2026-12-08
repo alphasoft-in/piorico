@@ -1495,17 +1495,9 @@ async function verifySupervisorPassword(
     },
   });
   for (const mgr of tenantManagers) {
+    if (reqUser?.id && mgr.id === reqUser.id) continue;
     if (await bcrypt.compare(inputPassword, mgr.passwordHash)) {
       return { ok: true, authorizerName: mgr.fullName };
-    }
-  }
-
-  const superAdmins = await prisma.user.findMany({
-    where: { role: 'SUPER_ADMIN', isActive: true },
-  });
-  for (const sa of superAdmins) {
-    if (await bcrypt.compare(inputPassword, sa.passwordHash)) {
-      return { ok: true, authorizerName: `${sa.fullName} (SuperAdmin)` };
     }
   }
 
@@ -1532,7 +1524,7 @@ attendanceRouter.post('/attendance/punch', async (req: AuthRequest, res: Respons
       return;
     }
 
-    const permLevel = (req as any).modulePermission || 'NONE';
+    const permLevel = (req as any).modulePermissionLevel || (req as any).modulePermission || 'NONE';
     const { employeeId, documentNumber, punchTime, device = 'PORTAL_HUELLERO_EN_VIVO', managerPassword, justification } = req.body;
 
     if ((permLevel === 'OWN' || req.user?.role === 'KIOSK_TERMINAL') && device === 'MANUAL_RRHH') {
@@ -1620,7 +1612,7 @@ attendanceRouter.post('/attendance/punch', async (req: AuthRequest, res: Respons
       return;
     }
 
-    if (req.user?.role !== 'KIOSK_TERMINAL' && permLevel === 'OWN' && req.user?.employeeId && employee.id !== req.user.employeeId) {
+    if (req.user?.role !== 'KIOSK_TERMINAL' && permLevel === 'OWN' && (!req.user?.employeeId || employee.id !== req.user.employeeId)) {
       res.status(403).json({ success: false, message: 'Como colaborador solo puedes registrar tu propia asistencia.' });
       return;
     }
