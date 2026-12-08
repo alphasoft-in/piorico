@@ -1,0 +1,622 @@
+        <!-- ==================== TAB 1: EMPRESAS INQUILINAS ==================== -->
+        @if (host().activeTab() === 'tenants') {
+        <div class="space-y-6 max-w-7xl mx-auto">
+
+          <!-- Título y Acción Primaria -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="text-xl font-medium text-slate-800 tracking-tight">Empresas y Sedes</h2>
+              <p class="text-slate-500 text-xs mt-0.5">Gestión y control de empresas y centros de costo de la
+                organización</p>
+            </div>
+            <button (click)="host().openTenantModal()"
+              class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl shadow-xs text-xs flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Registrar Nueva Empresa</span>
+            </button>
+          </div>
+
+          <!-- Metric Cards (Uniforme con Plus Jakarta Sans y Pesos Suaves) -->
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+
+            <!-- Card 1: Inquilinos Totales -->
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400 text-xs font-medium uppercase tracking-wider">Empresas Registradas</span>
+                <span class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                </span>
+              </div>
+              @if (host().isLoadingData()) {
+              <div class="h-8 bg-slate-100 rounded-lg animate-pulse w-14 mt-1.5"></div>
+              <div class="h-3 bg-slate-100 rounded-md animate-pulse w-24 mt-2"></div>
+              } @else {
+              <div class="text-2xl font-medium text-slate-800 mt-1.5">{{ host().metrics().totalTenants }}</div>
+              <span class="text-xs text-emerald-600 font-medium flex items-center gap-1 mt-1">
+                <span>↑ En base de datos</span>
+              </span>
+              }
+            </div>
+
+            <!-- Card 2: Suscripciones Activas -->
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400 text-xs font-medium uppercase tracking-wider">Suscripciones Activas</span>
+                <span
+                  class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </span>
+              </div>
+              @if (host().isLoadingData()) {
+              <div class="h-8 bg-slate-100 rounded-lg animate-pulse w-14 mt-1.5"></div>
+              <div class="h-3 bg-slate-100 rounded-md animate-pulse w-28 mt-2"></div>
+              } @else {
+              <div class="text-2xl font-medium text-emerald-600 mt-1.5">{{ host().metrics().activeTenants }}</div>
+              <span class="text-xs text-slate-500 font-normal mt-1 block">Empresas operativas</span>
+              }
+            </div>
+
+            <!-- Card 3: Colaboradores en Planilla -->
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400 text-xs font-medium uppercase tracking-wider">Colaboradores
+                  Registrados</span>
+                <span
+                  class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <svg class="w-5.5 h-5.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                    <circle cx="9" cy="7" r="4" stroke-width="2" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M23 21v-2a4 4 0 00-3-3.87" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 3.13a4 4 0 010 7.75" />
+                  </svg>
+                </span>
+              </div>
+              @if (host().isLoadingData()) {
+              <div class="h-8 bg-slate-100 rounded-lg animate-pulse w-14 mt-1.5"></div>
+              <div class="h-3 bg-slate-100 rounded-md animate-pulse w-24 mt-2"></div>
+              } @else {
+              <div class="text-2xl font-medium text-slate-800 mt-1.5">{{ host().metrics().totalUsers }}</div>
+              <span class="text-xs text-blue-600 font-normal mt-1 block">En nómina activa</span>
+              }
+            </div>
+
+            <!-- Card 4: Estado del Sistema Cloud -->
+            <div class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400 text-xs font-medium uppercase tracking-wider">Estado de Servicios</span>
+                <span class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                </span>
+              </div>
+              @if (host().isLoadingData()) {
+              <div class="h-7 bg-slate-100 rounded-lg animate-pulse w-28 mt-1.5"></div>
+              <div class="h-3 bg-slate-100 rounded-md animate-pulse w-36 mt-2"></div>
+              } @else {
+              <div class="text-xl font-medium text-slate-800 mt-1.5">Operativo 100%</div>
+              <span class="text-xs text-emerald-600 font-normal mt-1 block">Alta disponibilidad · En línea</span>
+              }
+            </div>
+
+          </div>
+
+          <!-- Table Card con Toolbar de Búsqueda y Filtros -->
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-hidden">
+
+            <!-- Table Toolbar -->
+            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-medium text-slate-800 text-sm">Cartera de Empresas Clientes</h3>
+                <p class="text-xs text-slate-400 mt-0.5">Listado centralizado de empresas y organizaciones suscritas</p>
+              </div>
+
+              <!-- Controles de búsqueda y filtros -->
+              <div class="flex items-center gap-2.5">
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </span>
+                  <input type="text" [ngModel]="host().searchTerm()" (ngModelChange)="host().searchTerm.set($event)"
+                    placeholder="Buscar por RUC o Razón Social..."
+                    class="w-60 pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition">
+                </div>
+
+                <!-- Dropdown Filtro Planes con flecha estilizada y espaciada -->
+                <div class="relative">
+                  <select [ngModel]="host().selectedPlan()" (ngModelChange)="host().selectedPlan.set($event)"
+                    class="appearance-none pl-3 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-normal focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer transition">
+                    <option value="ALL">Todos los Planes</option>
+                    <option value="ENTERPRISE">Enterprise</option>
+                    <option value="PRO">Pro</option>
+                    <option value="STARTER">Starter</option>
+                  </select>
+                  <span class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </span>
+                </div>
+
+                <button (click)="host().loadAllData()"
+                  class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-medium transition flex items-center gap-1.5 shadow-xs">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  <span>Refrescar</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Table Content -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead
+                  class="bg-slate-50/70 text-slate-500 uppercase tracking-wider font-medium text-[11px] border-b border-slate-200/70">
+                  <tr>
+                    <th class="py-3 px-6">RUC</th>
+                    <th class="py-3 px-6">Razón Social & Dominio</th>
+                    <th class="py-3 px-6">Plan / Capacidad</th>
+                    <th class="py-3 px-6">Límite Nómina</th>
+                    <th class="py-3 px-6">Estado</th>
+                    <th class="py-3 px-6 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                  @if (host().isLoadingData()) {
+                  @for (i of [1, 2, 3]; track i) {
+                  <tr class="animate-pulse border-b border-slate-100/80">
+                    <!-- RUC skeleton -->
+                    <td class="py-4 px-6">
+                      <div class="h-5 bg-slate-100 rounded-md w-24"></div>
+                    </td>
+                    <!-- Razón Social & Dominio skeleton -->
+                    <td class="py-4 px-6">
+                      <div class="h-4 bg-slate-200/70 rounded w-60 mb-2"></div>
+                      <div class="h-3 bg-slate-100 rounded w-44"></div>
+                    </td>
+                    <!-- Plan skeleton -->
+                    <td class="py-4 px-6">
+                      <div class="h-5 bg-slate-100 rounded-md w-14"></div>
+                    </td>
+                    <!-- Límite Nómina skeleton -->
+                    <td class="py-4 px-6">
+                      <div class="h-4 bg-slate-100 rounded w-28 mb-1.5"></div>
+                      <div class="h-1 bg-slate-100 rounded w-20"></div>
+                    </td>
+                    <!-- Estado skeleton -->
+                    <td class="py-4 px-6">
+                      <div class="h-5 bg-slate-100 rounded-full w-16"></div>
+                    </td>
+                    <!-- Acciones skeleton -->
+                    <td class="py-4 px-6 text-right">
+                      <div class="h-7 bg-slate-100 rounded-lg w-20 ml-auto"></div>
+                    </td>
+                  </tr>
+                  }
+                  } @else {
+                  @for (t of host().filteredTenants(); track t.id) {
+                  <tr class="hover:bg-slate-50/60 transition">
+
+                    <!-- RUC con tipografía uniforme y peso equilibrado -->
+                    <td class="py-3.5 px-6">
+                      <div
+                        class="inline-flex items-center gap-1.5 bg-slate-100/70 border border-slate-200/70 px-2 py-0.5 rounded-md">
+                        <span class="font-medium text-slate-800 text-xs">{{ t.ruc }}</span>
+                        <button (click)="host().copyRuc(t.ruc, $event)" title="Copiar RUC"
+                          class="text-slate-400 hover:text-slate-600">
+                          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
+
+                    <!-- Razón Social, Nombre Comercial & Dominio Integrado (Abre en Pestaña Aparte) -->
+                    <td class="py-3.5 px-6">
+                      <a [href]="host().getTenantPanelUrl(t)" target="_blank" class="text-left group cursor-pointer block">
+                        <div
+                          class="font-medium text-slate-800 text-xs group-hover:text-blue-600 transition flex items-center gap-1.5">
+                          <span>{{ t.businessName }}</span>
+                          <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 transition" fill="none"
+                            viewBox="0 0 24 24" stroke="currentColor" title="Abrir en pestaña aparte">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                          </svg>
+                        </div>
+                        <div class="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-2">
+                          <span class="text-slate-500 font-normal">{{ t.tradeName || 'Sede Principal' }}</span>
+                          <span>&bull;</span>
+                          <span class="text-blue-600 font-medium">{{ t.subdomain || 'empresa' }}.payroll.pe</span>
+                          @if (t.customDomain) {
+                          <span class="text-slate-300">|</span>
+                          <span class="text-emerald-700 font-medium flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            {{ t.customDomain }}
+                          </span>
+                          }
+                        </div>
+                      </a>
+                    </td>
+
+                    <!-- Plan Badge Interactivo -->
+                    <td class="py-3.5 px-6">
+                      <button (click)="host().openPlanMigrationModal(t)" title="Haga clic para migrar el plan de esta empresa"
+                        [class]="t.plan === 'ENTERPRISE' 
+                                  ? 'group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200/80 hover:bg-purple-100 hover:border-purple-300 transition shadow-xs' 
+                                  : t.plan === 'PRO' 
+                                  ? 'group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80 hover:bg-blue-100 hover:border-blue-300 transition shadow-xs' 
+                                  : 'group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition shadow-xs'">
+                        <span>{{ t.plan }}</span>
+                        <svg class="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 transition" fill="none"
+                          viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                        </svg>
+                      </button>
+                    </td>
+
+                    <!-- Límite & Nómina Activa Real -->
+                    <td class="py-3.5 px-6">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-medium text-slate-800 text-xs">{{ t.usersCount || 0 }}</span>
+                        <span class="text-slate-400 text-xs">/ {{ t.maxEmployees }} trabajadores</span>
+                      </div>
+                      <div class="w-24 bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                        <div class="bg-blue-500 h-1 rounded-full transition-all duration-300"
+                          [style.width.%]="(t.usersCount || 0) > t.maxEmployees ? 100 : (((t.usersCount || 0) / t.maxEmployees) * 100)">
+                        </div>
+                      </div>
+                    </td>
+
+                    <!-- Estado -->
+                    <td class="py-3.5 px-6">
+                      <span
+                        [class]="t.status === 'ACTIVE' 
+                                ? 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                                : 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-50 text-red-700 border border-red-200'">
+                        <span class="w-1.5 h-1.5 rounded-full"
+                          [class]="t.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-red-500'"></span>
+                        {{ t.status === 'ACTIVE' ? 'ACTIVA' : 'SUSPENDIDA' }}
+                      </span>
+                    </td>
+
+                    <!-- Acciones: Dropdown limpio y profesional (sin botones gordos) -->
+                    <td class="py-3.5 px-6 text-right">
+                      <div class="inline-flex items-center justify-end">
+                        <button type="button" (click)="host().toggleActionDropdown(t, $event)" title="Opciones de empresa"
+                          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 rounded-lg text-xs font-medium transition shadow-2xs hover:border-slate-300 cursor-pointer"
+                          [class.bg-slate-50]="host().selectedActionTenant()?.id === t.id"
+                          [class.border-blue-400]="host().selectedActionTenant()?.id === t.id"
+                          [class.text-blue-600]="host().selectedActionTenant()?.id === t.id">
+                          <span>Acciones</span>
+                          <svg class="w-3.5 h-3.5 text-slate-400 transition-transform duration-150"
+                            [class.rotate-180]="host().selectedActionTenant()?.id === t.id" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  } @empty {
+                  <tr>
+                    <td colspan="6" class="py-10 text-center text-slate-400">
+                      <span class="text-xs">No se encontraron empresas con los filtros seleccionados</span>
+                    </td>
+                  </tr>
+                  }
+                  }
+                </tbody>
+              </table>
+            </div>
+
+          </div>
+
+          <!-- ==================== MENU FLOTANTE DE ACCIONES (OVERLAY FIXED INMUNE A OVERFLOW) ==================== -->
+          @if (host().selectedActionTenant(); as activeTenant) {
+          <!-- Backdrop transparente para cerrar al hacer clic fuera -->
+          <div class="fixed inset-0 z-40 bg-slate-900/5" (click)="host().closeActionDropdown()"></div>
+
+          <!-- Menú Popover Desplegable con formato ejecutivo -->
+          <div
+            class="fixed z-50 w-60 bg-white border border-slate-200/90 rounded-xl shadow-2xl p-1 text-left animate-in fade-in zoom-in-95 duration-100"
+            [style.top.px]="host().actionDropdownPos().top" [style.right.px]="host().actionDropdownPos().right">
+            <!-- Lista de Acciones con formato profesional e iconos definidos -->
+            <div class="space-y-0.5 text-xs">
+
+              <!-- 1. Gestionar Nómina (Acción Principal - Abre en Pestaña Aparte) -->
+              <a [href]="host().getTenantPanelUrl(activeTenant)" target="_blank" (click)="host().closeActionDropdown()"
+                class="w-full px-2.5 py-2 text-slate-700 hover:text-blue-700 hover:bg-blue-50/80 rounded-lg flex items-center gap-2.5 transition text-left cursor-pointer group">
+                <span
+                  class="w-7 h-7 rounded-md bg-blue-100/70 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="font-medium text-slate-800 group-hover:text-blue-700 flex items-center gap-1.5">
+                    <span>Gestionar Nómina</span>
+                    <span class="text-[9px] px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded font-normal">Pestaña
+                      aparte</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400">Abrir portal de la empresa en nueva pestaña</div>
+                </div>
+              </a>
+
+              <!-- 2. Configurar Dominio -->
+              <button type="button" (click)="host().openDomainModal(activeTenant); host().closeActionDropdown()"
+                class="w-full px-2.5 py-2 text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded-lg flex items-center gap-2.5 transition text-left cursor-pointer group">
+                <span
+                  class="w-7 h-7 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100/70 group-hover:text-blue-600 transition">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a8.949 8.949 0 01-7.843-4.582M12 21a8.949 8.949 0 007.843-4.582M12 3a8.949 8.949 0 017.843 4.582M12 3a8.949 8.949 0 00-7.843 4.582" />
+                  </svg>
+                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="font-medium text-slate-800">Configurar Dominio</div>
+                  <div class="text-[10px] text-slate-400">Subdominio y CNAME corporativo</div>
+                </div>
+              </button>
+
+              <!-- 3. Cambiar Plan / Capacidad -->
+              <button type="button" (click)="host().openPlanMigrationModal(activeTenant); host().closeActionDropdown()"
+                class="w-full px-2.5 py-2 text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded-lg flex items-center gap-2.5 transition text-left cursor-pointer group">
+                <span
+                  class="w-7 h-7 rounded-md bg-purple-100/70 text-purple-700 flex items-center justify-center shrink-0 group-hover:bg-purple-600 group-hover:text-white transition">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                  </svg>
+                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="font-medium text-slate-800">Cambiar Plan / Capacidad</div>
+                  <div class="text-[10px] text-slate-400">Upgrade o downgrade de cuota</div>
+                </div>
+              </button>
+
+              <!-- 4. Copiar URL de Acceso -->
+              <button type="button"
+                (click)="host().copyDomainUrl('https://' + (activeTenant.customDomain || (activeTenant.subdomain || 'empresa') + '.payroll.pe'), $event); host().closeActionDropdown()"
+                class="w-full px-2.5 py-2 text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded-lg flex items-center gap-2.5 transition text-left cursor-pointer group">
+                <span
+                  class="w-7 h-7 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100/70 group-hover:text-blue-600 transition">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="font-medium text-slate-800">Copiar URL de Acceso</div>
+                  <div class="text-[10px] text-slate-400">Portal web directo</div>
+                </div>
+              </button>
+
+              <div class="my-1 border-t border-slate-100"></div>
+
+              <!-- 5. Suspender / Reactivar -->
+              <button type="button" (click)="host().onToggleTenantStatus(activeTenant); host().closeActionDropdown()"
+                class="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition text-left cursor-pointer group"
+                [class]="activeTenant.status === 'ACTIVE' ? 'text-amber-800 hover:bg-amber-50' : 'text-emerald-800 hover:bg-emerald-50'">
+                <span class="w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition"
+                  [class]="activeTenant.status === 'ACTIVE' ? 'bg-amber-100/80 text-amber-700 group-hover:bg-amber-600 group-hover:text-white' : 'bg-emerald-100/80 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white'">
+                  @if (activeTenant.status === 'ACTIVE') {
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  } @else {
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  }
+                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="font-medium">{{ activeTenant.status === 'ACTIVE' ? 'Suspender Empresa' : 'Reactivar
+                    Empresa' }}</div>
+                  <div class="text-[10px] text-slate-400">{{ activeTenant.status === 'ACTIVE' ? 'Pausar acceso
+                    temporalmente' : 'Restaurar operaciones' }}</div>
+                </div>
+              </button>
+
+            </div>
+          </div>
+          }
+
+        </div>
+        }
+
+        <!-- ==================== TAB 2: PARÁMETROS LEGALES PERÚ ==================== -->
+        @if (host().activeTab() === 'legal') {
+        <div class="space-y-6 max-w-7xl mx-auto">
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="text-xl font-medium text-slate-800 tracking-tight">Parámetros Legales del Perú (SUNAT / SBS)
+              </h2>
+              <p class="text-slate-500 text-xs mt-0.5">Configuraciones con vigencia histórica para recálculos
+                retroactivos</p>
+            </div>
+            <button (click)="host().loadLegalParameters()"
+              class="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-medium transition shadow-xs flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Refrescar Parámetros</span>
+            </button>
+          </div>
+
+          <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead
+                  class="bg-slate-50/70 text-slate-500 uppercase tracking-wider font-medium text-[11px] border-b border-slate-200/70">
+                  <tr>
+                    <th class="py-3 px-6">Clave</th>
+                    <th class="py-3 px-6">Concepto Oficial</th>
+                    <th class="py-3 px-6">Valor Legal Vigente</th>
+                    <th class="py-3 px-6">Norma de Referencia</th>
+                    <th class="py-3 px-6">Vigencia Desde</th>
+                    <th class="py-3 px-6">Vigencia Hasta</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                  @for (p of host().legalParameters(); track p.id) {
+                  <tr class="hover:bg-slate-50/60 transition">
+                    <td class="py-3.5 px-6 font-medium text-blue-700 text-xs">{{ p.parameterKey }}</td>
+                    <td class="py-3.5 px-6 font-medium text-slate-800 text-xs">{{ p.name }}</td>
+                    <td class="py-3.5 px-6 font-medium text-emerald-700 text-xs">
+                      {{ p.numericValue <= 1 ? host().formatRate(p.numericValue) : host().formatCurrency(p.numericValue) }} </td>
+                    <td class="py-3.5 px-6 text-slate-500 font-normal">{{ p.referenceLaw || '-' }}</td>
+                    <td class="py-3.5 px-6 text-slate-600 font-normal">{{ p.effectiveStartDate | date:'dd/MM/yyyy' }}
+                    </td>
+                    <td class="py-3.5 px-6">
+                      <span
+                        [class]="p.effectiveEndDate ? 'text-slate-500 font-normal' : 'text-emerald-700 font-medium'">
+                        {{ p.effectiveEndDate ? (p.effectiveEndDate | date:'dd/MM/yyyy') : 'Vigente (Indefinido)' }}
+                      </span>
+                    </td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+        }
+
+        <!-- ==================== TAB 3: PASARELA BIOMÉTRICA ==================== -->
+        @if (host().activeTab() === 'biometrics') {
+        <div class="space-y-6 max-w-7xl mx-auto">
+
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-xl font-medium text-slate-800 tracking-tight">Pasarela Biométrica en Tiempo Real</h2>
+              <p class="text-slate-500 text-xs mt-0.5">Ingestión de eventos en tiempo real desde Kiosko Tablet y
+                Terminales</p>
+            </div>
+            <span
+              class="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-medium flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              Kiosko y Pasarela Activos
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+            <div class="p-5 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-2.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                    d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <h4 class="font-medium text-slate-800 text-xs">Dispositivos Conectados</h4>
+              <div class="text-2xl font-medium text-slate-800 mt-1">1</div>
+              <p class="text-[11px] text-slate-400 mt-1.5">Kiosko Tablet Digital (Cámara y DNI)</p>
+            </div>
+
+            <div class="p-5 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center mb-2.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                    d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <h4 class="font-medium text-slate-800 text-xs">Marcaciones Móviles PWA</h4>
+              <div class="text-2xl font-medium text-purple-700 mt-1">86</div>
+              <p class="text-[11px] text-slate-400 mt-1.5">Geocerca GPS + Reconocimiento Facial Anti-spoofing</p>
+            </div>
+
+            <div class="p-5 bg-white border border-slate-200/90 rounded-xl shadow-card">
+              <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <h4 class="font-medium text-slate-800 text-xs">Eventos Procesados Hoy</h4>
+              <div class="text-2xl font-medium text-emerald-600 mt-1">342</div>
+              <p class="text-[11px] text-slate-400 mt-1.5">Cómputo en tiempo real de tolerancias y horas extras</p>
+            </div>
+
+          </div>
+
+        </div>
+        }
+
+        <!-- ==================== TAB 4: AUDITORÍA SUNAFIL ==================== -->
+        @if (host().activeTab() === 'audit') {
+        <div class="space-y-6 max-w-7xl mx-auto">
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-medium text-slate-800 tracking-tight">Registro Global de Auditoría (SaaS /
+                SUNAFIL)</h2>
+              <p class="text-slate-500 text-xs mt-0.5">Eventos reales almacenados en la tabla inmutable AuditLog
+                (PostgreSQL)</p>
+            </div>
+            <button type="button" (click)="host().loadSuperadminAuditLogs()"
+              class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer">
+              Actualizar Logs
+            </button>
+          </div>
+
+          <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-card space-y-2.5 text-xs">
+            @if (host().isLoadingSuperadminAudit()) {
+            <div class="py-8 text-center text-slate-500">Cargando eventos desde PostgreSQL...</div>
+            } @else if (host().superadminAuditLogs().length === 0) {
+            <div class="py-8 text-center text-slate-500">No hay eventos registrados aún en AuditLog.</div>
+            } @else {
+            @for (log of host().superadminAuditLogs(); track log.id) {
+            <div
+              class="p-3.5 bg-slate-50 rounded-lg border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-blue-700 font-medium bg-blue-100/70 px-2 py-0.5 rounded text-[11px]">{{ log.action }}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[10px]">{{ log.resource }}</span>
+                  <span class="text-slate-700 font-medium">{{ log.userEmail }}</span>
+                  <span class="text-slate-400">({{ log.userRole }})</span>
+                  @if (log.tenantName) {
+                  <span class="text-slate-500">· {{ log.tenantName }}</span>
+                  }
+                </div>
+                <div class="text-slate-600 font-normal">{{ host().formatAuditSummary(log) }}</div>
+              </div>
+              <div class="text-right text-slate-400 text-[11px] shrink-0">
+                <div>{{ log.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</div>
+                @if (log.ipAddress) {
+                <div class="font-mono text-[10px]">IP: {{ log.ipAddress }}</div>
+                }
+              </div>
+            </div>
+            }
+            }
+          </div>
+
+        </div>
+        }
+

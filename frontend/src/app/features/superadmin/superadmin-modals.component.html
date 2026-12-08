@@ -1,0 +1,340 @@
+  <!-- ==================== MODAL: REGISTRAR EMPRESA ==================== -->
+  @if (host().isTenantModalOpen()) {
+  <div class="fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-xl bg-white border border-slate-200 rounded-2xl shadow-xl p-6 sm:p-7">
+      <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+          </div>
+          <h3 class="text-base font-medium text-slate-800">Registrar Nueva Empresa / Sede</h3>
+        </div>
+        <button (click)="host().closeTenantModal()"
+          class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+      </div>
+      <form (ngSubmit)="host().onSaveTenant()" class="space-y-3.5 text-xs">
+        <!-- Fila 1: RUC y Plan -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-slate-600 font-medium">RUC (11 dígitos) *</label>
+            </div>
+            <div class="relative">
+              <input type="text" [ngModel]="host().newTenant.ruc" (input)="host().onRucInput($event)" name="ruc" required
+                maxlength="11" placeholder="Ej. 20612026387"
+                class="w-full pl-3 pr-9 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition font-medium">
+              <!-- Botón de consulta SUNAT manual / icono estado -->
+              <button type="button" (click)="host().consultarSunat()"
+                [disabled]="host().newTenant.ruc.length !== 11 || host().isSunatSearching()"
+                class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-blue-600 disabled:opacity-40"
+                title="Consultar en SUNAT">
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-medium mb-1">Plan / Capacidad *</label>
+            <div class="relative">
+              <select [(ngModel)]="host().newTenant.plan" name="plan"
+                class="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition font-medium cursor-pointer">
+                <option value="STARTER">STARTER (Hasta 50 empleados)</option>
+                <option value="PRO">PRO (Hasta 200 empleados)</option>
+                <option value="ENTERPRISE">ENTERPRISE (Ilimitado)</option>
+              </select>
+              <span class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </span>
+            </div>
+          </div>
+        </div>
+        <!-- Badge de SUNAT a TODO EL ANCHO -->
+        @if (host().sunatResult()) {
+        <div
+          class="w-full p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-2.5 animate-fade">
+          <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+          </span>
+          <div class="flex-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <div class="flex items-center gap-2 font-normal text-slate-800">
+              <span><span class="font-medium text-emerald-950">Estado:</span> <span
+                  class="text-emerald-700 font-medium">{{ host().sunatResult()?.status }}</span></span>
+              <span class="text-emerald-300">&bull;</span>
+              <span><span class="font-medium text-emerald-950">Condición:</span> <span
+                  class="text-emerald-700 font-medium">{{ host().sunatResult()?.condition }}</span></span>
+            </div>
+            <div class="text-[11px] text-slate-600 flex items-center gap-1.5 font-normal">
+              <span class="font-medium text-slate-700">Ubigeo:</span>
+              <span class="text-slate-800 font-medium">{{ host().sunatResult()?.ubigeo || '110101' }}</span>
+              @if (host().sunatResult()?.district || host().sunatResult()?.department) {
+              <span class="text-slate-500">({{ host().sunatResult()?.district }} &bull; {{ host().sunatResult()?.province }} &bull; {{ host().sunatResult()?.department }})</span>
+              }
+            </div>
+          </div>
+        </div>
+        }
+        @if (host().sunatError()) {
+        <div
+          class="w-full p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <span>{{ host().sunatError() }}</span>
+        </div>
+        }
+        <!-- Campo 1 a Todo el Ancho: Razón Social Oficial -->
+        <div>
+          <label class="block text-slate-600 font-medium mb-1">Razón Social Oficial *</label>
+          <input type="text" [(ngModel)]="host().newTenant.businessName" name="businessName" required
+            placeholder="Ej. ALPHASOFT INNOVATION TECHNOLOGY E.I.R.L."
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+        </div>
+        <!-- Campo 2 a Todo el Ancho: Nombre Comercial -->
+        <div>
+          <label class="block text-slate-600 font-medium mb-1">Nombre Comercial</label>
+          <input type="text" [(ngModel)]="host().newTenant.tradeName" name="tradeName" placeholder="Ej. Alphasoft Innovation"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+        </div>
+        <!-- Campo 3 a Todo el Ancho: Dirección Fiscal SUNAT -->
+        <div>
+          <label class="block text-slate-600 font-medium mb-1">Dirección Fiscal SUNAT</label>
+          <input type="text" [(ngModel)]="host().newTenant.address" name="address"
+            placeholder="Ej. MZA. E LOTE 4 URB. LAS MERCEDES - ICA, ICA"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+        </div>
+        <!-- Fila de Contacto: Email y Teléfono -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-600 font-medium mb-1">Email de Contacto *</label>
+            <input type="email" [(ngModel)]="host().newTenant.contactEmail" name="contactEmail" required
+              placeholder="rrhh@empresa.pe"
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+          </div>
+          <div>
+            <label class="block text-slate-600 font-medium mb-1">Teléfono</label>
+            <input type="text" [(ngModel)]="host().newTenant.contactPhone" name="contactPhone" placeholder="+51 912345678"
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+          <button type="button" (click)="host().closeTenantModal()"
+            class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg transition">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-xs transition">
+            Registrar Empresa
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  }
+
+  <!-- ==================== MODAL: MIGRACIÓN DE PLAN / CAPACIDAD (UPGRADE / DOWNGRADE) ==================== -->
+  @if (host().isPlanMigrationModalOpen() && host().selectedTenantForMigration()) {
+  <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade">
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl overflow-hidden">
+      <!-- Header del Modal -->
+      <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 flex items-center justify-center shadow-xs">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-medium text-slate-800 text-sm">Cambiar Plan de Suscripción</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Gestión de cuota de colaboradores y nivel de suscripción</p>
+          </div>
+        </div>
+        <button (click)="host().closePlanMigrationModal()"
+          class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <!-- Banner Resumen de Empresa Seleccionada -->
+        <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between gap-3">
+          <div>
+            <div class="font-medium text-slate-800 text-xs">{{ host().selectedTenantForMigration()?.businessName }}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
+              <span>RUC: <strong class="text-slate-600 font-medium">{{ host().selectedTenantForMigration()?.ruc }}</strong></span>
+              <span>&bull;</span>
+              <span>Plan actual: <strong class="text-slate-600 font-medium">{{ host().selectedTenantForMigration()?.plan }}</strong></span>
+            </div>
+          </div>
+          <span
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-200/80 text-slate-700 border border-slate-300/80 shrink-0">
+            Hasta {{ host().selectedTenantForMigration()?.maxEmployees }} trabajadores
+          </span>
+        </div>
+        <!-- Selección de Planes: Grid de 3 Opciones -->
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-2">Seleccione el nuevo plan *</label>
+          <div class="grid grid-cols-3 gap-2.5">
+            @for (tier of host().planTiersList; track tier.id) {
+            <div (click)="host().setTargetMigrationPlan(tier.id)"
+              [class]="host().targetMigrationPlan() === tier.id 
+                    ? 'p-3 rounded-xl border-2 border-blue-600 bg-blue-50/40 shadow-xs cursor-pointer transition flex flex-col justify-between' 
+                    : 'p-3 rounded-xl border border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/50 cursor-pointer transition flex flex-col justify-between'">
+              <div>
+                <div class="flex items-center justify-between gap-1 mb-1">
+                  <span class="font-semibold text-xs text-slate-800">{{ tier.name }}</span>
+                </div>
+                <div class="text-[10px] text-slate-500 mb-2">{{ tier.badge }}</div>
+              </div>
+              <div class="pt-2 border-t border-slate-100">
+                <div class="text-xs font-semibold text-slate-700">
+                  Hasta {{ tier.maxEmployees }}
+                </div>
+                <div class="text-[10px] text-slate-400">trabajadores</div>
+              </div>
+            </div>
+            }
+          </div>
+        </div>
+        <!-- Impacto / Notificación de la Migración -->
+        @if (!host().isSamePlan()) {
+        <div
+          [class]="host().isMigrationUpgrade() 
+              ? 'p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center justify-between gap-2' 
+              : 'p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center justify-between gap-2'">
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full"
+              [class]="host().isMigrationUpgrade() ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+            <span class="font-medium text-[11px]">
+              {{ host().isMigrationUpgrade() ? 'Se ampliará la cuota a ' + host().getTargetPlanConfig().maxEmployees + '
+              colaboradores.' : 'Se reducirá la cuota a ' + host().getTargetPlanConfig().maxEmployees + ' colaboradores.' }}
+            </span>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded font-medium shrink-0"
+            [class]="host().isMigrationUpgrade() ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+            {{ host().selectedTenantForMigration()?.plan }} ({{ host().selectedTenantForMigration()?.maxEmployees }}) ➔ {{ host().targetMigrationPlan() }} ({{ host().getTargetPlanConfig().maxEmployees }})
+          </span>
+        </div>
+        }
+        <!-- Justificación o Motivo Administrativo -->
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Motivo del cambio (opcional)</label>
+          <input type="text" [ngModel]="host().migrationReason()" (ngModelChange)="host().migrationReason.set($event)"
+            placeholder="Ej. Crecimiento de plantilla, solicitud formal del cliente..."
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition font-medium">
+        </div>
+        @if (host().migrationError()) {
+        <div class="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+          <svg class="w-4 h-4 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>{{ host().migrationError() }}</span>
+        </div>
+        }
+      </div>
+      <!-- Footer con Acciones -->
+      <div class="p-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-2.5">
+        <button type="button" (click)="host().closePlanMigrationModal()"
+          class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 font-medium text-xs rounded-lg border border-slate-200 transition shadow-xs cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" (click)="host().onConfirmPlanMigration()" [disabled]="host().isSamePlan() || host().isMigratingPlan()"
+          class="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-xs rounded-lg transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- ==================== MODAL: CONFIGURACIÓN DE DOMINIO ==================== -->
+  @if (host().isDomainModalOpen() && host().selectedTenantForDomain()) {
+  <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade">
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-xl w-full max-w-lg overflow-hidden">
+      <!-- Header del Modal -->
+      <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 flex items-center justify-center shadow-xs">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a8.949 8.949 0 01-7.843-4.582M12 21a8.949 8.949 0 007.843-4.582M12 3a8.949 8.949 0 017.843 4.582M12 3a8.949 8.949 0 00-7.843 4.582" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-medium text-slate-800 text-sm">Configuración de Dominio</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Defina la dirección web de acceso al portal de la empresa</p>
+          </div>
+        </div>
+        <button (click)="host().closeDomainModal()"
+          class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <!-- Resumen de Empresa -->
+        <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
+          <div class="font-medium text-slate-800 text-xs">{{ host().selectedTenantForDomain()?.businessName }}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
+            <span>RUC: <strong class="text-slate-600 font-medium">{{ host().selectedTenantForDomain()?.ruc }}</strong></span>
+            <span>&bull;</span>
+            <span>Plan {{ host().selectedTenantForDomain()?.plan }}</span>
+          </div>
+        </div>
+        <!-- Campo 1: Subdominio del Sistema -->
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Subdominio del Sistema *</label>
+          <div
+            class="flex items-center rounded-xl border border-slate-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-500/20 bg-white overflow-hidden transition">
+            <span class="pl-3 pr-1 text-xs text-slate-400 select-none">https://</span>
+            <input type="text" [value]="host().editingSubdomain()" (input)="host().cleanSubdomainInput($event)" placeholder="empresa"
+              class="flex-1 py-2 px-1 text-xs text-slate-800 font-medium outline-none bg-transparent">
+            <span
+              class="pr-3 pl-2 text-xs text-slate-500 font-medium bg-slate-50 py-2 border-l border-slate-200 select-none">.payroll.pe</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Dirección web asignada automáticamente para la empresa.</p>
+        </div>
+        <!-- Campo 2: Dominio Propio / Personalizado -->
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Dominio Personalizado (Opcional)</label>
+          <input type="text" [value]="host().editingCustomDomain()" (input)="host().cleanCustomDomainInput($event)"
+            placeholder="ej. planillas.miempresa.pe"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition font-medium">
+          <p class="text-[11px] text-slate-400 mt-1">Si la empresa desea utilizar su propio dominio institucional
+            mediante CNAME.</p>
+        </div>
+        <!-- Mensaje de Error si aplica -->
+        @if (host().domainModalError()) {
+        <div class="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+          <svg class="w-4 h-4 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>{{ host().domainModalError() }}</span>
+        </div>
+        }
+      </div>
+      <!-- Footer -->
+      <div class="p-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-2.5">
+        <button type="button" (click)="host().closeDomainModal()"
+          class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 font-medium text-xs rounded-lg border border-slate-200 transition shadow-xs cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" (click)="host().onSaveDomainConfig()" [disabled]="host().isSavingDomain()"
+          class="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-xs rounded-lg transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
