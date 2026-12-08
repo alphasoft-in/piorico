@@ -232,7 +232,7 @@ export class App implements OnInit {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
     return JSON.parse(JSON.stringify(DEFAULT_RBAC_MATRIX));
   }
@@ -245,7 +245,7 @@ export class App implements OnInit {
           this.rbacMatrix.set(res.data);
           try {
             localStorage.setItem('piorico_custom_rbac_matrix', JSON.stringify(res.data));
-          } catch (_) {}
+          } catch (_) { }
         }
       },
       error: () => {
@@ -1129,9 +1129,9 @@ export class App implements OnInit {
   // MODO KIOSKO EXCLUSIVO Y APROVISIONAMIENTO DE TERMINAL (/kiosko)
   isKioskStandaloneRoute = signal<boolean>(
     typeof window !== 'undefined' &&
-      (window.location.pathname.startsWith('/kiosko') ||
-        new URLSearchParams(window.location.search).has('enroll') ||
-        new URLSearchParams(window.location.search).has('k'))
+    (window.location.pathname.startsWith('/kiosko') ||
+      new URLSearchParams(window.location.search).has('enroll') ||
+      new URLSearchParams(window.location.search).has('k'))
   );
   isKioskVerifying = signal<boolean>(false);
   kioskTerminalAuthorized = signal<boolean>(false);
@@ -2334,7 +2334,7 @@ export class App implements OnInit {
     this.modalSalesDelivery.set(0);
     this.modalSalesAmount.set(0);
     this.modalNotes.set('');
-    
+
     const defaultSup = this.controlSupervisor() || localStorage.getItem('control_supervisor') || 'Responsable de Turno';
     this.modalSupervisor.set(defaultSup);
     if (this.availableSupervisors().includes(defaultSup)) {
@@ -2603,7 +2603,7 @@ export class App implements OnInit {
         const nextProd = catalog[currIdx + 1];
         this.modalProductName.set(nextProd);
         this.modalCustomProductName.set('');
-        
+
         // Comprobar si el siguiente producto ya tiene Turno Día en la fecha actual
         const nextDayExists = records.some(r =>
           r.category === tab &&
@@ -3531,10 +3531,10 @@ export class App implements OnInit {
     const date = this.controlDate();
     const records = tab === 'resumen'
       ? this.controlRecords().filter(r => r.date === date).sort((a, b) => {
-          if (a.category !== b.category) return a.category.localeCompare(b.category);
-          if (a.productName !== b.productName) return a.productName.localeCompare(b.productName);
-          return a.shift === 'DAY' ? -1 : 1;
-        })
+        if (a.category !== b.category) return a.category.localeCompare(b.category);
+        if (a.productName !== b.productName) return a.productName.localeCompare(b.productName);
+        return a.shift === 'DAY' ? -1 : 1;
+      })
       : this.currentControlRecords();
 
     if (records.length === 0) {
@@ -3611,7 +3611,7 @@ export class App implements OnInit {
           try {
             localStorage.setItem('piorico_warehouse_items', JSON.stringify(res.data.items || []));
             localStorage.setItem('piorico_warehouse_movements', JSON.stringify(res.data.movements || []));
-          } catch (_) {}
+          } catch (_) { }
         }
       },
       error: () => {
@@ -4350,7 +4350,7 @@ export class App implements OnInit {
           timeZone: 'America/Lima'
         });
       }
-    } catch {}
+    } catch { }
     return String(val);
   }
 
@@ -4376,7 +4376,7 @@ export class App implements OnInit {
       if (!isNaN(d.getTime())) {
         return d.toLocaleDateString('es-PE', { timeZone: 'UTC' });
       }
-    } catch {}
+    } catch { }
     return '01/11/2026';
   }
 
@@ -5199,8 +5199,8 @@ export class App implements OnInit {
   getUserDisplayName(): string {
     const curEmail = this.auth.currentUser()?.email?.toLowerCase();
     const curId = this.auth.currentUser()?.id;
-    const matching = this.tenantUsers().find(u => 
-      (curId && u.id === curId) || 
+    const matching = this.tenantUsers().find(u =>
+      (curId && u.id === curId) ||
       (curEmail && u.email && u.email.toLowerCase() === curEmail)
     );
     const raw = matching?.fullName || this.auth.currentUser()?.fullName;
@@ -5216,8 +5216,8 @@ export class App implements OnInit {
   getUserEmail(): string {
     const curEmail = this.auth.currentUser()?.email;
     const curId = this.auth.currentUser()?.id;
-    const matching = this.tenantUsers().find(u => 
-      (curId && u.id === curId) || 
+    const matching = this.tenantUsers().find(u =>
+      (curId && u.id === curId) ||
       (curEmail && u.email && u.email.toLowerCase() === curEmail.toLowerCase())
     );
     return matching?.email || curEmail || 'rtipiani@gmail.com';
@@ -5235,8 +5235,8 @@ export class App implements OnInit {
   getUserRoleLabel(): string {
     const curEmail = this.auth.currentUser()?.email?.toLowerCase();
     const curId = this.auth.currentUser()?.id;
-    const matching = this.tenantUsers().find(u => 
-      (curId && u.id === curId) || 
+    const matching = this.tenantUsers().find(u =>
+      (curId && u.id === curId) ||
       (curEmail && u.email && u.email.toLowerCase() === curEmail)
     );
     const role = matching?.role || this.auth.currentUser()?.role || 'SUPER_ADMIN';
@@ -5410,7 +5410,7 @@ export class App implements OnInit {
           }
         }
       },
-      error: () => {}
+      error: () => { }
     });
   }
 
@@ -5880,7 +5880,7 @@ export class App implements OnInit {
           this.tenantUsers.set(list);
           try {
             localStorage.setItem('piorico_users_list', JSON.stringify(list));
-          } catch (_) {}
+          } catch (_) { }
           this.loadTenantUsers();
           this.showToast(`${userType === 'COLLABORATOR' ? 'Acceso al Colaborador' : 'Usuario del Sistema'} ${res.data.fullName} creado con éxito.`, 'success');
           this.closeUserModal();
@@ -6182,7 +6182,7 @@ export class App implements OnInit {
     if (this.auth.isAuthenticated()) {
       const wasKioskOpen = typeof window !== 'undefined' && localStorage.getItem('piorico_kiosk_open_flag') === '1';
       if (wasKioskOpen) {
-        try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch {}
+        try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch { }
         this.auth.logout('Sesión cerrada por seguridad al recargar o salir del Modo Kiosko. Ingresa tus credenciales.');
         this.initRecaptcha();
         return;
@@ -6839,7 +6839,7 @@ export class App implements OnInit {
 
             for (const item of pendingMigrations) {
               this.tenantPanelService.saveEmployeeBiometric(tenantId, item.empId, item.photoUrl).subscribe({
-                error: () => {},
+                error: () => { },
               });
             }
           }
@@ -7879,7 +7879,7 @@ export class App implements OnInit {
       ? rawDate
       : (this.attendanceSelectedDate() || getLocalTodayDateStr());
     if (status?.isCompleted) {
-      this.showToast(`Este colaborador ya completó sus 4 marcaciones reglamentarias el ${targetDate}.`, 'warning');
+      this.showToast(`Este colaborador ya completó sus 4 marcaciones reglamentarias el ${this.formatDateDMY(targetDate)}.`, 'warning');
       return;
     }
 
@@ -7975,7 +7975,7 @@ export class App implements OnInit {
     this.kioskAutoResetCountdown.set(0);
     this.kioskWifiOnline.set(typeof navigator !== 'undefined' ? navigator.onLine : true);
     if (typeof window !== 'undefined') {
-      try { localStorage.setItem('piorico_kiosk_open_flag', '1'); } catch {}
+      try { localStorage.setItem('piorico_kiosk_open_flag', '1'); } catch { }
     }
 
     this.updateKioskClock();
@@ -8017,7 +8017,7 @@ export class App implements OnInit {
     if (typeof window !== 'undefined') {
       try {
         window.history.pushState({ kioskGuard: true }, '', window.location.href);
-      } catch {}
+      } catch { }
       window.addEventListener('online', this.handleKioskOnlineStatus);
       window.addEventListener('offline', this.handleKioskOnlineStatus);
       window.addEventListener('keydown', this.handleKioskKeydown);
@@ -8035,7 +8035,7 @@ export class App implements OnInit {
     this.kioskSuspended.set(false);
     this.kioskExitPinModalOpen.set(false);
     if (typeof window !== 'undefined') {
-      try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch {}
+      try { localStorage.removeItem('piorico_kiosk_open_flag'); } catch { }
     }
     if (this.kioskClockInterval) {
       clearInterval(this.kioskClockInterval);
@@ -8090,7 +8090,7 @@ export class App implements OnInit {
     if (!this.isAttendanceKioskOpen()) return;
     try {
       window.history.pushState({ kioskGuard: true }, '', window.location.href);
-    } catch {}
+    } catch { }
   };
 
   private handleKioskActivityEvent = (): void => {
@@ -8253,7 +8253,7 @@ export class App implements OnInit {
       let bioMap: Record<string, { photoUrl?: string }> = {};
       try {
         bioMap = JSON.parse(localStorage.getItem('piorico_biometric_photos') || '{}') || {};
-      } catch {}
+      } catch { }
       const existingEmployees = this.tenantEmployees();
       const existingById = new Map(existingEmployees.map((emp) => [emp.id, emp]));
       const existingByDoc = new Map(
@@ -8268,7 +8268,7 @@ export class App implements OnInit {
           if (perDoc) {
             docBioPhoto = JSON.parse(perDoc)?.photoUrl;
           }
-        } catch {}
+        } catch { }
         const docKey = String(e.documentNumber || '').trim().toUpperCase();
         const prevEmp = existingById.get(e.id) || existingByDoc.get(docKey);
         const resolvedPhoto =
@@ -8300,7 +8300,7 @@ export class App implements OnInit {
         ? { ...liveData, employees: this.tenantEmployees() }
         : liveData;
       localStorage.setItem('piorico_kiosk_live_cache', JSON.stringify(cachePayload));
-    } catch {}
+    } catch { }
   }
 
   private handleKioskVisibilityChange = (): void => {
@@ -8350,7 +8350,7 @@ export class App implements OnInit {
 
   retryKioskTerminalConnection(): void {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistration().then((reg) => reg?.update().catch(() => {})).catch(() => {});
+      navigator.serviceWorker.getRegistration().then((reg) => reg?.update().catch(() => { })).catch(() => { });
     }
     this.kioskAuthErrorCode.set('');
     this.initExclusiveKioskTerminal();
@@ -8515,7 +8515,7 @@ export class App implements OnInit {
         const parsed = JSON.parse(cached);
         if (parsed?.id) return String(parsed.id);
       }
-    } catch {}
+    } catch { }
     return '';
   }
 
@@ -8541,7 +8541,7 @@ export class App implements OnInit {
       this.kioskAutoReconnectTimer = null;
     }
     if (this.kioskAutoReconnectSub) {
-      try { this.kioskAutoReconnectSub.unsubscribe(); } catch {}
+      try { this.kioskAutoReconnectSub.unsubscribe(); } catch { }
       this.kioskAutoReconnectSub = null;
     }
     this.isTryingKioskAutoReconnect = false;
@@ -8550,7 +8550,7 @@ export class App implements OnInit {
   private attemptSilentKioskAutoReconnect(background: boolean): void {
     if (background && this.isTryingKioskAutoReconnect) return;
     if (!background && this.kioskAutoReconnectSub) {
-      try { this.kioskAutoReconnectSub.unsubscribe(); } catch {}
+      try { this.kioskAutoReconnectSub.unsubscribe(); } catch { }
       this.kioskAutoReconnectSub = null;
     }
     this.isTryingKioskAutoReconnect = true;
@@ -9084,7 +9084,7 @@ export class App implements OnInit {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(ms);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   kioskKeypadPress(digit: string): void {
@@ -9180,7 +9180,7 @@ export class App implements OnInit {
         const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
         if (videoEl) {
           videoEl.srcObject = stream;
-          videoEl.play().catch(() => {});
+          videoEl.play().catch(() => { });
         }
       }, 300);
     }).catch(() => {
@@ -9286,7 +9286,7 @@ export class App implements OnInit {
           }
         }
       }
-    } catch {}
+    } catch { }
     if (!latestMs) return 0;
     const elapsed = nowMs - latestMs;
     return elapsed >= 0 && elapsed < this.KIOSK_LOCAL_COOLDOWN_MS ? (this.KIOSK_LOCAL_COOLDOWN_MS - elapsed) : 0;
@@ -9543,9 +9543,9 @@ export class App implements OnInit {
           const step = pData.punchStep;
           const exactStepIso =
             step === 1 ? pData.record?.checkIn :
-            step === 2 ? pData.record?.lunchOut :
-            step === 3 ? pData.record?.lunchReturn :
-            pData.record?.checkOut;
+              step === 2 ? pData.record?.lunchOut :
+                step === 3 ? pData.record?.lunchReturn :
+                  pData.record?.checkOut;
           const exactDateObj = new Date(exactStepIso || pData.serverTime || Date.now());
           const exactLimaSec = exactDateObj.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'America/Lima' });
 
@@ -9613,7 +9613,7 @@ export class App implements OnInit {
     } catch (_) { }
   }
 
-    // ==================== MÉTODOS DE ENROLAMIENTO BIOMÉTRICO FACIAL ====================
+  // ==================== MÉTODOS DE ENROLAMIENTO BIOMÉTRICO FACIAL ====================
   openBiometricEnrollModal(emp: Employee): void {
     this.enrollingEmployee.set(emp);
     this.enrollPhotoPreview.set(emp.photoUrl || null);
@@ -9649,7 +9649,7 @@ export class App implements OnInit {
         const videoEl = document.getElementById('enrollCameraVideo') as HTMLVideoElement | null;
         if (videoEl) {
           videoEl.srcObject = stream;
-          videoEl.play().catch(() => {});
+          videoEl.play().catch(() => { });
         }
       }, 200);
     }).catch(err => {
@@ -9724,7 +9724,7 @@ export class App implements OnInit {
               this.playKioskSound('click');
               return;
             }
-          } catch {}
+          } catch { }
           this.enrollPhotoPreview.set(result);
           this.enrollQualityScore.set(97);
           this.playKioskSound('click');
@@ -10405,8 +10405,8 @@ export class App implements OnInit {
             const isSunday = dateObj.getDay() === 0;
 
             const isAbsence = !isSunday && (absenceMinutes >= 480 || (!checkIn && !checkOut));
-            const status = isSunday && (!checkIn && !checkOut) 
-              ? 'EXCUSED' 
+            const status = isSunday && (!checkIn && !checkOut)
+              ? 'EXCUSED'
               : (isAbsence ? 'ABSENT' : (lateMinutes > 0 ? 'LATE' : 'PRESENT'));
 
             // Cálculo de Horas Efectivas
@@ -11161,7 +11161,7 @@ export class App implements OnInit {
     const advDed = customList.find(c => c.code === '0701')?.amount || 0;
     const valeDed = customList.find(c => c.code === '0703' || (c.code === '0706' && (c.name.includes('VALE') || c.name.includes('CONSUMO'))))?.amount || 0;
     const pureOtherDed = customList.filter(c => c.category === 'DESCUENTO' && c.code !== '0704' && c.code !== '0705' && c.code !== '0701' && c.code !== '0703' && !(c.code === '0706' && (c.name.includes('VALE') || c.name.includes('CONSUMO'))))
-                                   .reduce((sum, c) => sum + (c.amount || 0), 0);
+      .reduce((sum, c) => sum + (c.amount || 0), 0);
 
     const payload = {
       basicSalary: Number(this.conceptBasicSalary()) || 0,
@@ -11475,7 +11475,7 @@ export class App implements OnInit {
 
     try {
       doc.title = printDocTitle;
-    } catch {}
+    } catch { }
 
     setTimeout(() => {
       try {
@@ -12538,7 +12538,7 @@ export class App implements OnInit {
 
     try {
       doc.title = printDocTitle;
-    } catch {}
+    } catch { }
 
     setTimeout(() => {
       try {
@@ -12554,18 +12554,18 @@ export class App implements OnInit {
   formatDateDMY(dateStr: string | undefined | null): string {
     if (!dateStr) return '';
     const clean = String(dateStr).trim();
-    if (/^\d{2}-\d{2}-\d{4}$/.test(clean)) return clean;
-    if (/^\d{2}\/\d{2}\/\d{4}$/.test(clean)) return clean.replace(/\//g, '-');
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(clean)) return clean;
+    if (/^\d{2}-\d{2}-\d{4}$/.test(clean)) return clean.replace(/-/g, '/');
     const match = clean.match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
     if (match) {
-      return `${match[3]}-${match[2]}-${match[1]}`;
+      return `${match[3]}/${match[2]}/${match[1]}`;
     }
     const d = new Date(clean);
     if (isNaN(d.getTime())) return clean;
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
-    return `${day}-${month}-${year}`;
+    return `${day}/${month}/${year}`;
   }
 
   generateSettlementDocumentHtml(s: EmployeeSettlement, customDocTitle?: string): string {
@@ -13384,7 +13384,7 @@ export class App implements OnInit {
       for (const det of details) {
         const rawDoc = String(det.employee?.documentType || '01').toUpperCase();
         const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '04' :
-                        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
+          (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
         const docNum = det.employee?.documentNumber || '';
 
         // Conceptos oficiales adicionales SUNAT (Tabla 22)
@@ -13516,7 +13516,7 @@ export class App implements OnInit {
       for (const emp of employees) {
         const rawDoc = String(emp.documentType || '01').toUpperCase();
         const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '04' :
-                        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
+          (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
         const docNum = emp.documentNumber || '';
         if (emp.basicSalary > 0) {
           content += `${docType}|${docNum}|0121|${emp.basicSalary.toFixed(2)}|${emp.basicSalary.toFixed(2)}|\r\n`;
@@ -13581,7 +13581,7 @@ export class App implements OnInit {
       for (const det of details) {
         const rawDoc = String(det.employee?.documentType || '01').toUpperCase();
         const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '04' :
-                        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
+          (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
         const docNum = det.employee?.documentNumber || '';
 
         // Horas ordinarias reales consolidadas
@@ -13607,7 +13607,7 @@ export class App implements OnInit {
       for (const emp of employees) {
         const rawDoc = String(emp.documentType || '01').toUpperCase();
         const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '04' :
-                        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
+          (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '07' : '01';
         const docNum = emp.documentNumber || '';
         const hours = 240;
         content += `${docType}|${docNum}|${hours}|0|0|0|\r\n`;
@@ -13669,7 +13669,7 @@ export class App implements OnInit {
       const cuspp = (emp?.cuspp || '').padEnd(12, ' ').slice(0, 12);
       const rawDoc = String(emp?.documentType || '01').toUpperCase();
       const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '1' :
-                      (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '2' : '0';
+        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '2' : '0';
       const docNum = emp?.documentNumber || '';
 
       // Extracción limpia y sin tildes de nombres según estándar AFPnet
@@ -14247,7 +14247,7 @@ export class App implements OnInit {
 
       const rawDoc = String(emp?.documentType || '01').toUpperCase();
       const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '3' :
-                      (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '4' : '1';
+        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '4' : '1';
       const docNum = emp?.documentNumber || '';
       const cleanName = (emp?.fullName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 40);
       const amount = det.netSalary.toFixed(2);
@@ -14320,7 +14320,7 @@ export class App implements OnInit {
 
       const rawDoc = String(emp?.documentType || '01').toUpperCase();
       const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? 'E' :
-                      (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? 'P' : 'D';
+        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? 'P' : 'D';
       const docNum = emp?.documentNumber || '';
       const cleanName = (emp?.fullName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 40);
       const amount = det.netSalary.toFixed(2);
@@ -14698,7 +14698,7 @@ export class App implements OnInit {
 
       const rawDoc = String(liveEmp?.documentType || '01').toUpperCase();
       const docType = (rawDoc === 'CARNET_EXTRANJERIA' || rawDoc === '04' || rawDoc === 'CE' || rawDoc === '1') ? '3' :
-                      (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '4' : '1';
+        (rawDoc === 'PASAPORTE' || rawDoc === '07' || rawDoc === '2') ? '4' : '1';
       const cleanName = (r.fullName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 40);
       const amount = r.netToPay.toFixed(2);
       content += `${accountType}|${targetAccount}|${docType}|${r.documentNumber}|${cleanName}|${amount}|S|\r\n`;
