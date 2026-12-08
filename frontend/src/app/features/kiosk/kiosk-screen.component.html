@@ -63,7 +63,7 @@
           <div class="flex items-center gap-1.5">
             <span class="text-amber-400 font-bold tracking-wider text-xs sm:text-base truncate uppercase">
               {{ host().kioskVerifiedTenant()?.tradeName || host().kioskVerifiedTenant()?.businessName || host().currentTenant()?.tradeName
-              || 'PÍhost().O RICO' }}
+              || 'PÍO RICO' }}
             </span>
             <span
               class="hidden sm:inline-block text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
@@ -78,8 +78,8 @@
           </div>
           <p class="hidden md:block text-[10px] text-slate-400 tracking-wider uppercase font-medium">
             {{ host().kioskVerifiedTenant()?.deviceName ? host().kioskVerifiedTenant()?.deviceName +
-            (host().kioskVerifiedTenant()?.hardwareSerial ? ' • host().S/host().N: ' + host().kioskVerifiedTenant()?.hardwareSerial : '') :
-            'Marcador Bioméhost().trico host().de Asistencia' }}
+            (host().kioskVerifiedTenant()?.hardwareSerial ? ' • S/N: ' + host().kioskVerifiedTenant()?.hardwareSerial : '') :
+            'Marcador Biométrico de Asistencia' }}
           </p>
         </div>
       </div>
@@ -185,12 +185,12 @@
           @for (b of host().upcomingEmployeeBirthdays(); track b.employee.id) {
           <div
             [class]="b.timing === 'TODAY'
-              ? 'inline-host().flex host().items-host().center host().gap-2 host().px-3 host().py-1 host().rounded-host().xl host().bg-host().slate-900/90 host().border host().border-host().rose-400/40 host().text-host().xs host().text-white'
-              : 'inline-host().flex host().items-host().center host().gap-2 host().px-3 host().py-1 host().rounded-host().xl host().bg-host().slate-900/75 host().border host().border-host().amber-400/30 host().text-host().xs host().text-host().slate-200'">
+              ? 'inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-900/90 border border-rose-400/40 text-xs text-white'
+              : 'inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-900/75 border border-amber-400/30 text-xs text-slate-200'">
             <span
               [class]="b.timing === 'TODAY'
-                ? 'px-1.5 host().py-0.5 host().rounded host().text-[10px] host().font-host().semibold host().uppercase host().bg-host().rose-500/25 host().text-host().rose-200'
-                : 'px-1.5 host().py-0.5 host().rounded host().text-[10px] host().font-host().semibold host().uppercase host().bg-host().amber-500/20 host().text-host().amber-200'">
+                ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-rose-500/25 text-rose-200'
+                : 'px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-amber-500/20 text-amber-200'">
               {{ b.timing === 'TODAY' ? 'Hoy' : 'Mañana' }} · {{ b.dateLabel }}
             </span>
             <span class="font-medium">{{ b.displayName }}</span>
@@ -289,9 +289,9 @@
               </label>
               <button type="button" (click)="host().toggleKioskAlphaMode()"
                 [class]="host().isKioskAlphaMode()
-                  ? 'px-2.5 host().py-0.5 host().rounded-host().full host().text-[10px] host().font-host().bold host().bg-host().sky-500/20 host().text-host().sky-300 host().border host().border-host().sky-400/50 host().transition host().cursor-pointer'
-                  : 'px-2.5 host().py-0.5 host().rounded-host().full host().text-[10px] host().font-host().semibold host().bg-host().slate-800/80 host().text-host().slate-300 host().hover:host().text-host().white host().border host().border-host().slate-700 host().transition host().cursor-pointer'">
-                {{ host().isKioskAlphaMode() ? 'Teclado Numérico' : 'Letras / host().Pasaporte (host().A-host().Z)' }}
+                  ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50 transition cursor-pointer'
+                  : 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/80 text-slate-300 hover:text-white border border-slate-700 transition cursor-pointer'">
+                {{ host().isKioskAlphaMode() ? 'Teclado Numérico' : 'Letras / Pasaporte (A-Z)' }}
               </button>
             </div>
             <div
@@ -361,8 +361,8 @@
           <button type="button" (click)="host().submitKioskPunch()"
             [disabled]="!host().canSubmitKioskPunch()"
             [class]="host().canSubmitKioskPunch()
-                ? 'mt-2.5 host().sm:host().mt-3 host().w-host().full host().py-3 host().sm:host().py-4 host().min-host().h-[50px] host().bg-host().gradient-host().to-host().r host().from-host().amber-500 host().to-host().amber-600 host().hover:host().from-host().amber-400 host().hover:host().to-host().amber-500 host().active:host().scale-98 host().text-host().slate-950 host().font-host().bold host().text-host().sm host().sm:host().text-host().lg host().rounded-host().xl host().sm:host().rounded-2xl host().shadow-host().xl host().shadow-host().amber-500/25 host().transition host().flex host().items-host().center host().justify-host().center host().gap-2.5 host().cursor-pointer'
-                : 'mt-2.5 host().sm:host().mt-3 host().w-host().full host().py-3 host().sm:host().py-4 host().min-host().h-[50px] host().bg-host().slate-800/60 host().text-host().slate-500 host().font-host().semibold host().text-host().sm host().sm:host().text-host().base host().rounded-host().xl host().sm:host().rounded-2xl host().border host().border-host().slate-800 host().cursor-host().not-host().allowed host().flex host().items-host().center host().justify-host().center host().gap-2'">
+                ? 'mt-2.5 sm:mt-3 w-full py-3 sm:py-4 min-h-[50px] bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 text-slate-950 font-bold text-sm sm:text-lg rounded-xl sm:rounded-2xl shadow-xl shadow-amber-500/25 transition flex items-center justify-center gap-2.5 cursor-pointer'
+                : 'mt-2.5 sm:mt-3 w-full py-3 sm:py-4 min-h-[50px] bg-slate-800/60 text-slate-500 font-semibold text-sm sm:text-base rounded-xl sm:rounded-2xl border border-slate-800 cursor-not-allowed flex items-center justify-center gap-2'">
             @if (host().isKioskPunching()) {
             <svg class="w-5 h-5 animate-spin text-slate-950" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

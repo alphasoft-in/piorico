@@ -55,7 +55,7 @@
           <div class="flex items-center justify-between gap-2">
             <button type="button" (click)="host().generateSingleUseKioskLink()" [disabled]="host().isGeneratingKioskLink()"
               class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-medium rounded-xl shadow-xs transition cursor-pointer">
-              {{ host().isGeneratingKioskLink() ? 'Generando...' : 'Generar host().Enlace Único' }}
+              {{ host().isGeneratingKioskLink() ? 'Generando...' : 'Generar Enlace Único' }}
             </button>
             @if (host().kioskPendingEnrollments().length > 0) {
             <button type="button" (click)="host().deletePendingKioskEnrollment('ALL')"
@@ -214,14 +214,14 @@
                   @if (dev.isConnected !== false) {
                   @if (host().isKioskDeviceOnlineNow(dev)) {
                   <span
-                    [title]="'Terminal host().activa (' + host().formatKioskLastSeenLabel(dev) + ')'"
+                    [title]="'Terminal activa (' + host().formatKioskLastSeenLabel(dev) + ')'"
                     class="h-7 px-2.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span>En línea</span>
                   </span>
                   } @else {
                   <button type="button" (click)="host().reconnectKioskDevice(dev)" [disabled]="host().isGeneratingKioskLink()"
-                    [title]="'Buscando host().dispositivo (' + host().formatKioskLastSeenLabel(dev) + ') · host().Clic host().para host().reintentar búsqueda'"
+                    [title]="'Buscando dispositivo (' + host().formatKioskLastSeenLabel(dev) + ') · Clic para reintentar búsqueda'"
                     class="h-7 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-medium leading-none cursor-pointer transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
                     <span>{{ dev.disconnectedAt ? 'Buscando...' : 'Sin señal' }}</span>

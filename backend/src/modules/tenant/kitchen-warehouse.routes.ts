@@ -7,6 +7,7 @@ import {
   computeStockStatus,
   getDailyControlWithWarehouse,
   getAllControlRecordsFromDb,
+  getLimaDateInfo,
 } from '../../lib/operations-db.js';
 import { getTenantId } from './tenant-context.js';
 
@@ -259,7 +260,7 @@ kitchenWarehouseRouter.get('/control/:category', requireModuleAccess('closing', 
     }
 
     const { category } = req.params;
-    const date = (req.query.date as string) || new Date().toISOString().split('T')[0];
+    const date = (req.query.date as string) || getLimaDateInfo().dateStr;
 
     const result = await getDailyControlWithWarehouse(tenantId, category, date);
     res.json({
@@ -285,7 +286,7 @@ kitchenWarehouseRouter.post('/control/:category/save', requireModuleAccess('clos
     }
 
     const { category } = req.params;
-    const { date = new Date().toISOString().split('T')[0], items, notes, supervisor } = req.body;
+    const { date = getLimaDateInfo().dateStr, items, notes, supervisor } = req.body;
     const cleanCat = category.toUpperCase();
     const targetDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 

@@ -560,7 +560,7 @@ router.get('/users', async (req: AuthRequest, res: Response): Promise<void> => {
 });
 
 // POST /api/v1/tenant/users - Crear nuevo usuario
-router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/users', requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const normalizedBody = {
       ...(req.body || {}),
@@ -676,7 +676,7 @@ router.post('/users', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 
 });
 
 // PUT /api/v1/tenant/users/:id - Actualizar usuario
-router.put('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/users/:id', requireRoles('SUPER_ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const normalizedBody = {
@@ -737,7 +737,7 @@ router.put('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN
 });
 
 // PATCH /api/v1/tenant/users/:id/toggle-status - Alternar estado activo/inactivo
-router.patch('/users/:id/toggle-status', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch('/users/:id/toggle-status', requireRoles('SUPER_ADMIN', 'TENANT_ADMIN'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     if (id === req.user?.id) {
@@ -774,7 +774,7 @@ router.patch('/users/:id/toggle-status', authenticate, requireRoles('SUPER_ADMIN
 });
 
 // DELETE /api/v1/tenant/users/:id - Eliminar usuario
-router.delete('/users/:id', authenticate, requireRoles('SUPER_ADMIN', 'TENANT_ADMIN'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/users/:id', requireRoles('SUPER_ADMIN', 'TENANT_ADMIN'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     if (id === req.user?.id) {

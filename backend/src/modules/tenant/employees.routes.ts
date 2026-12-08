@@ -4,6 +4,7 @@ import { prisma } from '../../lib/prisma.js';
 import { AuthRequest } from '../../middleware/auth.js';
 import { SettlementService } from './settlement.service.js';
 import { BenefitsService } from './benefits.service.js';
+import { getLimaDateInfo } from '../../lib/operations-db.js';
 import {
   getUserModulePermission,
   requireModuleAccess,
@@ -752,7 +753,7 @@ employeesRouter.get('/employees/:id/settlement', requireModuleAccess('payroll', 
 
     const tDate = terminationDate
       ? String(terminationDate)
-      : (emp.terminationDate ? new Date(emp.terminationDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+      : (emp.terminationDate ? new Date(emp.terminationDate).toISOString().slice(0, 10) : getLimaDateInfo().dateStr);
 
     const tReason = terminationReason
       ? String(terminationReason)
@@ -843,7 +844,7 @@ employeesRouter.post('/employees/:id/settlement', requireModuleAccess('payroll',
 
     const tDate = terminationDate
       ? String(terminationDate)
-      : (emp.terminationDate ? new Date(emp.terminationDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+      : (emp.terminationDate ? new Date(emp.terminationDate).toISOString().slice(0, 10) : getLimaDateInfo().dateStr);
 
     const tReason = terminationReason
       ? String(terminationReason)

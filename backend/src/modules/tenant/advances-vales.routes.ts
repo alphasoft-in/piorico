@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { AuthRequest } from '../../middleware/auth.js';
 import { requireModuleAccess } from '../../lib/system-config.js';
+import { getLimaDateInfo } from '../../lib/operations-db.js';
 import { getTenantId } from './tenant-context.js';
 
 export const advancesValesRouter = Router();
@@ -92,7 +93,7 @@ advancesValesRouter.post('/advances', requireModuleAccess('advances_vales', 'TOT
       code: advanceCode,
       employeeId,
       amount: Number(amount),
-      date: new Date(date || new Date().toISOString().split('T')[0]),
+      date: new Date(date || getLimaDateInfo().dateStr),
       reason: reason || 'Adelanto de Sueldo',
       paymentMethod: paymentMethod || 'TRANSFERENCIA',
       bankName: paymentMethod === 'TRANSFERENCIA' ? (bankName || 'BCP') : null,
@@ -272,7 +273,7 @@ advancesValesRouter.post('/vales', requireModuleAccess('advances_vales', 'TOTAL'
       beneficiaryDescription: !hasEmployee ? (beneficiaryDescription || '') : null,
       isDeductibleFromLiquidation: isDeductibleFromLiquidation !== undefined ? Boolean(isDeductibleFromLiquidation) : true,
       amount: Number(amount),
-      date: new Date(date || new Date().toISOString().split('T')[0]),
+      date: new Date(date || getLimaDateInfo().dateStr),
       reason: reason || 'Consumo autorizado',
       authorizedBy: authorizedBy || req.user?.fullName || 'Administración',
       notes: notes || '',

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../../lib/prisma.js';
+import { getLimaDateInfo } from '../../lib/operations-db.js';
 
 export interface SettlementEmployee {
   id: string;
@@ -292,7 +293,7 @@ export class SettlementService {
     const { tenant, employee, terminationDate, terminationReason, notes } = params;
 
     const hire = this.parseUtcDateOnly(employee.hireDate, '2026-01-01');
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getLimaDateInfo().dateStr;
     const term = this.parseUtcDateOnly(terminationDate, todayIso);
 
     // Validar coherencia de fechas
@@ -621,7 +622,7 @@ export class SettlementService {
       if (existing) return existing;
     }
 
-    const tDate = customParams?.terminationDate || employee.terminationDate || new Date().toISOString().slice(0, 10);
+    const tDate = customParams?.terminationDate || employee.terminationDate || getLimaDateInfo().dateStr;
     const tReason = customParams?.terminationReason || employee.terminationReason || '01 - Renuncia Voluntaria';
 
     return this.calculateSettlement({
