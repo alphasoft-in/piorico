@@ -46,8 +46,6 @@ import { PayrollTabComponent } from './features/payroll/payroll-tab.component';
 import { PayrollModalsComponent } from './features/payroll/payroll-modals.component';
 import { AdvancesValesTabComponent } from './features/advances-vales/advances-vales-tab.component';
 import { AdvancesValesModalsComponent } from './features/advances-vales/advances-vales-modals.component';
-import { SuperadminTabsComponent } from './features/superadmin/superadmin-tabs.component';
-import { SuperadminModalsComponent } from './features/superadmin/superadmin-modals.component';
 import { EmployeesTabComponent } from './features/employees/employees-tab.component';
 import { EmployeesModalsComponent } from './features/employees/employees-modals.component';
 import { AttendanceTabComponent } from './features/attendance/attendance-tab.component';
@@ -58,7 +56,7 @@ import { UserModalComponent } from './features/settings/user-modal.component';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, KioskScreenComponent, KioskProvisionModalComponent, WarehouseTabComponent, WarehouseModalsComponent, DailyControlTabComponent, DailyControlModalComponent, PayrollTabComponent, PayrollModalsComponent, AdvancesValesTabComponent, AdvancesValesModalsComponent, SuperadminTabsComponent, SuperadminModalsComponent, EmployeesTabComponent, EmployeesModalsComponent, AttendanceTabComponent, AttendanceModalsComponent, SettingsUsersTabComponent, UserModalComponent],
+  imports: [CommonModule, FormsModule, KioskScreenComponent, KioskProvisionModalComponent, WarehouseTabComponent, WarehouseModalsComponent, DailyControlTabComponent, DailyControlModalComponent, PayrollTabComponent, PayrollModalsComponent, AdvancesValesTabComponent, AdvancesValesModalsComponent, EmployeesTabComponent, EmployeesModalsComponent, AttendanceTabComponent, AttendanceModalsComponent, SettingsUsersTabComponent, UserModalComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
