@@ -544,8 +544,6 @@ export class App implements OnInit {
   auditFilterTo = signal<string>('');
   auditFilterQuery = signal<string>('');
 
-  superadminAuditLogs = signal<any[]>([]);
-  isLoadingSuperadminAudit = signal<boolean>(false);
   isAttendanceCorrectModalOpen = signal<boolean>(false);
   correctingAttendanceRecord = signal<any | null>(null);
   corrCheckIn = signal<string>('');
@@ -7729,21 +7727,6 @@ export class App implements OnInit {
     this.auditFilterTo.set('');
     this.auditFilterQuery.set('');
     this.loadTenantAuditLogs();
-  }
-
-  loadSuperadminAuditLogs(): void {
-    this.isLoadingSuperadminAudit.set(true);
-    this.tenantsService.getAuditLogs({ limit: 200 }).subscribe({
-      next: (res) => {
-        this.isLoadingSuperadminAudit.set(false);
-        if (res.success && res.data) {
-          this.superadminAuditLogs.set(res.data.logs || []);
-        }
-      },
-      error: () => {
-        this.isLoadingSuperadminAudit.set(false);
-      },
-    });
   }
 
   formatAuditSummary(log: any): string {

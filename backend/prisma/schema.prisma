@@ -125,6 +125,7 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
   @@index([userId])
   @@index([action])
   @@index([createdAt])
@@ -229,6 +230,7 @@ model Employee {
 
   @@unique([tenantId, documentNumber])
   @@index([tenantId])
+  @@index([tenantId, status])
   @@index([documentNumber])
   @@index([status])
 }
@@ -359,6 +361,7 @@ model AttendanceRecord {
 
   @@unique([employeeId, date])
   @@index([tenantId])
+  @@index([tenantId, date])
   @@index([date])
   @@index([shiftId])
 }
@@ -393,6 +396,7 @@ model SalaryAdvance {
 
   @@unique([tenantId, code])
   @@index([tenantId])
+  @@index([tenantId, status])
   @@index([employeeId])
   @@index([status])
   @@index([date])
@@ -436,6 +440,7 @@ model Vale {
 
   @@unique([tenantId, code])
   @@index([tenantId])
+  @@index([tenantId, status])
   @@index([employeeId])
   @@index([status])
   @@index([date])

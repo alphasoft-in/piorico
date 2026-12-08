@@ -6,7 +6,6 @@ import { fileURLToPath } from 'url';
 import { config } from './config/index.js';
 import { prisma } from './lib/prisma.js';
 import authRouter from './modules/auth/auth.controller.js';
-import superadminRouter from './modules/superadmin/tenants.controller.js';
 import legalParamsRouter from './modules/superadmin/legal-parameters.controller.js';
 import sunatRouter from './modules/sunat/sunat.controller.js';
 import tenantRouter from './modules/tenant/tenant.controller.js';
@@ -78,9 +77,8 @@ app.get('/health', async (_req, res) => {
   });
 });
 
-// Registro de Rutas API
+// Registro de Rutas API (Sistema exclusivo Pío Rico)
 app.use('/api/v1/auth', authRouter);
-app.use('/api/v1/superadmin', superadminRouter);
 app.use('/api/v1/legal-parameters', legalParamsRouter);
 app.use('/api/v1/sunat', sunatRouter);
 app.use('/api/v1/tenant', tenantRouter);
