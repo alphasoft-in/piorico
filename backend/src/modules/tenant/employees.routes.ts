@@ -988,3 +988,75 @@ employeesRouter.post('/employees/:id/reactivate', requireModuleAccess('directory
     res.status(500).json({ success: false, message: error.message || 'Error al reactivar colaborador.' });
   }
 });
+
+// DELETE /api/v1/tenant/employees/:id (Eliminar colaborador registrado por error — bloqueado si ya tiene boletas de planilla)
+employeesRouter.delete('/employees/:id', requireModuleAccess('directory', 'TOTAL'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    if (!tenantId) {
+      res.status(400).json({ success: false, message: 'Se requiere X-Tenant-Id.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const existing = await prisma.employee.findFirst({
+      where: { id, tenantId },
+    });
+
+    if (!existing) {
+      res.status(404).json({ success: false, message: 'Colaborador no encontrado.' });
+      return;
+    }
+
+    const payrollCount = await prisma.payrollDetail.count({
+      where: { employeeId: id },
+    });
+    if (payrollCount > 0) {
+      res.status(409).json({
+        success: false,
+        message: `No se puede eliminar definitivamente a ${existing.fullName} porque ya tiene ${payrollCount} boleta(s) de planilla registradas. Usa "Dar de Baja (Cese)" para conservar el historial SUNAFIL.`,
+      });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.updateMany({
+        where: { tenantId, employeeId: id },
+        data: { employeeId: null, isActive: false },
+      });
+      await tx.employeeBiometric.deleteMany({ where: { employeeId: id } });
+      await tx.employeeShift.deleteMany({ where: { tenantId, employeeId: id } });
+      await tx.attendanceRecord.deleteMany({ where: { tenantId, employeeId: id } });
+      await tx.salaryAdvance.deleteMany({ where: { tenantId, employeeId: id } });
+      await tx.vale.deleteMany({ where: { tenantId, employeeId: id } });
+      await tx.legalParameter.deleteMany({
+        where: { category: 'SETTLEMENT_RECORD', parameterKey: `SETTLEMENT_${tenantId}_${id}` },
+      });
+      await tx.employee.delete({ where: { id } });
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: req.user?.id,
+        userEmail: req.user?.email || 'system',
+        userRole: req.user?.role || 'SYSTEM',
+        action: 'EMPLOYEE_DELETE',
+        resource: 'EMPLOYEES',
+        details: JSON.stringify({
+          employeeId: existing.id,
+          documentNumber: existing.documentNumber,
+          fullName: existing.fullName,
+        }),
+      },
+    }).catch(() => {});
+
+    res.json({
+      success: true,
+      message: `Colaborador ${existing.fullName} eliminado definitivamente del registro.`,
+    });
+  } catch (error: any) {
+    console.error('Error al eliminar colaborador:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error al eliminar colaborador.' });
+  }
+});

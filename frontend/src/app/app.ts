@@ -12931,6 +12931,31 @@ export class App implements OnInit {
     });
   }
 
+  async onDeleteEmployee(emp: Employee): Promise<void> {
+    const tenant = this.currentTenant();
+    if (!tenant) return;
+
+    const confirmed = await this.alertService.confirm({
+      title: '¿Eliminar Colaborador Registrado por Error?',
+      text: `Esta acción eliminará permanentemente a ${emp.fullName} (Doc. ${emp.documentNumber}) junto con su biometría y marcaciones. Solo está permitido si no tiene boletas de planilla emitidas.`,
+      confirmButtonText: 'Sí, eliminar definitivamente',
+      isDestructive: true,
+      icon: 'warning'
+    });
+    if (!confirmed) return;
+
+    this.tenantPanelService.deleteEmployee(tenant.id, emp.id).subscribe({
+      next: (res) => {
+        this.alertService.success('Registro Eliminado', res.message || `${emp.fullName} fue eliminado del directorio.`);
+        this.loadTenantData(tenant.id);
+      },
+      error: (err) => {
+        const msg = err.error?.message || 'No se pudo eliminar el colaborador.';
+        this.alertService.error('No se pudo eliminar', msg);
+      }
+    });
+  }
+
   normalizeDocumentTypeCode(raw?: string | null): '01' | '04' | '07' {
     const val = String(raw || '').trim().toUpperCase();
     if (val === '04' || val === 'CE' || val === 'CARNET_EXTRANJERIA' || val === 'CARNE_EXTRANJERIA') return '04';

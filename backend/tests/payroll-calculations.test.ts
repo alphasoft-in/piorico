@@ -183,4 +183,28 @@ test('SettlementService.calculateSettlement cumple D.S. 005-2002-TR (mes calenda
   assert.equal(veteran.cts.computableRemuneration, 2100);
   assert.equal(veteran.gratification.monthsComputed, 2); // Julio y Agosto completos
   assert.equal(veteran.vacations.pensionRate, 0.13);
+
+  // 4) Colaborador con menos de 1 mes de servicios (07/12/2026 -> 08/12/2026 = 2 días): CTS, Vacaciones y Grati truncas = 0; días pendientes = 2 (S/ 41 * 2 = S/ 82)
+  const twoDays = SettlementService.calculateSettlement({
+    tenant,
+    employee: {
+      id: 'e3',
+      fullName: 'COLABORADOR DOS DIAS',
+      documentNumber: '71415150',
+      hireDate: '2026-12-07',
+      basicSalary: 1230,
+      hasFamilyAllowance: false,
+      regime: 'DL_728',
+      pensionSystem: 'ONP',
+      healthSystem: 'ESSALUD',
+    },
+    terminationDate: '2026-12-08',
+    terminationReason: '01 - Renuncia Voluntaria',
+    rmv: 1230,
+  });
+  assert.equal(twoDays.cts.netAmount, 0);
+  assert.equal(twoDays.vacations.netAmount, 0);
+  assert.equal(twoDays.gratification.totalGratificationWithBonus, 0);
+  assert.equal(twoDays.pendingSalary.daysWorked, 2);
+  assert.equal(twoDays.pendingSalary.grossAmount, 82);
 });

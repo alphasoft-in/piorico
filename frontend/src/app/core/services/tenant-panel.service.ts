@@ -1259,6 +1259,12 @@ export class TenantPanelService {
     });
   }
 
+  deleteEmployee(tenantId: string, id: string): Observable<{ success: boolean; message: string }> {
+    return this.http.delete<{ success: boolean; message: string }>(`${this.apiUrl}/employees/${id}`, {
+      headers: this.getHeaders(tenantId),
+    });
+  }
+
   getPayrollPeriods(tenantId: string): Observable<{ success: boolean; data: PayrollPeriod[] }> {
     return this.http.get<{ success: boolean; data: PayrollPeriod[] }>(`${this.apiUrl}/payroll/periods`, {
       headers: this.getHeaders(tenantId),

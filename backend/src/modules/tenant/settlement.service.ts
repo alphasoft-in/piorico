@@ -318,6 +318,8 @@ export class SettlementService {
     }
 
     const formattedService = `${years > 0 ? years + (years === 1 ? ' año, ' : ' años, ') : ''}${months} ${months === 1 ? 'mes' : 'meses'} y ${days} ${days === 1 ? 'día' : 'días'}`;
+    // Requisito legal mínimo de 1 mes completo de servicios para devengar CTS trunca (Art. 2 D. Leg. 650) y Vacaciones truncas (Art. 22 D. Leg. 713)
+    const hasMinimumOneMonthService = years > 0 || months >= 1;
 
     // 2. Remuneración Computable (cruzada con parámetros legales vigentes + conceptos remunerativos fijos)
     const rmv = Number(params.rmv) || 1230.0;
@@ -395,7 +397,7 @@ export class SettlementService {
     let ctsMonths = 0;
     let ctsDays = 0;
 
-    if (safeTerm.getTime() >= effectiveCtsStart.getTime()) {
+    if (hasMinimumOneMonthService && safeTerm.getTime() >= effectiveCtsStart.getTime()) {
       ctsMonths = (termYear - effectiveCtsStart.getUTCFullYear()) * 12 + (termMonth - effectiveCtsStart.getUTCMonth());
       ctsDays = termDay - effectiveCtsStart.getUTCDate() + 1;
       if (ctsDays < 0) {
@@ -463,7 +465,7 @@ export class SettlementService {
 
     let vacMonths = 0;
     let vacDays = 0;
-    if (safeTerm.getTime() >= effectiveVacStart.getTime()) {
+    if (hasMinimumOneMonthService && safeTerm.getTime() >= effectiveVacStart.getTime()) {
       vacMonths = (termYear - effectiveVacStart.getUTCFullYear()) * 12 + (termMonth - effectiveVacStart.getUTCMonth());
       vacDays = termDay - effectiveVacStart.getUTCDate() + 1;
       if (vacDays < 0) {
@@ -519,10 +521,15 @@ export class SettlementService {
     const vacPensionDeduction = Math.round(rawVacGross * pensionRate * 100) / 100;
     const vacNetAmount = Math.round((rawVacGross - vacPensionDeduction) * 100) / 100;
 
-    // 6. Días Laborados Pendientes de Pago en el Mes de Cese
+    // 6. Días Laborados Pendientes de Pago en el Mes de Cese (acotados desde la fecha de ingreso si ingresó en el mismo mes)
+    const termMonthStart = new Date(Date.UTC(termYear, termMonth, 1));
+    const effectivePendingStart = hire.getTime() > termMonthStart.getTime() ? hire : termMonthStart;
+    const defaultPendingDays = safeTerm.getTime() >= effectivePendingStart.getTime()
+      ? Math.min(30, termDay - effectivePendingStart.getUTCDate() + 1)
+      : 0;
     const pendingDays = params.pendingDaysWorked !== undefined
       ? params.pendingDaysWorked
-      : Math.min(termDay, 30);
+      : defaultPendingDays;
     const pendingDailyRate = Math.round((principalMonthly / 30) * 100) / 100;
     const pendingGrossAmount = Math.round(pendingDailyRate * pendingDays * 100) / 100;
     const pendingPensionDeduction = Math.round(pendingGrossAmount * pensionRate * 100) / 100;
