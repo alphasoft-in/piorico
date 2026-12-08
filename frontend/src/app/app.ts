@@ -2202,7 +2202,7 @@ export class App implements OnInit {
     ],
     cocina: [
       'POLLO/CHICHARRON',
-      'POLLO/CHICHARRON O',
+      'POLLO/CHICHARRON OF',
       '1/2 CHICHARRON',
       '1/4 CHICHARRON',
       'MOSTRITO CRISPY',
@@ -2244,6 +2244,30 @@ export class App implements OnInit {
     if (tab === 'cocina') return this.controlCatalogs.cocina;
     if (tab === 'bar') return this.controlCatalogs.bar;
     return this.controlCatalogs.parrillas;
+  });
+
+  roundControlQty(val: unknown): number {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 0;
+    return Math.round(n * 100) / 100;
+  }
+
+  getControlUnitLabel(productName?: string | null): string {
+    const n = String(productName || '').trim().toUpperCase();
+    if (!n) return 'unid.';
+    if (n.includes('BOLSA')) return 'bolsas';
+    if (n.includes('LITRO')) return 'L';
+    if (n.includes('JARRA')) return 'jarras';
+    if (n.includes('VASO')) return 'vasos';
+    if (n.includes('PORCION') || n.includes('PARRILLA')) return 'porc.';
+    return 'unid.';
+  }
+
+  modalProductUnit = computed<string>(() => {
+    const name = this.modalProductName() === 'OTRO'
+      ? this.modalCustomProductName()
+      : this.modalProductName();
+    return this.getControlUnitLabel(name);
   });
 
   // Registros de control operativos reales
@@ -2539,17 +2563,26 @@ export class App implements OnInit {
     }
   }
 
+  private modalFinalStockManualOverride = false;
+
   onPhysicalLossChange(val: number): void {
-    const loss = Math.max(0, Number(val) || 0);
+    const loss = Math.max(0, this.roundControlQty(val));
     this.modalPhysicalLoss.set(loss);
-    const expected = Math.max(0, this.modalTotalStock() - this.modalTotalSales());
-    this.modalFinalStock.set(Math.max(0, expected - loss));
+    this.modalFinalStockManualOverride = false;
+    const expected = Math.max(0, this.roundControlQty(this.modalTotalStock() - this.modalTotalSales()));
+    this.modalFinalStock.set(Math.max(0, this.roundControlQty(expected - loss)));
   }
 
-  modalTotalStock = computed(() => (Number(this.modalInitialStock()) || 0) + (Number(this.modalProduction()) || 0));
-  modalRealConsumption = computed(() => Math.max(0, this.modalTotalStock() - (Number(this.modalFinalStock()) || 0)));
-  modalTotalSales = computed(() => (Number(this.modalSalesStore()) || 0) + (Number(this.modalSalesDelivery()) || 0));
-  modalDifference = computed(() => this.modalRealConsumption() - this.modalTotalSales());
+  onFinalStockManualInput(val: number): void {
+    const parsed = Math.max(0, this.roundControlQty(val));
+    this.modalFinalStockManualOverride = true;
+    this.modalFinalStock.set(parsed);
+  }
+
+  modalTotalStock = computed(() => this.roundControlQty((Number(this.modalInitialStock()) || 0) + (Number(this.modalProduction()) || 0)));
+  modalRealConsumption = computed(() => Math.max(0, this.roundControlQty(this.modalTotalStock() - (Number(this.modalFinalStock()) || 0))));
+  modalTotalSales = computed(() => this.roundControlQty((Number(this.modalSalesStore()) || 0) + (Number(this.modalSalesDelivery()) || 0)));
+  modalDifference = computed(() => this.roundControlQty(this.modalRealConsumption() - this.modalTotalSales()));
 
   // Información del saldo del turno anterior cargado automáticamente
   previousShiftInfo = signal<{ stock: number; shift: 'DAY' | 'NIGHT'; date: string; productName: string } | null>(null);
@@ -2651,7 +2684,8 @@ export class App implements OnInit {
     if (info) {
       this.modalInitialStock.set(info.stock);
       this.recalculateModalFinalStock();
-      this.showToast(`Saldo inicial cargado: ${info.stock} porc. (${info.shift === 'DAY' ? 'Turno Día' : 'Turno Noche'}, ${info.date}).`);
+      const unit = this.getControlUnitLabel(info.productName);
+      this.showToast(`Saldo inicial cargado: ${info.stock} ${unit} (${info.shift === 'DAY' ? 'Turno Día' : 'Turno Noche'}, ${info.date}).`);
     }
   }
 
@@ -2702,11 +2736,13 @@ export class App implements OnInit {
       return;
     }
     this.modalShift.set(shift);
+    this.modalFinalStockManualOverride = false;
     this.loadPreviousShiftForModal(true);
   }
 
   onModalProductChange(product: string): void {
     this.modalProductName.set(product);
+    this.modalFinalStockManualOverride = false;
     const tab = this.controlTab();
     const name = (product === 'OTRO' ? this.modalCustomProductName() : product).trim().toUpperCase();
 
@@ -2739,10 +2775,11 @@ export class App implements OnInit {
   }
 
   recalculateModalFinalStock(): void {
-    const totalDisp = (Number(this.modalInitialStock()) || 0) + (Number(this.modalProduction()) || 0);
-    const totalSales = (Number(this.modalSalesStore()) || 0) + (Number(this.modalSalesDelivery()) || 0);
-    const loss = Number(this.modalPhysicalLoss()) || 0;
-    const expectedFinal = Math.max(0, totalDisp - totalSales - loss);
+    if (this.modalFinalStockManualOverride) return;
+    const totalDisp = this.roundControlQty((Number(this.modalInitialStock()) || 0) + (Number(this.modalProduction()) || 0));
+    const totalSales = this.roundControlQty((Number(this.modalSalesStore()) || 0) + (Number(this.modalSalesDelivery()) || 0));
+    const loss = this.roundControlQty(Number(this.modalPhysicalLoss()) || 0);
+    const expectedFinal = Math.max(0, this.roundControlQty(totalDisp - totalSales - loss));
     this.modalFinalStock.set(expectedFinal);
   }
 
@@ -2788,6 +2825,7 @@ export class App implements OnInit {
     this.modalProduction.set(0);
     this.modalFinalStock.set(0);
     this.modalPhysicalLoss.set(0);
+    this.modalFinalStockManualOverride = false;
     this.modalSalesStore.set(0);
     this.modalSalesDelivery.set(0);
     this.modalSalesAmount.set(0);
@@ -2828,14 +2866,17 @@ export class App implements OnInit {
 
     // Si el registro tenía S. Final en 0 pero sí había disponibilidad y ventas (merma falsa por no restar),
     // corregir automáticamente al saldo restante real: Total Disp - Total Ventas
-    const totalDisp = record.initialStock + record.production;
-    const totalSales = record.salesStore + record.salesDelivery;
+    const totalDisp = this.roundControlQty(record.initialStock + record.production);
+    const totalSales = this.roundControlQty(record.salesStore + record.salesDelivery);
     if (record.finalStock === 0 && (totalDisp - totalSales > 0)) {
-      this.modalFinalStock.set(Math.max(0, totalDisp - totalSales));
+      this.modalFinalStock.set(Math.max(0, this.roundControlQty(totalDisp - totalSales)));
       this.modalPhysicalLoss.set(0);
+      this.modalFinalStockManualOverride = false;
     } else {
       this.modalFinalStock.set(record.finalStock);
       this.modalPhysicalLoss.set(Number(record.physicalLoss ?? Math.max(0, record.difference || 0)) || 0);
+      const autoExpected = Math.max(0, this.roundControlQty(totalDisp - totalSales - (Number(record.physicalLoss) || 0)));
+      this.modalFinalStockManualOverride = Math.abs(record.finalStock - autoExpected) > 0.001;
     }
 
     this.modalSalesStore.set(record.salesStore);

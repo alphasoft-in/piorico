@@ -7443,7 +7443,7 @@
                   </svg>
                 </div>
                 <div class="text-base font-medium text-slate-800 mt-0.5">
-                  {{ controlTotals().fullDaySales }} <span class="text-[10px] font-normal text-slate-400">porc.</span>
+                  {{ controlTotals().fullDaySales }} <span class="text-[10px] font-normal text-slate-400">unid.</span>
                 </div>
                 <span class="text-[10px] text-slate-400 font-normal mt-0.5 block truncate">
                   Día: {{ controlTotals().dayTotalReal }} | Noche: {{ controlTotals().nightTotalReal }}
@@ -7466,7 +7466,7 @@
                 </div>
                 <div class="text-base font-medium text-slate-800 mt-0.5">
                   {{ controlTotals().totalProduction }} <span
-                    class="text-[10px] font-normal text-slate-400">porc.</span>
+                    class="text-[10px] font-normal text-slate-400">unid.</span>
                 </div>
                 <span class="text-[10px] text-slate-400 font-normal mt-0.5 block truncate">
                   Ingresos de mercadería en el día
@@ -7511,7 +7511,7 @@
                 <div class="text-base font-medium mt-0.5"
                   [class]="controlTotals().fullDayDifference === 0 ? 'text-slate-700' : 'text-amber-800'">
                   {{ controlTotals().fullDayDifference > 0 ? '-' + controlTotals().fullDayDifference : '0' }} <span
-                    class="text-[10px] font-normal text-slate-400">porc.</span>
+                    class="text-[10px] font-normal text-slate-400">unid.</span>
                 </div>
                 <span class="text-[10px] font-normal mt-0.5 block truncate"
                   [class]="controlTotals().fullDayDifference === 0 ? 'text-slate-400' : 'text-amber-700'">
@@ -7616,8 +7616,8 @@
                         title="Llegada / Producción">LLEGADAS</th>
                       <th class="py-2 px-2 text-center min-w-[65px] text-slate-700 font-medium bg-slate-100/60"
                         title="Total Disponible = Saldo Inicial + Llegadas">TOTAL DISP.</th>
-                      <th class="py-2 px-2.5 text-center min-w-[90px] text-blue-900 font-medium bg-blue-50/60"
-                        title="Ventas Tienda + Delivery (Consumo Real)">VENTAS (CONSUMO)</th>
+                      <th class="py-2 px-2.5 text-center min-w-[95px] text-blue-900 font-medium bg-blue-50/60"
+                        title="Consumo Real (Total - S/FIN) y Ventas (Salón + Delivery)">C/ REAL · VENTAS</th>
                       <th class="py-2 px-2 text-center min-w-[60px] text-emerald-900 font-semibold bg-emerald-50/60"
                         title="Saldo Final en Stock">S. FINAL</th>
                       <th class="py-2 px-3 text-center w-24 text-slate-500 font-normal uppercase tracking-wider">
@@ -7671,9 +7671,14 @@
                       <td class="py-2 px-2 text-center font-mono text-[11px] font-medium text-slate-900 bg-slate-50/70"
                         title="Total Disponible">{{ r.totalStock }}</td>
 
-                      <!-- Ventas (Consumo) -->
+                      <!-- Consumo Real (C/ REAL) y Ventas -->
                       <td class="py-2 px-2.5 text-center font-mono text-[11px] bg-blue-50/20 font-bold text-slate-800">
-                        {{ r.totalSales }} porc.
+                        <div>{{ r.realConsumption }} {{ getControlUnitLabel(r.productName) }}</div>
+                        @if (r.totalSales !== r.realConsumption) {
+                        <div class="text-[10px] font-normal text-slate-500">
+                          Ventas: {{ r.totalSales }} {{ getControlUnitLabel(r.productName) }}
+                        </div>
+                        }
                       </td>
 
                       <!-- Saldo Final (S/FIN) -->
@@ -7721,7 +7726,7 @@
                         TOTALES {{ controlTab().toUpperCase() }} ({{ currentControlRecords().length }} REGISTROS)
                       </td>
                       <td class="py-2.5 px-2.5 text-center font-mono font-bold bg-blue-50/80 text-blue-950">
-                        {{ controlTotals().fullDaySales }} porc.
+                        {{ controlTotals().fullDaySales }} unid.
                       </td>
                       <td class="py-2.5 px-2 text-center font-mono text-slate-400 font-normal">—</td>
                       <td class="py-2.5 px-3 text-center"></td>
@@ -7794,7 +7799,7 @@
                     <div
                       class="text-[10px] font-medium text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
                       <span>Desglose de Despachos</span>
-                      <span class="text-blue-600 font-bold font-mono">{{ activeRec.totalSales }} porc.</span>
+                      <span class="text-blue-600 font-bold font-mono">{{ activeRec.totalSales }} {{ getControlUnitLabel(activeRec.productName) }}</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2 text-[11px] pt-1">
                       <div
@@ -7823,7 +7828,7 @@
                     </div>
                     <span class="font-mono font-bold text-[11px]"
                       [class]="activeRec.difference > 0 ? 'text-amber-700' : 'text-slate-500'">
-                      {{ activeRec.difference > 0 ? '-' + activeRec.difference + ' porc.' : '0 porc. (Sin pérdidas)' }}
+                      {{ activeRec.difference > 0 ? '-' + activeRec.difference + ' ' + getControlUnitLabel(activeRec.productName) : '0 ' + getControlUnitLabel(activeRec.productName) + ' (Sin pérdidas)' }}
                     </span>
                   </div>
 
@@ -7971,17 +7976,17 @@
                   <div class="space-y-1 text-xs text-slate-700">
                     <div class="flex justify-between">
                       <span>Llegadas / Producción:</span>
-                      <span class="font-bold">{{ controlSummaryByCategory().parrillas.totalProduction }} porc.</span>
+                      <span class="font-bold">{{ controlSummaryByCategory().parrillas.totalProduction }} unid.</span>
                     </div>
                     <div class="flex justify-between">
                       <span>Consumo Real Total:</span>
                       <span class="font-bold text-slate-900">{{ controlSummaryByCategory().parrillas.fullDayReal }}
-                        porc.</span>
+                        unid.</span>
                     </div>
                     <div class="flex justify-between">
                       <span>Ventas Tienda + Deliv:</span>
                       <span class="font-bold text-slate-900">{{ controlSummaryByCategory().parrillas.fullDaySales }}
-                        porc.</span>
+                        unid.</span>
                     </div>
                     <div
                       class="flex justify-between pt-2 border-t border-orange-200 text-xs font-medium text-slate-800">
@@ -7989,8 +7994,8 @@
                       <span
                         [class]="controlSummaryByCategory().parrillas.fullDayDifference > 0 ? 'text-amber-800 font-bold' : 'text-slate-500'">
                         {{ controlSummaryByCategory().parrillas.fullDayDifference > 0 ? '-' +
-                        controlSummaryByCategory().parrillas.fullDayDifference + ' porc.' :
-                        '0 porc.' }}
+                        controlSummaryByCategory().parrillas.fullDayDifference + ' unid.' :
+                        '0 unid.' }}
                       </span>
                     </div>
                   </div>
@@ -8007,25 +8012,25 @@
                   <div class="space-y-1 text-xs text-slate-700">
                     <div class="flex justify-between">
                       <span>Llegadas / Producción:</span>
-                      <span class="font-bold">{{ controlSummaryByCategory().cocina.totalProduction }} porc.</span>
+                      <span class="font-bold">{{ controlSummaryByCategory().cocina.totalProduction }} unid.</span>
                     </div>
                     <div class="flex justify-between">
                       <span>Consumo Real Total:</span>
                       <span class="font-bold text-slate-900">{{ controlSummaryByCategory().cocina.fullDayReal }}
-                        porc.</span>
+                        unid.</span>
                     </div>
                     <div class="flex justify-between">
                       <span>Ventas Tienda + Deliv:</span>
                       <span class="font-bold text-slate-900">{{ controlSummaryByCategory().cocina.fullDaySales }}
-                        porc.</span>
+                        unid.</span>
                     </div>
                     <div class="flex justify-between pt-2 border-t border-amber-200 text-xs font-medium text-slate-800">
                       <span>Merma Reportada:</span>
                       <span
                         [class]="controlSummaryByCategory().cocina.fullDayDifference > 0 ? 'text-amber-800 font-bold' : 'text-slate-500'">
                         {{ controlSummaryByCategory().cocina.fullDayDifference > 0 ? '-' +
-                        controlSummaryByCategory().cocina.fullDayDifference + ' porc.' :
-                        '0 porc.' }}
+                        controlSummaryByCategory().cocina.fullDayDifference + ' unid.' :
+                        '0 unid.' }}
                       </span>
                     </div>
                   </div>
@@ -17329,7 +17334,7 @@
                   title="Arrastrado automáticamente del cierre de Turno Día">Cierre Día</span>
                 }
               </div>
-              <input type="number" [ngModel]="modalInitialStock()"
+              <input type="number" step="any" [ngModel]="modalInitialStock()"
                 (ngModelChange)="modalInitialStock.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
                 [disabled]="previousShiftInfo() !== null && modalShift() === 'NIGHT' && !editingRecordId()"
                 [class]="previousShiftInfo() !== null && modalShift() === 'NIGHT' && !editingRecordId()
@@ -17340,7 +17345,7 @@
             <div>
               <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center"
                 title="Llegadas o producción en el turno">Llegadas / Producción</label>
-              <input type="number" [ngModel]="modalProduction()"
+              <input type="number" step="any" [ngModel]="modalProduction()"
                 (ngModelChange)="modalProduction.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
                 class="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
             </div>
@@ -17350,13 +17355,13 @@
                 title="Total disponible = Saldo Inicial + Llegadas">Total Disponible</label>
               <div
                 class="px-2 py-1 bg-blue-50/60 border border-blue-200/70 rounded-lg text-xs font-mono font-medium text-blue-800 text-center">
-                {{ modalTotalStock() }} porc.
+                {{ modalTotalStock() }} {{ modalProductUnit() }}
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 3. Ventas Registradas y Consumo Real (Paso 2) -->
+        <!-- 3. Ventas Registradas y Total Ventas (Paso 2) -->
         <div class="px-3 py-2 bg-white rounded-xl border border-slate-200/90 space-y-1.5">
           <div class="flex items-center justify-between pb-1 border-b border-slate-100">
             <span class="text-[11px] font-medium text-slate-700 flex items-center gap-1.5">
@@ -17364,62 +17369,80 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
               </svg>
-              2. Ventas Registradas (Consumo del Turno)
+              2. Ventas Registradas (Tienda y Delivery)
             </span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
               <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center">Venta Tienda (Salón)</label>
-              <input type="number" [ngModel]="modalSalesStore()"
+              <input type="number" step="any" [ngModel]="modalSalesStore()"
                 (ngModelChange)="modalSalesStore.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
                 class="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
             </div>
 
             <div>
               <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center">Venta Delivery</label>
-              <input type="number" [ngModel]="modalSalesDelivery()"
+              <input type="number" step="any" [ngModel]="modalSalesDelivery()"
                 (ngModelChange)="modalSalesDelivery.set($event); onSalesOrStockChanged()" (wheel)="blurOnWheel($event)"
                 class="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-normal text-slate-700 text-center outline-none focus:border-blue-600">
             </div>
 
             <div>
               <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center"
-                title="Consumo real = Salón + Delivery">Consumo Real (Ventas)</label>
+                title="Total ventas = Salón + Delivery">Total Ventas</label>
               <div
                 class="px-2 py-1 bg-indigo-50/60 border border-indigo-200/70 rounded-lg text-xs font-mono font-medium text-indigo-800 text-center">
-                {{ modalTotalSales() }} porc.
+                {{ modalTotalSales() }} {{ modalProductUnit() }}
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 4. Cierre de Turno y Saldo Final Remanente (Paso 3 - Compacto) -->
+        <!-- 4. Cierre de Turno: Saldo Final Físico (S/ FIN) y Consumo Real (C/ REAL) -->
         <div
-          class="px-3 py-2 bg-emerald-50/35 rounded-xl border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2.5">
-            <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-              stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
+          class="px-3 py-2 bg-emerald-50/35 rounded-xl border border-emerald-200/80 space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
             <div>
-              <div class="text-[11px] font-medium text-emerald-900">
-                3. Cierre y Saldo Remanente:
-                <span class="font-mono font-semibold text-emerald-700 text-sm ml-1">{{ modalFinalStock() }} porc.</span>
+              <label class="block text-[10px] font-medium text-emerald-900 mb-0.5 text-center"
+                title="Stock físico contado al cerrar el turno (pasa al siguiente turno)">Saldo Final Físico (S/ FIN)</label>
+              <div class="flex items-center gap-1 bg-white px-2 py-0.5 rounded-lg border border-emerald-300">
+                <input type="number" step="any" min="0" [ngModel]="modalFinalStock()"
+                  (ngModelChange)="onFinalStockManualInput($event)" (wheel)="blurOnWheel($event)"
+                  class="w-full py-0.5 bg-transparent text-xs font-mono font-semibold text-emerald-800 text-center outline-none">
+                <span class="text-[10px] text-slate-400 shrink-0">{{ modalProductUnit() }}</span>
               </div>
-              <div class="text-[10px] text-slate-500">
-                Disp. ({{ modalTotalStock() }}) - Consumo ({{ modalTotalSales() }}){{ modalPhysicalLoss() > 0 ? ' - Merma (' + modalPhysicalLoss() + ')' : '' }}
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-medium text-slate-600 mb-0.5 text-center"
+                title="Consumo Real = Total Disponible - Saldo Final Físico">Consumo Real (C/ REAL)</label>
+              <div
+                class="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-800 text-center">
+                {{ modalRealConsumption() }} {{ modalProductUnit() }}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-normal text-slate-500 mb-0.5 text-center"
+                title="Se descuenta del saldo que pasa al siguiente turno">Merma Física (Opc.)</label>
+              <div class="flex items-center gap-1 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
+                <input type="number" step="any" min="0" [ngModel]="modalPhysicalLoss()"
+                  (ngModelChange)="onPhysicalLossChange($event)" (wheel)="blurOnWheel($event)" placeholder="0"
+                  class="w-full py-0.5 bg-transparent text-xs font-mono text-slate-700 text-center outline-none">
+                <span class="text-[10px] text-slate-400 shrink-0">{{ modalProductUnit() }}</span>
               </div>
             </div>
           </div>
-
-          <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 shrink-0"
-            title="Se descuenta del saldo que pasa al siguiente turno">
-            <span class="text-[10px] font-medium text-slate-600 whitespace-nowrap">Merma Física (Opc.):</span>
-            <input type="number" min="0" [ngModel]="modalPhysicalLoss()"
-              (ngModelChange)="onPhysicalLossChange($event)" (wheel)="blurOnWheel($event)" placeholder="0"
-              class="w-16 px-1.5 py-0.5 bg-slate-50 border border-slate-300 rounded-md text-xs font-mono text-slate-700 text-center outline-none focus:bg-white focus:border-amber-500">
-            <span class="text-[10px] text-slate-400">porc.</span>
+          <div class="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+            <span>
+              Disp. ({{ modalTotalStock() }}) - S/ FIN ({{ modalFinalStock() }}) = C/ Real ({{ modalRealConsumption() }})
+            </span>
+            @if (modalDifference() !== 0) {
+            <span class="font-mono font-medium text-amber-700">
+              Dif. (C/Real - Ventas): {{ modalDifference() > 0 ? '+' + modalDifference() : modalDifference() }} {{ modalProductUnit() }}
+            </span>
+            }
           </div>
         </div>
 
