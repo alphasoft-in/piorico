@@ -6007,7 +6007,7 @@ export class App implements OnInit {
   }
 
   // Estados de datos
-  isLoadingData = signal<boolean>(true);
+  isLoadingData = signal<boolean>(false);
   metrics = signal<SaaSMetrics>(FALLBACK_METRICS);
   tenants = signal<Tenant[]>(FALLBACK_TENANTS);
   legalParameters = signal<LegalParameter[]>(FALLBACK_LEGAL_PARAMS);

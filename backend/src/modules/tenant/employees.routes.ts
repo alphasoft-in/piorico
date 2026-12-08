@@ -1,5 +1,7 @@
-import { Router, Response } from 'express';
+import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import { z } from 'zod';
+import { config } from '../../config/index.js';
 import { prisma } from '../../lib/prisma.js';
 import { AuthRequest } from '../../middleware/auth.js';
 import { SettlementService } from './settlement.service.js';
@@ -13,16 +15,67 @@ import {
 import { getTenantId, normalizeEmployeeDocType } from './tenant-context.js';
 
 export const employeesRouter = Router();
+export const employeesPhotoPublicRouter = Router();
+
+function signEmployeePhoto(employeeId: string, version: string): string {
+  return crypto
+    .createHmac('sha256', config.jwtSecret)
+    .update(`emp-photo:${employeeId}:${version}`)
+    .digest('hex')
+    .slice(0, 24);
+}
+
+// Endpoint público firmado con HMAC y caché inmutable de 24h para avatares (<img [src]="emp.photoUrl">)
+employeesPhotoPublicRouter.get('/employees/:id/photo', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const v = String(req.query.v || '').trim();
+    const sig = String(req.query.sig || '').trim();
+    if (!id || !sig || sig !== signEmployeePhoto(id, v)) {
+      res.status(403).end();
+      return;
+    }
+
+    const bio = await prisma.employeeBiometric.findUnique({
+      where: { employeeId: id },
+      select: { faceDescriptor: true, isActive: true },
+    });
+    if (!bio?.isActive || !bio.faceDescriptor) {
+      res.status(404).end();
+      return;
+    }
+
+    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(bio.faceDescriptor);
+    if (!match) {
+      res.status(404).end();
+      return;
+    }
+
+    const contentType = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+    res.send(buffer);
+  } catch {
+    res.status(500).end();
+  }
+});
 
 // ==========================================
 // 2. GESTIÓN DE COLABORADORES (T-REGISTRO)
 function mapEmployeeWithBiometric(emp: any) {
   if (!emp) return emp;
   const { biometric, ...rest } = emp;
-  const hasBio = Boolean(biometric?.isActive && biometric?.faceDescriptor);
+  const hasBio = Boolean(biometric?.isActive);
+  let photoUrl: string | undefined;
+  if (hasBio) {
+    const v = biometric?.deviceSyncDate ? String(new Date(biometric.deviceSyncDate).getTime()) : '1';
+    const sig = signEmployeePhoto(emp.id, v);
+    photoUrl = `/api/v1/tenant/employees/${emp.id}/photo?v=${v}&sig=${sig}`;
+  }
   return {
     ...rest,
-    photoUrl: hasBio ? biometric.faceDescriptor : undefined,
+    photoUrl,
     biometricEnrolled: hasBio,
     biometricEnrolledAt: hasBio && biometric?.deviceSyncDate ? biometric.deviceSyncDate.toISOString() : undefined,
   };
@@ -48,7 +101,7 @@ employeesRouter.get('/employees', async (req: AuthRequest, res: Response): Promi
         where: { tenantId, id: req.user!.employeeId },
         include: {
           biometric: {
-            select: { faceDescriptor: true, isActive: true, deviceSyncDate: true },
+            select: { isActive: true, deviceSyncDate: true },
           },
         },
       });
@@ -87,7 +140,6 @@ employeesRouter.get('/employees', async (req: AuthRequest, res: Response): Promi
       include: {
         biometric: {
           select: {
-            faceDescriptor: true,
             isActive: true,
             deviceSyncDate: true,
           },
@@ -484,7 +536,6 @@ employeesRouter.put('/employees/:id', requireModuleAccess('directory', 'TOTAL'),
       include: {
         biometric: {
           select: {
-            faceDescriptor: true,
             isActive: true,
             deviceSyncDate: true,
           },
