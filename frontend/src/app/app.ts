@@ -8425,12 +8425,14 @@ export class App implements OnInit {
         } catch { }
         const docKey = String(e.documentNumber || '').trim().toUpperCase();
         const prevEmp = existingById.get(e.id) || existingByDoc.get(docKey);
+        const asDataUrl = (v: any): string | undefined =>
+          typeof v === 'string' && v.startsWith('data:image/') ? v : undefined;
         const resolvedPhoto =
-          e.photoUrl ||
-          prevEmp?.photoUrl ||
-          docBioPhoto ||
-          bioMap[e.documentNumber]?.photoUrl ||
-          bioMap[e.id]?.photoUrl ||
+          asDataUrl(e.photoUrl) ||
+          asDataUrl(prevEmp?.photoUrl) ||
+          asDataUrl(docBioPhoto) ||
+          asDataUrl(bioMap[e.documentNumber]?.photoUrl) ||
+          asDataUrl(bioMap[e.id]?.photoUrl) ||
           undefined;
         return {
           ...e,
@@ -8442,7 +8444,7 @@ export class App implements OnInit {
       if (this.isKioskStandaloneRoute() || this.tenantEmployees().length === 0) {
         this.tenantEmployees.set(mapped);
       }
-      if (liveData.photosIncluded === false && mapped.some((emp: any) => emp.biometricEnrolled && !emp.photoUrl)) {
+      if (liveData.photosIncluded === false && mapped.some((emp: any) => emp.biometricEnrolled && (!emp.photoUrl || !String(emp.photoUrl).startsWith('data:image/')))) {
         this.refreshKioskLiveData(true);
       }
     }
