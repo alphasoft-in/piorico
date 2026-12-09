@@ -449,6 +449,18 @@ export class App implements OnInit {
   });
 
   // Estados del Panel de la Empresa Inquilina
+  private readonly TAB_CACHE_TTL_MS = 30_000;
+  private tabLastLoadedAt: Record<string, number> = {};
+
+  private isTabFresh(key: string): boolean {
+    const ts = this.tabLastLoadedAt[key] || 0;
+    return ts > 0 && (Date.now() - ts) < this.TAB_CACHE_TTL_MS;
+  }
+
+  private markTabLoaded(key: string): void {
+    this.tabLastLoadedAt[key] = Date.now();
+  }
+
   isLoadingDashboard = signal<boolean>(false);
   isLoadingEmployees = signal<boolean>(false);
   isLoadingPayroll = signal<boolean>(false);
@@ -2662,7 +2674,11 @@ export class App implements OnInit {
     });
   }
 
-  loadControlData(): void {
+  loadControlData(force = true): void {
+    if (!force && this.controlRecords().length > 0 && this.isTabFresh('control')) {
+      return;
+    }
+    this.markTabLoaded('control');
     const tab = this.controlTab();
     const date = this.controlDate();
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
@@ -3039,7 +3055,11 @@ export class App implements OnInit {
     return [];
   }
 
-  loadAdvancesData(tenantIdParam?: string): void {
+  loadAdvancesData(tenantIdParam?: string, force = true): void {
+    if (!force && this.isTabFresh('advances')) {
+      return;
+    }
+    this.markTabLoaded('advances');
     const tenantId = tenantIdParam || this.currentTenant()?.id || 'piorico-rrhh-id';
     this.tenantPanelService.getAdvances(tenantId).subscribe({
       next: (res) => {
@@ -3076,7 +3096,11 @@ export class App implements OnInit {
     }
   }
 
-  loadValesData(tenantIdParam?: string): void {
+  loadValesData(tenantIdParam?: string, force = true): void {
+    if (!force && this.isTabFresh('vales')) {
+      return;
+    }
+    this.markTabLoaded('vales');
     const tenantId = tenantIdParam || this.currentTenant()?.id || 'piorico-rrhh-id';
     this.tenantPanelService.getVales(tenantId).subscribe({
       next: (res) => {
@@ -3594,7 +3618,11 @@ export class App implements OnInit {
   }
 
   // ==================== MÉTODOS DEL MÓDULO DE ALMACÉN E INVENTARIO ====================
-  loadWarehouseData(tenantIdParam?: string): void {
+  loadWarehouseData(tenantIdParam?: string, force = true): void {
+    if (!force && this.isTabFresh('warehouse')) {
+      return;
+    }
+    this.markTabLoaded('warehouse');
     const tenantId = tenantIdParam || this.currentTenant()?.id || 'piorico-rrhh-id';
     this.tenantPanelService.getWarehouse(tenantId).subscribe({
       next: (res) => {
@@ -5715,7 +5743,11 @@ export class App implements OnInit {
     ];
   }
 
-  loadTenantUsers(): void {
+  loadTenantUsers(force = true): void {
+    if (!force && this.tenantUsers().length > 0 && this.isTabFresh('users')) {
+      return;
+    }
+    this.markTabLoaded('users');
     const tenantId = this.currentTenant()?.id || 'piorico-rrhh-id';
     if (this.tenantUsers().length === 0) {
       this.isLoadingUsers.set(true);
@@ -6896,6 +6928,7 @@ export class App implements OnInit {
   }
 
   loadTenantEmployees(tenantId: string): void {
+    this.markTabLoaded('employees');
     if (this.tenantEmployees().length === 0) {
       this.isLoadingEmployees.set(true);
     }
@@ -6960,6 +6993,7 @@ export class App implements OnInit {
   }
 
   loadTenantPayroll(tenantId: string): void {
+    this.markTabLoaded('payroll');
     if (this.tenantPayrollPeriods().length === 0) {
       this.isLoadingPayroll.set(true);
     }
@@ -7031,7 +7065,11 @@ export class App implements OnInit {
     });
   }
 
-  loadShifts(tenantId?: string): void {
+  loadShifts(tenantId?: string, force = true): void {
+    if (!force && this.officialShifts().length > 0 && this.isTabFresh('shifts')) {
+      return;
+    }
+    this.markTabLoaded('shifts');
     const tid = tenantId || this.currentTenant()?.id || 'piorico-rrhh-id';
 
     this.isLoadingShifts.set(true);
@@ -7573,7 +7611,11 @@ export class App implements OnInit {
   // ==========================================
   // ASISTENCIA Y MARCADOR WORKERA (QWANTEC)
   // ==========================================
-  loadTenantAttendance(tenantId?: string): void {
+  loadTenantAttendance(tenantId?: string, force = true): void {
+    if (!force && this.attendanceRecords().length > 0 && this.isTabFresh('attendance')) {
+      return;
+    }
+    this.markTabLoaded('attendance');
     const tid = tenantId || this.currentTenant()?.id || 'piorico-rrhh-id';
 
     const from = this.attendanceRangeFrom().trim();
@@ -14607,6 +14649,10 @@ export class App implements OnInit {
 
   refreshEmployeesIfActive(): void {
     const tid = this.currentTenant()?.id || 'piorico-rrhh-id';
+    if (this.tenantEmployees().length > 0 && this.isTabFresh('employees')) {
+      return;
+    }
+    this.markTabLoaded('employees');
     if (this.tenantEmployees().length === 0) {
       this.loadTenantEmployees(tid);
       return;
@@ -14621,20 +14667,23 @@ export class App implements OnInit {
   }
 
   refreshPayrollIfActive(): void {
-    const t = this.currentTenant();
-    if (!t) return;
-    this.loadBenefitsSummary(t.id);
+    const tid = this.currentTenant()?.id || 'piorico-rrhh-id';
+    if (this.isTabFresh('payroll')) {
+      return;
+    }
+    this.markTabLoaded('payroll');
+    this.loadBenefitsSummary(tid);
     if (this.payrollDetails().length === 0) {
-      this.loadTenantPayroll(t.id);
+      this.loadTenantPayroll(tid);
     } else {
-      this.tenantPanelService.getPayrollPeriods(t.id).subscribe({
+      this.tenantPanelService.getPayrollPeriods(tid).subscribe({
         next: (res) => {
           if (res.success) {
             this.tenantPayrollPeriods.set(res.data);
             const match = res.data.find(p => p.periodCode === this.selectedPeriodCode());
             if (match) {
               this.selectedPayrollPeriod.set(match);
-              this.tenantPanelService.getPayrollDetails(t.id, match.id).subscribe({
+              this.tenantPanelService.getPayrollDetails(tid, match.id).subscribe({
                 next: (dRes) => {
                   if (dRes.success) this.payrollDetails.set(dRes.data);
                 },

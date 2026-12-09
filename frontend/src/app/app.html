@@ -404,7 +404,7 @@
 
         <!-- Botón 4: Control de Asistencia & Biometría -->
         @if (canAccessModule('attendance', 'OWN')) {
-        <button (click)="tenantTab.set('attendance'); loadTenantAttendance(); loadShifts(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('attendance'); loadTenantAttendance(undefined, false); loadShifts(undefined, false); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'attendance' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -420,7 +420,7 @@
 
         <!-- Botón 5: Adelantos de Sueldo -->
         @if (canAccessModule('advances_vales', 'OWN')) {
-        <button (click)="tenantTab.set('advances'); loadAdvancesData(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('advances'); loadAdvancesData(undefined, false); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'advances' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -440,7 +440,7 @@
         </button>
 
         <!-- Botón 6: Vales y Consumos -->
-        <button (click)="tenantTab.set('vales'); loadValesData(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('vales'); loadValesData(undefined, false); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'vales' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -461,7 +461,7 @@
 
         <!-- Botón 5: Almacén -->
         @if (canAccessModule('warehouse', 'READ')) {
-        <button (click)="tenantTab.set('warehouse'); loadWarehouseData(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('warehouse'); loadWarehouseData(undefined, false); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'warehouse' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -477,7 +477,7 @@
 
         <!-- Botón 6: Control -->
         @if (canAccessModule('closing', 'READ')) {
-        <button (click)="tenantTab.set('control'); loadControlData(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('control'); loadControlData(false); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'control' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
@@ -498,7 +498,7 @@
         </div>
 
         <!-- Botón 7: Usuarios del Sistema -->
-        <button (click)="tenantTab.set('users'); loadTenantUsers(); isMobileSidebarOpen.set(false)"
+        <button (click)="tenantTab.set('users'); loadTenantUsers(false); isMobileSidebarOpen.set(false)"
           [class]="tenantTab() === 'users' 
               ? 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition text-blue-700 bg-blue-50/90 border border-blue-200/80 shadow-2xs cursor-pointer group' 
               : 'flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-medium transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent cursor-pointer group'">
