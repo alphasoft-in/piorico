@@ -161,8 +161,8 @@
         </div>
         }
 
-        <button type="submit" [disabled]="isLoading()"
-          class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium rounded-xl shadow-xs transition duration-150 flex items-center justify-center gap-2 text-xs mt-3">
+        <button type="submit" [disabled]="isLoading() || !email().trim() || !password().trim() || !recaptchaToken()"
+          class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-medium rounded-xl shadow-xs transition duration-150 flex items-center justify-center gap-2 text-xs mt-3 cursor-pointer">
           <span>{{ isLoading() ? 'Autenticando...' : 'Iniciar Sesión' }}</span>
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />

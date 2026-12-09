@@ -70,17 +70,32 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     return;
   }
 
+  let decoded: {
+    userId?: string;
+    role: string;
+    type?: string;
+    tenantId?: string;
+    secret?: string;
+    nonce?: string;
+    boundDeviceId?: string;
+    pwdSig?: string;
+  };
   try {
-    const decoded = jwt.verify(token, config.jwtSecret) as {
-      userId?: string;
-      role: string;
-      type?: string;
-      tenantId?: string;
-      secret?: string;
-      nonce?: string;
-      boundDeviceId?: string;
-      pwdSig?: string;
-    };
+    decoded = jwt.verify(token, config.jwtSecret) as typeof decoded;
+  } catch (jwtErr: any) {
+    if (jwtErr && jwtErr.name === 'TokenExpiredError') {
+      res.status(401).json({
+        success: false,
+        message: 'Tu sesión ha expirado. Por favor, ingresa de nuevo.',
+        code: 'TOKEN_EXPIRED',
+      });
+      return;
+    }
+    res.status(401).json({ success: false, message: 'Token inválido o expirado.' });
+    return;
+  }
+
+  try {
 
     // Modo Terminal Kiosko (JWT persistente + Vinculación estricta por ID y Huella de Hardware)
     if (decoded.role === 'KIOSK_TERMINAL' && decoded.type === 'KIOSK_TERMINAL') {
@@ -469,15 +484,13 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
     next();
   } catch (error: any) {
-    if (error && error.name === 'TokenExpiredError') {
-      res.status(401).json({
-        success: false,
-        message: 'Tu sesión ha expirado por inactividad (30 min). Por favor, ingresa de nuevo.',
-        code: 'TOKEN_EXPIRED',
-      });
-      return;
-    }
-    res.status(401).json({ success: false, message: 'Token inválido o expirado.' });
+    // Error transitorio de base de datos o red: nunca devolver 401 para no cerrar sesión falsamente
+    console.error('[AUTH] Error interno validando sesión:', error?.message || error);
+    res.status(503).json({
+      success: false,
+      code: 'AUTH_DB_UNAVAILABLE',
+      message: 'Error temporal de conexión al validar sesión. Intenta nuevamente en unos segundos.',
+    });
     return;
   }
 };
