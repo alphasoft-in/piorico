@@ -422,10 +422,19 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     const cachedAuth = authUserCache.get(decoded.userId);
     let user = cachedAuth && cachedAuth.expiresAt > nowMs ? cachedAuth.user : null;
     if (!user) {
-      user = await prisma.user.findUnique({
-        where: { id: decoded.userId },
-        include: { tenant: true },
-      });
+      try {
+        user = await prisma.user.findUnique({
+          where: { id: decoded.userId },
+          include: { tenant: true },
+        });
+      } catch {
+        // Reintento único automático si Neon estaba despertando de scale-to-zero
+        await new Promise((r) => setTimeout(r, 450));
+        user = await prisma.user.findUnique({
+          where: { id: decoded.userId },
+          include: { tenant: true },
+        });
+      }
       if (user) {
         if (authUserCache.size > 500) authUserCache.clear();
         authUserCache.set(decoded.userId, { user, expiresAt: nowMs + AUTH_USER_CACHE_TTL_MS });
