@@ -521,8 +521,8 @@
             <div
               class="px-4 py-2 bg-slate-50/80 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
               <div class="flex flex-wrap items-center gap-3">
-                <span><strong class="font-medium text-slate-700">Empleador:</strong> {{ th.businessName }}</span>
-                <span><strong class="font-medium text-slate-700">RUC:</strong> {{ th.ruc }}</span>
+                <span><strong class="font-medium text-slate-700">Empleador:</strong> {{ host().editBusinessName() || th.businessName }}</span>
+                <span><strong class="font-medium text-slate-700">RUC:</strong> {{ host().editRuc() || th.ruc }}</span>
               </div>
               <span class="text-slate-500">Registro Permanente D.S. N° 004-2006-TR · Refrigerio {{ host().editLunchMinutes() }} min ·
                 Conservación histórica ≥ 5 años</span>
