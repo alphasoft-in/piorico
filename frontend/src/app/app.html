@@ -907,8 +907,8 @@
                 <thead
                   class="bg-slate-50/70 text-slate-500 uppercase tracking-wider font-medium text-[10px] border-b border-slate-200/70">
                   <tr>
-                    <th class="py-3 px-4 whitespace-nowrap">Nro. Documento</th>
-                    <th class="py-3 px-4">Colaborador & Cargo</th>
+                    <th class="py-3 pl-4 pr-2 whitespace-nowrap w-24">Nro. Doc.</th>
+                    <th class="py-3 pl-2 pr-4">Colaborador & Cargo</th>
                     <th class="py-3 px-4 whitespace-nowrap">Sueldo Básico</th>
                     <th class="py-3 px-4 whitespace-nowrap">Estado</th>
                     <th class="py-3 px-4 text-right whitespace-nowrap">Más Datos</th>
@@ -917,9 +917,9 @@
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                   @for (emp of paginatedDashboardEmployees(); track emp.id) {
                   <tr class="hover:bg-slate-50/60 transition" [class.bg-blue-50/20]="expandedEmployeeId() === emp.id">
-                    <td class="py-3 px-4 font-medium text-slate-800 font-mono text-[10px] whitespace-nowrap">{{ emp.documentNumber }}
+                    <td class="py-3 pl-4 pr-2 font-medium text-slate-800 font-mono text-[10px] whitespace-nowrap w-24">{{ emp.documentNumber }}
                     </td>
-                    <td class="py-3 px-4">
+                    <td class="py-3 pl-2 pr-4">
                       <div class="font-medium text-slate-800">{{ emp.fullName }}</div>
                       <div class="text-[10px] text-slate-400">{{ emp.position }} &bull; {{ emp.department }}</div>
                     </td>
