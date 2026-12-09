@@ -1710,11 +1710,11 @@
                           class="rounded border-slate-300 text-blue-600 cursor-pointer">
                       </td>
                       <td class="py-2 px-2.5 border-r border-slate-100">
-                        <div class="font-medium text-slate-800 text-xs truncate max-w-[175px]"
+                        <div class="font-medium text-slate-800 text-[11px] truncate max-w-[175px]"
                           [title]="row.employee.fullName">
                           {{ row.employee.fullName }}
                         </div>
-                        <div class="text-[10px] text-slate-400 font-mono truncate max-w-[175px]">
+                        <div class="text-[9.5px] text-slate-400 font-mono truncate max-w-[175px]">
                           {{ row.employee.documentNumber }} · {{ row.employee.position }}
                         </div>
                       </td>
@@ -1881,57 +1881,58 @@
               </div>
 
               <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs border-collapse">
+                <table class="w-full text-left text-[11px] border-collapse">
                   <thead
-                    class="bg-slate-50 text-slate-400 uppercase tracking-wider font-normal text-[10px] border-b border-slate-200/80">
+                    class="bg-slate-50 text-slate-400 uppercase tracking-wider font-medium text-[10px] border-b border-slate-200/80">
                     <tr>
-                      <th class="py-2.5 px-4">Código / Nombre</th>
-                      <th class="py-2.5 px-3">Horario (Entrada - Salida)</th>
-                      <th class="py-2.5 px-3">Tipo de Jornada</th>
-                      <th class="py-2.5 px-3">Duración</th>
-                      <th class="py-2.5 px-3">Tolerancia</th>
-                      <th class="py-2.5 px-3">Refrigerio</th>
-                      <th class="py-2.5 px-3">Sobretasa Nocturna</th>
-                      <th class="py-2.5 px-4 text-right">Acciones</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Código / Nombre</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Horario</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Jornada</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Duración</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Tolerancia</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Refrigerio</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Sobretasa</th>
+                      <th class="py-2.5 px-3 text-right whitespace-nowrap">Acciones</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100 text-slate-700">
                     @for (s of host().officialShifts(); track s.id) {
                     <tr class="hover:bg-slate-50/70 transition">
-                      <td class="py-3 px-4">
+                      <td class="py-2.5 px-3">
                         <div class="flex items-center gap-2">
                           <span
-                            class="px-2 py-0.5 rounded font-mono font-normal text-xs bg-slate-100 text-slate-700 border border-slate-200">
+                            class="px-1.5 py-0.5 rounded font-mono font-medium text-[10px] bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap shrink-0">
                             {{ s.code }}
                           </span>
-                          <div>
-                            <div class="font-normal text-slate-800 text-xs">{{ s.name }}</div>
-                            <div class="text-[10px] text-slate-400">{{ s.description }}</div>
+                          <div class="min-w-0">
+                            <div class="font-medium text-slate-800 text-[11px] truncate max-w-[160px]">{{ s.name }}</div>
+                            <div class="text-[10px] text-slate-400 truncate max-w-[160px]" [title]="s.description">{{ s.description }}</div>
                           </div>
                         </div>
                       </td>
-                      <td class="py-3 px-3">
+                      <td class="py-2.5 px-3 whitespace-nowrap">
                         <span
-                          class="font-mono font-normal text-slate-700 text-xs bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+                          class="font-mono font-medium text-slate-700 text-[10px] bg-slate-50 px-2 py-0.5 rounded border border-slate-200 whitespace-nowrap">
                           {{ s.hours }}
                         </span>
                       </td>
-                      <td class="py-3 px-3">
+                      <td class="py-2.5 px-3 whitespace-nowrap">
                         @if (s.type === 'DIURNO') {
                         <span
-                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
+                          title="Diurno (06:00 - 22:00)">
                           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          Diurno (06:00 - 22:00)
+                          Diurno
                         </span>
                         } @else if (s.type === 'MIXTO') {
                         <span
-                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-normal bg-blue-50 text-blue-700 border border-blue-200">
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
                           <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                           Mixto
                         </span>
                         } @else {
                         <span
-                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-normal bg-purple-50 text-purple-700 border border-purple-200">
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
                           <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
                           Nocturno (22:00 - 06:00)
                         </span>
@@ -1985,8 +1986,8 @@
 
             <!-- Marco Legal Peruano (D.S. 007-2002-TR) -->
             <div
-              class="p-4 bg-slate-50 border border-slate-200/90 rounded-2xl flex items-start gap-3 text-xs text-slate-600">
-              <div class="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+              class="p-4 bg-blue-50/70 border border-blue-200/80 rounded-2xl flex items-start gap-3 text-xs text-slate-700 shadow-2xs">
+              <div class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
