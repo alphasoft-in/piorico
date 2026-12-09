@@ -1817,7 +1817,7 @@
 
             <!-- Encabezado de Configuración de Turnos -->
             <div
-              class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+              class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div class="flex items-start gap-3.5">
                 <div
                   class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center shrink-0">
@@ -1828,11 +1828,11 @@
                       d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   </svg>
                 </div>
-                <div>
-                  <div class="flex items-center gap-2">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
                     <h3 class="text-xs font-medium text-slate-800">Catálogo de Turnos y Políticas Horarias</h3>
                     <span
-                      class="px-2 py-0.5 rounded-full text-[10px] font-normal bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      class="px-2 py-0.5 rounded-full text-[10px] font-normal bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap shrink-0">
                       {{ host().officialShifts().length }} turnos configurados
                     </span>
                   </div>
@@ -1844,7 +1844,7 @@
                 </div>
               </div>
 
-              <div class="flex items-center gap-2 self-start md:self-auto shrink-0">
+              <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
                 <button type="button" (click)="host().resetDefaultShifts()"
                   class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 font-normal text-xs rounded-xl border border-slate-200 transition shadow-2xs flex items-center gap-1.5 cursor-pointer">
                   <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
