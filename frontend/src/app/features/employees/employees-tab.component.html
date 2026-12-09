@@ -172,39 +172,35 @@
                 </span>
               </div>
             </div>
-
-            <div class="text-xs text-slate-500">
-              Mostrando <span class="font-medium text-slate-800">{{ host().filteredEmployees().length }}</span> colaboradores
-            </div>
           </div>
 
           <!-- Tabla Completa de Colaboradores -->
           <div class="bg-white border border-slate-200/90 rounded-xl shadow-card overflow-hidden">
             <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
+              <table class="w-full text-left text-[11px]">
                 <thead
-                  class="bg-slate-50/70 text-slate-500 uppercase tracking-wider font-medium text-[11px] border-b border-slate-200/70">
+                  class="bg-slate-50/70 text-slate-500 uppercase tracking-wider font-medium text-[10px] border-b border-slate-200/70">
                   <tr>
-                    <th class="py-3 px-6">Nro. Documento</th>
-                    <th class="py-3 px-6">Apellidos y Nombres</th>
-                    <th class="py-3 px-6">Cargo & Área</th>
-                    <th class="py-3 px-6">Sueldo Básico</th>
-                    <th class="py-3 px-6">Estado</th>
-                    <th class="py-3 px-6 text-right">Acciones</th>
+                    <th class="py-3 px-4 whitespace-nowrap">Nro. Documento</th>
+                    <th class="py-3 px-4">Apellidos y Nombres</th>
+                    <th class="py-3 px-4">Cargo & Área</th>
+                    <th class="py-3 px-4 whitespace-nowrap">Sueldo Básico</th>
+                    <th class="py-3 px-4 whitespace-nowrap">Estado</th>
+                    <th class="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                   @for (emp of host().paginatedEmployees(); track emp.id) {
                   <tr class="hover:bg-slate-50/60 transition" [class.bg-blue-50/20]="host().expandedEmployeeId() === emp.id"
                     [class.opacity-75]="emp.status === 'TERMINATED'">
-                    <td class="py-3.5 px-6 font-medium text-slate-800">
+                    <td class="py-3 px-4 font-medium text-slate-800 whitespace-nowrap">
                       <div
-                        class="inline-flex items-center gap-1.5 bg-slate-100 px-2 py-0.5 rounded-md font-mono text-[11px]">
+                        class="inline-flex items-center gap-1.5 bg-slate-100 px-2 py-0.5 rounded-md font-mono text-[10px]">
                         <span>{{ emp.documentNumber }}</span>
                       </div>
                     </td>
-                    <td class="py-3.5 px-6">
-                      <div class="flex items-center gap-3">
+                    <td class="py-3 px-4">
+                      <div class="flex items-center gap-2.5">
                         <!-- Avatar / Foto con indicador de enrolamiento biométrico -->
                         <div class="relative shrink-0 cursor-pointer" (click)="host().openBiometricEnrollModal(emp)"
                           title="Haga clic para enrolar o actualizar biometría facial">
@@ -227,42 +223,36 @@
                         <div class="min-w-0">
                           <div class="font-medium text-slate-800 flex items-center gap-1.5">
                             <span class="truncate">{{ emp.fullName }}</span>
-                            @if (emp.biometricEnrolled) {
-                            <span
-                              class="w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200/90 inline-flex items-center justify-center shrink-0"
-                              title="Enrolamiento facial registrado">
-                              <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                  d="M5 13l4 4L19 7" />
-                              </svg>
-                            </span>
-                            } @else {
+                            @if (!emp.biometricEnrolled) {
                             <button type="button" (click)="host().openBiometricEnrollModal(emp)"
-                              class="text-[9px] px-1.5 py-0.2 bg-slate-100 hover:bg-violet-50 text-slate-500 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded font-normal transition cursor-pointer"
+                              class="text-[9px] px-1.5 py-0.2 bg-slate-100 hover:bg-violet-50 text-slate-500 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded font-normal transition cursor-pointer shrink-0"
                               title="Enrolar fotografía facial">
                               + Enrolar
                             </button>
                             }
                             @if (emp.status === 'TERMINATED') {
                             <span
-                              class="text-[9px] px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded font-semibold">Cese</span>
+                              class="text-[9px] px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded font-semibold shrink-0">Cese</span>
                             }
                           </div>
-                          <div class="text-[11px] text-slate-400 truncate">{{ emp.email || 'Sin correo' }}</div>
+                          <div class="text-[10px] truncate"
+                            [class]="emp.biometricEnrolled ? 'text-emerald-600 font-medium' : 'text-slate-400'">
+                            {{ emp.biometricEnrolled ? 'Enrolado' : 'Sin enrolar' }}
+                          </div>
                         </div>
                       </div>
                     </td>
-                    <td class="py-3.5 px-6">
+                    <td class="py-3 px-4">
                       <div class="text-slate-800 font-medium">{{ emp.position }}</div>
-                      <div class="text-[11px] text-slate-400">{{ emp.department || 'Operaciones' }}</div>
+                      <div class="text-[10px] text-slate-400">{{ emp.department || 'Operaciones' }}</div>
                     </td>
-                    <td class="py-3.5 px-6 font-medium text-slate-800">
+                    <td class="py-3 px-4 font-medium text-slate-800 whitespace-nowrap">
                       {{ host().formatCurrency(emp.basicSalary) }}
                       @if (emp.hasFamilyAllowance) {
                       <span class="text-[10px] text-emerald-600 block font-normal">+ Asig. Fam. (S/ 123.00)</span>
                       }
                     </td>
-                    <td class="py-3.5 px-6">
+                    <td class="py-3 px-4 whitespace-nowrap">
                       @if (emp.status === 'TERMINATED') {
                       <span
                         class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200"
