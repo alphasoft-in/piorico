@@ -448,6 +448,22 @@ export class App implements OnInit {
     return this.collaboratorUsers().filter(u => u.isActive).length;
   });
 
+  // Estado de Suspensión del Servicio por Falta de Pago (controlado desde Vercel: SERVICE_SUSPENDED=true)
+  isServiceSuspended = signal<boolean>(false);
+  isCheckingServiceStatus = signal<boolean>(false);
+  serviceSuspendedInfo = signal<{
+    title: string;
+    message: string;
+    contactEmail: string;
+    contactPhone: string;
+  }>({
+    title: 'Servicio Suspendido Temporalmente',
+    message:
+      'El acceso al sistema y a las terminales de marcación se encuentra temporalmente suspendido por falta de pago. Regularice su facturación para restablecer el servicio de inmediato.',
+    contactEmail: 'alphasoftinnovation@gmail.com',
+    contactPhone: '',
+  });
+
   // Estados del Panel de la Empresa Inquilina
   private readonly TAB_CACHE_TTL_MS = 30_000;
   private tabLastLoadedAt: Record<string, number> = {};
@@ -6231,10 +6247,38 @@ export class App implements OnInit {
         this.initRecaptcha();
         return;
       }
+      this.checkServiceSuspensionStatus();
       this.initPioRicoSystem();
     } else {
+      this.checkServiceSuspensionStatus();
       this.initRecaptcha();
     }
+  }
+
+  checkServiceSuspensionStatus(): void {
+    if (typeof window === 'undefined') return;
+    this.isCheckingServiceStatus.set(true);
+    const apiBase = ((window as any).__PIORICO_API_URL__ || '').replace(/\/+$/, '');
+    fetch(`${apiBase}/api/v1/system/service-status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        this.isCheckingServiceStatus.set(false);
+        const data = res?.data;
+        if (data?.suspended) {
+          this.serviceSuspendedInfo.set({
+            title: data.title || 'Servicio Suspendido Temporalmente',
+            message: data.message || this.serviceSuspendedInfo().message,
+            contactEmail: data.contactEmail || 'alphasoftinnovation@gmail.com',
+            contactPhone: data.contactPhone || '',
+          });
+          this.isServiceSuspended.set(true);
+        } else if (data && data.suspended === false) {
+          this.isServiceSuspended.set(false);
+        }
+      })
+      .catch(() => {
+        this.isCheckingServiceStatus.set(false);
+      });
   }
 
   initRecaptcha(): void {

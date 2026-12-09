@@ -77,6 +77,45 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+// Control de suspensión por falta de pago vía variable de entorno en Vercel (SERVICE_SUSPENDED=true)
+function getServiceSuspensionPayload() {
+  const suspended = ['true', '1', 'yes'].includes(
+    String(process.env.SERVICE_SUSPENDED || '').trim().toLowerCase()
+  );
+  return {
+    suspended,
+    title: process.env.SERVICE_SUSPENDED_TITLE || 'Servicio Suspendido Temporalmente',
+    message:
+      process.env.SERVICE_SUSPENDED_MESSAGE ||
+      'El acceso al sistema y a las terminales de marcación se encuentra temporalmente suspendido por falta de pago. Regularice su facturación para restablecer el servicio de inmediato.',
+    contactEmail: process.env.SERVICE_SUSPENDED_CONTACT || 'alphasoftinnovation@gmail.com',
+    contactPhone: process.env.SERVICE_SUSPENDED_PHONE || '',
+  };
+}
+
+app.get('/api/v1/system/service-status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ success: true, data: getServiceSuspensionPayload() });
+});
+
+app.use('/api/v1', (req, res, next) => {
+  if (req.path === '/system/service-status') {
+    next();
+    return;
+  }
+  const info = getServiceSuspensionPayload();
+  if (info.suspended) {
+    res.status(402).json({
+      success: false,
+      code: 'SERVICE_SUSPENDED',
+      message: info.message,
+      data: info,
+    });
+    return;
+  }
+  next();
+});
+
 // Registro de Rutas API (Sistema exclusivo Pío Rico)
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/legal-parameters', legalParamsRouter);
