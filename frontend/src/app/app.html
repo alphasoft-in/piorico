@@ -751,32 +751,32 @@
 
           <!-- Banner Periodo Actual & Acciones Rápidas -->
           <div
-            class="p-5 bg-white border border-slate-200/90 rounded-xl shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-              <svg class="w-6 h-6 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            class="p-4 bg-white border border-slate-200/90 rounded-xl shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-slate-800 text-sm">Periodo Fiscal Activo: {{ currentPeriodLabel()
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-slate-800 text-xs">Periodo Fiscal Activo: {{ currentPeriodLabel()
                     }}</span>
                   <span
-                    class="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    class="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                     {{ isCurrentPeriodCalculated() ? 'CALCULADA' : 'PENDIENTE' }}
                   </span>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">
+                <p class="text-[11px] text-slate-400 mt-0.5">
                   Neto Total a Pagar: <span class="font-medium text-slate-700">{{
                     formatCurrency(currentPeriodNetSalary()) }}</span>
                 </p>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
               @if (canAccessModule('payroll', 'READ') || canAccessModule('payslips', 'OWN')) {
               <button (click)="tenantTab.set('payroll')"
-                class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+                class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-medium transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                 <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -788,7 +788,7 @@
               }
               @if (canAccessModule('plame_afp', 'READ')) {
               <button (click)="exportPlameRemFile()" title="Descargar archivo plano de remuneraciones PDT PLAME (.rem)"
-                class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+                class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-medium transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                 <svg class="w-3.5 h-3.5 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -796,7 +796,7 @@
                 <span>PLAME (.rem)</span>
               </button>
               <button (click)="exportPlameJorFile()" title="Descargar archivo plano de jornada laboral PDT PLAME (.jor)"
-                class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+                class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-medium transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                 <svg class="w-3.5 h-3.5 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -804,7 +804,7 @@
                 <span>PLAME (.jor)</span>
               </button>
               <button (click)="exportAfpnetFile()" title="Descargar archivo estructurado oficial AFPnet SBS (.txt)"
-                class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+                class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-medium transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                 <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
