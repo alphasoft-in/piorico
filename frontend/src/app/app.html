@@ -634,7 +634,7 @@
             <div>
               <h2 class="text-lg font-semibold text-slate-800 tracking-tight">Panel General de Recursos Humanos</h2>
               <p class="text-slate-500 text-[11px] mt-0.5">Control de nómina, costo laboral y cumplimiento legal para {{
-                currentTenant()?.businessName }}</p>
+                editBusinessName() || currentTenant()?.businessName }}</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 shrink-0">
