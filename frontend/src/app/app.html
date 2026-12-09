@@ -630,18 +630,18 @@
         } @else {
         <div class="space-y-6 max-w-7xl mx-auto animate-fade">
 
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <h2 class="text-xl font-medium text-slate-800 tracking-tight">Panel General de Recursos Humanos</h2>
-              <p class="text-slate-500 text-xs mt-0.5">Control de nómina, costo laboral y cumplimiento legal para {{
+              <h2 class="text-lg font-semibold text-slate-800 tracking-tight">Panel General de Recursos Humanos</h2>
+              <p class="text-slate-500 text-[11px] mt-0.5">Control de nómina, costo laboral y cumplimiento legal para {{
                 currentTenant()?.businessName }}</p>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
               @if (hasModuleWrite('directory')) {
               <button (click)="openNewEmployeeModal()"
-                class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-medium transition shadow-xs flex items-center gap-1.5 cursor-pointer">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[11px] font-medium transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                 </svg>
                 <span>Nuevo Colaborador</span>
@@ -651,7 +651,7 @@
               <button (click)="onCalculatePayroll()"
                 [disabled]="isCalculatingPayroll() || tenantEmployees().length === 0"
                 [title]="tenantEmployees().length === 0 ? 'No hay colaboradores registrados en la nómina para procesar la planilla' : 'Calcular liquidación legal de haberes'"
-                class="px-3.5 py-2 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white text-slate-700 border border-slate-200 rounded-xl text-xs font-medium transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white text-slate-700 border border-slate-200 rounded-xl text-[11px] font-medium transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                 @if (isCalculatingPayroll()) {
                 <svg class="w-4 h-4 animate-spin text-emerald-600" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -680,7 +680,7 @@
               <div class="flex items-center justify-between">
                 <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Colaboradores
                   Activos</span>
-                <svg class="w-7 h-7 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-5 h-5 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                     d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
                   <circle cx="9" cy="7" r="4" stroke-width="1.8" />
@@ -689,7 +689,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 3.13a4 4 0 010 7.75" />
                 </svg>
               </div>
-              <div class="text-base font-medium text-slate-800 mt-0.5">{{
+              <div class="text-sm font-semibold text-slate-800 mt-0.5">{{
                 tenantDashboardData()?.metrics?.activeEmployees ?? filteredDashboardEmployees().length }}</div>
               <span class="text-[10px] text-slate-400 font-normal mt-0.5 block truncate">{{ tenantEmployees().length }}
                 legajos &middot; {{
@@ -701,13 +701,13 @@
               <div class="flex items-center justify-between">
                 <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Planilla Bruta
                   Mensual</span>
-                <svg class="w-7 h-7 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <rect x="2" y="6" width="20" height="12" rx="2" stroke-width="1.8" />
                   <circle cx="12" cy="12" r="2.5" stroke-width="1.8" />
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 12h.01M18 12h.01" />
                 </svg>
               </div>
-              <div class="text-base font-medium text-slate-800 mt-0.5">
+              <div class="text-sm font-semibold text-slate-800 mt-0.5">
                 {{ formatCurrency(tenantDashboardData()?.metrics?.estimatedMonthlyPayroll || 0) }}
               </div>
               <span class="text-[10px] text-emerald-600 font-normal mt-0.5 block truncate">Sueldos básicos + Asignación
@@ -718,13 +718,13 @@
             <div class="p-3 bg-white border border-slate-200/90 rounded-xl shadow-xs">
               <div class="flex items-center justify-between">
                 <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Aporte EsSalud (9%)</span>
-                <svg class="w-7 h-7 text-teal-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-5 h-5 text-teal-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                     d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v6m-3-3h6" />
                 </svg>
               </div>
-              <div class="text-base font-medium text-slate-800 mt-0.5">
+              <div class="text-sm font-semibold text-slate-800 mt-0.5">
                 {{ formatCurrency(tenantDashboardData()?.metrics?.estimatedEssalud || 0) }}
               </div>
               <span class="text-[10px] text-teal-600 font-normal mt-0.5 block truncate">Contribución mensual de
@@ -735,12 +735,12 @@
             <div class="p-3 bg-white border border-slate-200/90 rounded-xl shadow-xs">
               <div class="flex items-center justify-between">
                 <span class="text-slate-400 text-[10px] font-normal uppercase tracking-wider">Costo Laboral Total</span>
-                <svg class="w-7 h-7 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-5 h-5 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                     d="M18 20V10M12 20V4M6 20v-6M3 20h18" />
                 </svg>
               </div>
-              <div class="text-base font-medium text-slate-800 mt-0.5">
+              <div class="text-sm font-semibold text-slate-800 mt-0.5">
                 {{ formatCurrency(tenantDashboardData()?.metrics?.estimatedTotalLaborCost || 0) }}
               </div>
               <span class="text-[10px] text-indigo-600 font-normal mt-0.5 block truncate">Planilla Bruta + Aportes
