@@ -111,3 +111,39 @@ export async function resolveStoredPhotoUrl(
     return undefined;
   }
 }
+
+/**
+ * Descarga una referencia "s3://<bucket>/<key>" desde Neon Object Storage en el servidor
+ * y la devuelve como data:image/...;base64,... para que face-api.js en el Kiosko
+ * pueda leer los píxeles del canvas sin bloqueos CORS y con soporte offline.
+ */
+export async function resolveStoredPhotoAsDataUrl(
+  stored: string | null | undefined
+): Promise<string | undefined> {
+  if (!stored) return undefined;
+  const trimmed = stored.trim();
+  if (!trimmed.startsWith('s3://')) {
+    return trimmed;
+  }
+  if (!isS3Configured()) {
+    return undefined;
+  }
+  const withoutScheme = trimmed.slice('s3://'.length);
+  const slashIdx = withoutScheme.indexOf('/');
+  if (slashIdx <= 0) return undefined;
+
+  const bucket = withoutScheme.slice(0, slashIdx);
+  const key = withoutScheme.slice(slashIdx + 1);
+  if (!bucket || !key) return undefined;
+
+  try {
+    const resp = await getS3Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!resp.Body) return undefined;
+    const bytes = await resp.Body.transformToByteArray();
+    const contentType = resp.ContentType || 'image/jpeg';
+    return `data:${contentType};base64,${Buffer.from(bytes).toString('base64')}`;
+  } catch (err) {
+    console.error('[S3] Error descargando foto para Kiosko:', err);
+    return undefined;
+  }
+}

@@ -19,7 +19,7 @@ import {
 } from '../../lib/operations-db.js';
 import { createIpRateLimiter } from '../../lib/rate-limit.js';
 import { getTenantId, normalizeEmployeeDocType } from './tenant-context.js';
-import { uploadDataUrlToS3, resolveStoredPhotoUrl } from '../../lib/s3-storage.js';
+import { uploadDataUrlToS3, resolveStoredPhotoAsDataUrl } from '../../lib/s3-storage.js';
 
 export const kioskPublicRouter = Router();
 export const kioskProtectedRouter = Router();
@@ -942,7 +942,7 @@ async function buildKioskLiveData(tenantId: string, includePhotos = true) {
     photosIncluded: includePhotos,
     employees: await Promise.all(activeEmployees.map(async (e: any) => {
       const bioPhoto = includePhotos && e.biometric?.isActive && e.biometric?.faceDescriptor
-        ? await resolveStoredPhotoUrl(e.biometric.faceDescriptor)
+        ? await resolveStoredPhotoAsDataUrl(e.biometric.faceDescriptor)
         : undefined;
       return {
         id: e.id,
