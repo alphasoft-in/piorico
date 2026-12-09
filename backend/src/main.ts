@@ -99,7 +99,7 @@ app.get('/api/v1/system/service-status', (_req, res) => {
 });
 
 app.use('/api/v1', (req, res, next) => {
-  if (req.path === '/system/service-status') {
+  if (req.path === '/system/service-status' || req.path === '/auth/login') {
     next();
     return;
   }

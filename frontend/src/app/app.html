@@ -2,7 +2,7 @@
   class="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
 
   <!-- ==================== PANTALLA BLOQUEANTE DE SUSPENSIÓN POR FALTA DE PAGO ==================== -->
-  @if (isServiceSuspended()) {
+  @if (isServiceSuspended() && (auth.isAuthenticated() || isKioskStandaloneRoute())) {
   <div class="fixed inset-0 z-[10000] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-fade">
       <div class="bg-gradient-to-r from-rose-600 to-red-600 px-6 py-5 text-white flex items-center gap-3.5">
@@ -48,12 +48,20 @@
           }
         </div>
 
-        <div class="flex items-center justify-between gap-3 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <span class="text-[10px] text-slate-400">Tus datos permanecen seguros y respaldados.</span>
-          <button type="button" (click)="checkServiceSuspensionStatus()" [disabled]="isCheckingServiceStatus()"
-            class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl text-xs font-medium transition cursor-pointer whitespace-nowrap shrink-0">
-            {{ isCheckingServiceStatus() ? 'Verificando...' : 'Verificar Estado' }}
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            @if (auth.isAuthenticated()) {
+            <button type="button" (click)="auth.logout()"
+              class="px-3 py-2 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-xl text-xs font-medium transition cursor-pointer whitespace-nowrap">
+              Cerrar Sesión
+            </button>
+            }
+            <button type="button" (click)="checkServiceSuspensionStatus()" [disabled]="isCheckingServiceStatus()"
+              class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl text-xs font-medium transition cursor-pointer whitespace-nowrap">
+              {{ isCheckingServiceStatus() ? 'Verificando...' : 'Verificar Estado' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
