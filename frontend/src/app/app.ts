@@ -5297,10 +5297,17 @@ export class App implements OnInit {
     this.editLogoUrl.set('');
   }
 
+  private lastAutoSunatRuc = '';
+
   onEditRucChange(val: string): void {
     const cleaned = (val || '').replace(/\D/g, '').slice(0, 11);
     this.editRuc.set(cleaned);
-    if (cleaned.length === 11) {
+    if (cleaned.length < 11) {
+      this.lastAutoSunatRuc = '';
+      return;
+    }
+    if (cleaned.length === 11 && cleaned !== this.lastAutoSunatRuc) {
+      this.lastAutoSunatRuc = cleaned;
       this.consultarSunatCompanySettings(cleaned);
     }
   }
@@ -5308,10 +5315,11 @@ export class App implements OnInit {
   onEditRucInputEvent(event: Event): void {
     const input = event.target as HTMLInputElement;
     const cleaned = (input.value || '').replace(/\D/g, '').slice(0, 11);
-    input.value = cleaned;
-    this.editRuc.set(cleaned);
-    if (cleaned.length === 11) {
-      this.consultarSunatCompanySettings(cleaned);
+    if (input.value !== cleaned) {
+      input.value = cleaned;
+    }
+    if (this.editRuc() !== cleaned) {
+      this.onEditRucChange(cleaned);
     }
   }
 
