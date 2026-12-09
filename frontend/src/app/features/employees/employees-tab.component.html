@@ -185,7 +185,6 @@
                     <th class="py-3 pl-2 pr-4">Apellidos y Nombres</th>
                     <th class="py-3 px-4">Cargo & Área</th>
                     <th class="py-3 px-4 whitespace-nowrap">Sueldo Básico</th>
-                    <th class="py-3 px-4 whitespace-nowrap">Estado</th>
                     <th class="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
@@ -235,9 +234,25 @@
                               class="text-[9px] px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded font-semibold shrink-0">Cese</span>
                             }
                           </div>
-                          <div class="text-[10px] truncate"
-                            [class]="emp.biometricEnrolled ? 'text-emerald-600 font-medium' : 'text-slate-400'">
-                            {{ emp.biometricEnrolled ? 'Enrolado' : 'Sin enrolar' }}
+                          <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                            <span class="text-[10px]"
+                              [class]="emp.biometricEnrolled ? 'text-emerald-600 font-medium' : 'text-slate-400'">
+                              {{ emp.biometricEnrolled ? 'Enrolado' : 'Sin enrolar' }}
+                            </span>
+                            @if (emp.status === 'TERMINATED') {
+                            <span
+                              class="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full text-[9px] font-medium bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
+                              [title]="emp.terminationReason ? 'Motivo: ' + emp.terminationReason : 'Cese laboral registrado'">
+                              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                              DADO DE BAJA{{ emp.terminationDate ? ' · ' + host().formatDateDMY(emp.terminationDate) : '' }}
+                            </span>
+                            } @else {
+                            <span
+                              class="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full text-[9px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                              ACTIVO
+                            </span>
+                            }
                           </div>
                         </div>
                       </div>
@@ -252,32 +267,11 @@
                       <span class="text-[10px] text-emerald-600 block font-normal">+ Asig. Fam. (S/ 123.00)</span>
                       }
                     </td>
-                    <td class="py-3 px-4 whitespace-nowrap">
-                      @if (emp.status === 'TERMINATED') {
-                      <span
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200"
-                        [title]="emp.terminationReason ? 'Motivo: ' + emp.terminationReason : 'Cese laboral registrado'">
-                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                        DADO DE BAJA
-                      </span>
-                      @if (emp.terminationDate) {
-                      <span class="text-[9px] text-rose-600/80 block mt-0.5 font-mono">
-                        {{ host().formatDateDMY(emp.terminationDate) }}
-                      </span>
-                      }
-                      } @else {
-                      <span
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        ACTIVO
-                      </span>
-                      }
-                    </td>
-                    <td class="py-3.5 px-6 text-right">
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
                       <div class="inline-flex items-center justify-end">
                         <button type="button" (click)="host().toggleEmployeeActionDropdown(emp, $event)"
                           title="Opciones del colaborador"
-                          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 rounded-lg text-xs font-medium transition shadow-2xs hover:border-slate-300 cursor-pointer"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 rounded-lg text-[11px] font-medium transition shadow-2xs hover:border-slate-300 cursor-pointer whitespace-nowrap"
                           [class.bg-slate-50]="host().selectedActionEmployee()?.id === emp.id"
                           [class.border-blue-400]="host().selectedActionEmployee()?.id === emp.id"
                           [class.text-blue-600]="host().selectedActionEmployee()?.id === emp.id">
@@ -295,7 +289,7 @@
                   <!-- Sub-Fila Desplegable con Datos Complementarios -->
                   @if (host().expandedEmployeeId() === emp.id) {
                   <tr class="bg-slate-50/70 border-b border-slate-200/90">
-                    <td colspan="6" class="px-6 py-3.5">
+                    <td colspan="5" class="px-6 py-3.5">
                       <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-2xs">
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
 
@@ -365,7 +359,7 @@
                   }
                   } @empty {
                   <tr>
-                    <td colspan="6" class="py-10 text-center text-slate-400">
+                    <td colspan="5" class="py-10 text-center text-slate-400">
                       No se encontraron colaboradores con los criterios seleccionados.
                     </td>
                   </tr>
