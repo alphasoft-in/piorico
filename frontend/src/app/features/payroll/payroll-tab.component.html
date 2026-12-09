@@ -121,11 +121,11 @@
                 / AFP / Renta 5ta) y aportes patronales EsSalud</p>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+            <div class="flex items-center gap-2 flex-wrap">
               <!-- Catálogo SUNAT (Tabla 22) -->
               <button type="button" (click)="host().openSunatCatalogueModal()"
                 title="Consultar Catálogo Oficial de Conceptos SUNAT (Tabla 22 del PDT PLAME)"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                 <svg class="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -136,7 +136,7 @@
               <!-- Centro de Exportaciones Oficiales (PLAME, AFPnet, Telecrédito BCP, BBVA) -->
               <button type="button" (click)="host().openExportHubModal()" [disabled]="host().filteredPayrollDetails().length === 0"
                 title="Centro de Exportaciones Oficiales: PDT PLAME (.rem/.jor), AFPnet SBS (.txt), Telecrédito BCP y BBVA"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                 <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
@@ -151,7 +151,7 @@
               <button type="button" (click)="host().exportPayrollExcelFile()"
                 [disabled]="host().filteredPayrollDetails().length === 0"
                 title="Descargar Nómina Consolidada con Cuentas de Haberes (Excel Oficial D.S. 001-98-TR)"
-                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-normal text-xs rounded-xl border border-slate-200 shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                 <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -163,7 +163,7 @@
               @if (host().hasModuleWrite('payslips')) {
               <button type="button" (click)="host().openBulkDispatchModal()" [disabled]="host().filteredPayrollDetails().length === 0"
                 title="Envío masivo de boletas por correo electrónico y WhatsApp"
-                class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-40 disabled:cursor-not-allowed text-indigo-700 font-normal text-xs rounded-xl border border-indigo-200/80 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-40 disabled:cursor-not-allowed text-indigo-700 font-normal text-xs rounded-xl border border-indigo-200/80 shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                 <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -177,7 +177,7 @@
               <button type="button" (click)="host().onCalculatePayroll()"
                 [disabled]="host().isCalculatingPayroll() || host().tenantEmployees().length === 0"
                 [title]="host().tenantEmployees().length === 0 ? 'No hay colaboradores registrados en la nómina para procesar la planilla' : 'Calcular liquidación legal de haberes'"
-                class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-normal text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-normal text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                 @if (host().isCalculatingPayroll()) {
                 <svg class="w-3.5 h-3.5 animate-spin text-white" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -198,7 +198,7 @@
 
           <!-- Selector de Periodicidad Quincenal vs Mensual -->
           <div
-            class="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            class="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <div
                 class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100/80">
@@ -219,11 +219,11 @@
               </div>
             </div>
 
-            <div class="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-100/80 gap-1 text-xs">
+            <div class="inline-flex flex-wrap rounded-xl border border-slate-200 p-1 bg-slate-100/80 gap-1 text-xs self-start xl:self-auto">
               <!-- 1. 1ª Quincena -->
               <button type="button" (click)="host().onSelectPeriod(host().currentMonthPrefix() + '-Q1')" [class]="host().selectedPeriodCode() === (host().currentMonthPrefix() + '-Q1') 
-                      ? 'px-3 py-1.5 bg-white text-blue-700 font-medium rounded-lg shadow-2xs border border-blue-200/80 cursor-pointer' 
-                      : 'px-3 py-1.5 text-slate-500 hover:text-slate-800 font-normal transition cursor-pointer'">
+                      ? 'px-3 py-1.5 bg-white text-blue-700 font-medium rounded-lg shadow-2xs border border-blue-200/80 cursor-pointer inline-flex items-center whitespace-nowrap' 
+                      : 'px-3 py-1.5 text-slate-500 hover:text-slate-800 font-normal transition cursor-pointer inline-flex items-center whitespace-nowrap'">
                 <span>1ª Quincena</span>
                 <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-mono font-normal"
                   [class]="host().selectedPeriodCode() === (host().currentMonthPrefix() + '-Q1') ? 'bg-blue-50 text-blue-700 font-semibold' : 'bg-slate-100 text-slate-500'">15
@@ -232,8 +232,8 @@
 
               <!-- 2. 2ª Quincena -->
               <button type="button" (click)="host().onSelectPeriod(host().currentMonthPrefix() + '-Q2')" [class]="host().selectedPeriodCode() === (host().currentMonthPrefix() + '-Q2') 
-                      ? 'px-3 py-1.5 bg-white text-blue-700 font-medium rounded-lg shadow-2xs border border-blue-200/80 cursor-pointer' 
-                      : 'px-3 py-1.5 text-slate-500 hover:text-slate-800 font-normal transition cursor-pointer'">
+                      ? 'px-3 py-1.5 bg-white text-blue-700 font-medium rounded-lg shadow-2xs border border-blue-200/80 cursor-pointer inline-flex items-center whitespace-nowrap' 
+                      : 'px-3 py-1.5 text-slate-500 hover:text-slate-800 font-normal transition cursor-pointer inline-flex items-center whitespace-nowrap'">
                 <span>2ª Quincena</span>
                 <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-mono font-normal"
                   [class]="host().selectedPeriodCode() === (host().currentMonthPrefix() + '-Q2') ? 'bg-blue-50 text-blue-700 font-semibold' : 'bg-slate-100 text-slate-500'">15
@@ -242,8 +242,8 @@
 
               <!-- 3. Mes Completo (PLAME) -->
               <button type="button" (click)="host().onSelectPeriod(host().currentMonthPrefix())" [class]="host().selectedPeriodCode() === host().currentMonthPrefix() 
-                      ? 'px-3 py-1.5 bg-white text-blue-700 font-medium rounded-lg shadow-2xs border border-blue-200/90 cursor-pointer' 
-                      : 'px-3 py-1.5 text-slate-500 hover:text-slate-800 font-normal transition cursor-pointer'">
+                      ? 'px-3 py-1.5 bg-white text-blue-700 font-medium rounded-lg shadow-2xs border border-blue-200/90 cursor-pointer inline-flex items-center whitespace-nowrap' 
+                      : 'px-3 py-1.5 text-slate-500 hover:text-slate-800 font-normal transition cursor-pointer inline-flex items-center whitespace-nowrap'">
                 <span>★ Mes Completo (PLAME)</span>
                 <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-mono font-normal"
                   [class]="host().selectedPeriodCode() === host().currentMonthPrefix() ? 'bg-blue-50 text-blue-700 font-semibold' : 'bg-slate-100 text-slate-500'">30
