@@ -1408,7 +1408,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 class="font-medium text-slate-800 text-sm">Turnos Oficiales de la Empresa</h3>
-                <p class="text-xs text-slate-400 mt-0.5">Jornadas laborales y horarios rotativos configurados para {{ host().currentTenant()?.businessName }}</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Jornadas laborales y horarios rotativos configurados para {{ host().editBusinessName() || host().currentTenant()?.businessName }}</p>
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" (click)="host().attendanceSubTab.set('shifts_config'); host().loadShifts()"
@@ -1432,10 +1432,17 @@
             </div>
 
             <!-- Tarjetas Dinámicas de Turnos Oficiales -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               @for (s of host().officialShifts(); track s.id) {
               <div
-                class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-card hover:border-slate-300 transition relative">
+                class="rounded-2xl p-3.5 border shadow-2xs transition relative"
+                [class]="s.isSplitShift
+                  ? 'bg-amber-50/50 border-amber-200/70 hover:border-amber-300'
+                  : (s.type === 'DIURNO'
+                      ? 'bg-emerald-50/45 border-emerald-200/70 hover:border-emerald-300'
+                      : (s.type === 'MIXTO'
+                          ? 'bg-blue-50/45 border-blue-200/70 hover:border-blue-300'
+                          : 'bg-indigo-50/50 border-indigo-200/70 hover:border-indigo-300'))">
                 <div class="flex items-center justify-between">
                   <div class="flex flex-wrap items-center gap-1.5">
                     @if (s.type === 'DIURNO') {
@@ -1470,16 +1477,16 @@
                     }
                   </div>
 
-                  <span class="text-xs font-mono font-normal text-slate-500">{{ s.durationHours }} Horas / Día</span>
+                  <span class="text-[10px] font-mono font-medium text-slate-500 whitespace-nowrap">{{ s.durationHours }}h / Día</span>
                 </div>
 
                 <div class="flex items-start justify-between mt-2">
-                  <div>
-                    <h4 class="text-xs font-medium text-slate-700">{{ s.name }} ({{ s.code }})</h4>
-                    <div class="text-sm font-normal font-mono text-slate-800 mt-0.5">{{ s.hours }}</div>
+                  <div class="min-w-0">
+                    <h4 class="text-[11px] font-semibold text-slate-700 truncate">{{ s.name }} ({{ s.code }})</h4>
+                    <div class="text-xs font-semibold font-mono text-slate-800 mt-0.5">{{ s.hours }}</div>
                   </div>
                   <button type="button" (click)="host().openEditShiftModal(s)" title="Editar este turno"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer">
+                    class="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white/80 transition cursor-pointer shrink-0">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                         d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
@@ -1487,11 +1494,11 @@
                   </button>
                 </div>
 
-                <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">{{ s.description || 'Jornada ordinaria
+                <p class="text-[10px] text-slate-500 mt-1 line-clamp-2">{{ s.description || 'Jornada ordinaria
                   reglamentaria.' }}</p>
 
                 <div
-                  class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                  class="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500">
                   <span>Tolerancia: <span class="text-slate-600 font-normal">{{ s.toleranceMinutes ?? 15 }}
                       min</span></span>
                   <span>Refrigerio: <span class="text-slate-600 font-normal">{{ s.breakMinutes ?? 45 }}
