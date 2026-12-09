@@ -70,9 +70,10 @@
         } @else {
         <div class="space-y-6 max-w-7xl mx-auto animate-fade">
 
-          <!-- Sub-navegación de Planilla: Mensual, CTS Semestral, Gratificaciones y Vacaciones -->
-          <div
-            class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl w-fit">
+          <!-- Sub-navegación de Planilla + Catálogo SUNAT y Exportaciones Oficiales -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div
+              class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl w-fit">
             <button type="button" (click)="host().switchPayrollSubTab('MONTHLY')"
               [class]="host().payrollSubTab() === 'MONTHLY'
                 ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white text-blue-700 shadow-xs border border-slate-200/80 transition cursor-pointer'
@@ -107,21 +108,9 @@
               <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-50 text-rose-700 border border-rose-200">{{ host().vacationTotals().tripleRiskCount }}</span>
               }
             </button>
-          </div>
-
-          @if (host().payrollSubTab() === 'MONTHLY') {
-
-          <!-- Encabezado con Botones de Acción de Planilla (Estilo Unificado Asistencia) -->
-          <div
-            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-            <div>
-              <h2 class="text-base font-medium text-slate-800 tracking-tight">Cálculo de Planilla y Boletas de Pago (PDT
-                PLAME)</h2>
-              <p class="text-slate-400 text-xs mt-0.5 font-normal">Liquidación de remuneraciones, descuentos de ley (ONP
-                / AFP / Renta 5ta) y aportes patronales EsSalud</p>
             </div>
 
-            <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex flex-wrap items-center gap-2">
               <!-- Catálogo SUNAT (Tabla 22) -->
               <button type="button" (click)="host().openSunatCatalogueModal()"
                 title="Consultar Catálogo Oficial de Conceptos SUNAT (Tabla 22 del PDT PLAME)"
@@ -146,7 +135,22 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                 </svg>
               </button>
+            </div>
+          </div>
 
+          @if (host().payrollSubTab() === 'MONTHLY') {
+
+          <!-- Encabezado con Botones de Acción de Planilla (Estilo Unificado Asistencia) -->
+          <div
+            class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+            <div>
+              <h2 class="text-base font-medium text-slate-800 tracking-tight">Cálculo de Planilla y Boletas de Pago (PDT
+                PLAME)</h2>
+              <p class="text-slate-400 text-xs mt-0.5 font-normal">Liquidación de remuneraciones, descuentos de ley (ONP
+                / AFP / Renta 5ta) y aportes patronales EsSalud</p>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
               <!-- Exportar Excel / Bancos Rápido -->
               <button type="button" (click)="host().exportPayrollExcelFile()"
                 [disabled]="host().filteredPayrollDetails().length === 0"
