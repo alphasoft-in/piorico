@@ -65,7 +65,7 @@
                 [class.focus-within:ring-blue-500/20]="!host().employeeFormErrors()['documentNumber']">
                 <div class="relative shrink-0 border-r border-slate-200 bg-slate-50">
                   <select [(ngModel)]="host().newEmployee.documentType" (change)="host().onDocumentTypeChange()" name="documentType"
-                    class="w-20 appearance-none pl-2.5 pr-6 py-2 text-xs font-semibold text-slate-700 bg-transparent outline-none cursor-pointer truncate">
+                    class="w-36 appearance-none pl-2.5 pr-6 py-2 text-xs font-semibold text-slate-700 bg-transparent outline-none cursor-pointer truncate">
                     <option value="01">DNI</option>
                     <option value="04">Carné de Extranjería</option>
                     <option value="07">Pasaporte</option>
@@ -175,8 +175,8 @@
             </div>
           </div>
           <!-- 3. Cargo, Área y Régimen Laboral -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-3">
               <label class="block text-slate-600 font-medium text-[11px] mb-1">Cargo / Puesto *</label>
               <input type="text" [(ngModel)]="host().newEmployee.position" (input)="host().clearFieldError('position')"
                 name="position" required placeholder="Ej. Asistente de Operaciones"
@@ -188,12 +188,12 @@
               <span class="text-[10px] text-red-600 font-medium mt-0.5 block">{{ host().employeeFormErrors()['position'] }}</span>
               }
             </div>
-            <div>
+            <div class="sm:col-span-3">
               <label class="block text-slate-600 font-medium text-[11px] mb-1">Área / Centro de Costos</label>
               <input type="text" [(ngModel)]="host().newEmployee.department" name="department" placeholder="Ej. Operaciones"
                 class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:ring-1 focus:ring-blue-500 outline-none transition">
             </div>
-            <div>
+            <div class="sm:col-span-6">
               <label class="block text-slate-600 font-medium text-[11px] mb-1">Régimen Laboral *</label>
               <div class="relative">
                 <select [(ngModel)]="host().newEmployee.regime" name="regime"
