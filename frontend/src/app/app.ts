@@ -4751,6 +4751,10 @@ export class App implements OnInit {
       for (const r of records) {
         if (r.lateMinutes > 0 || (r.earlyLeaveMinutes || 0) > 0 || r.status === 'ABSENT') {
           const emp = r.employee;
+          const exMin = r.lunchExcessMinutes || 0;
+          const entryLate = exMin > 0 && (r.lateMinutes || 0) >= exMin
+            ? ((r.lateMinutes || 0) - exMin)
+            : (r.lateMinutes || 0);
           excList.push({
             dni: emp?.documentNumber || '00000000',
             name: emp?.fullName || 'Colaborador',
@@ -4758,11 +4762,20 @@ export class App implements OnInit {
             date: r.date ? (typeof r.date === 'string' ? r.date.split('T')[0] : new Date(r.date).toISOString().split('T')[0]) : '',
             checkIn: r.checkIn ? this.formatTime(r.checkIn) : null,
             checkOut: r.checkOut ? this.formatTime(r.checkOut) : null,
-            lateMin: r.lateMinutes || 0,
+            lateMin: entryLate,
+            lunchExcessMin: exMin,
             earlyMin: r.earlyLeaveMinutes || 0,
             absMin: r.status === 'ABSENT' ? 540 : 0,
             totMin: (r.lateMinutes || 0) + (r.earlyLeaveMinutes || 0) + (r.status === 'ABSENT' ? 540 : 0),
-            notes: r.notes || (r.status === 'ABSENT' ? 'Falta injustificada' : (r.lateMinutes > 0 ? `Tardanza ${r.lateMinutes} min` : 'Salida anticipada'))
+            notes: r.notes || (
+              r.status === 'ABSENT'
+                ? 'Falta injustificada'
+                : (entryLate > 0 && exMin > 0
+                    ? `Tardanza ${entryLate} min · Refrig. +${exMin} min`
+                    : (entryLate > 0
+                        ? `Tardanza ${entryLate} min`
+                        : (exMin > 0 ? `Exceso de refrigerio ${exMin} min` : 'Salida anticipada')))
+            )
           });
         }
       }

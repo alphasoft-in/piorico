@@ -1336,6 +1336,8 @@
                       <td class="py-3 px-3 text-right font-mono text-xs whitespace-nowrap">
                         @if (exc.lateMin > 0) {
                         <span class="text-slate-800 font-normal">{{ exc.lateMin }}m</span>
+                        } @else if ((exc.lunchExcessMin || 0) > 0) {
+                        <span class="text-purple-700 text-[11px] font-medium">+{{ exc.lunchExcessMin }}m refrig.</span>
                         } @else {
                         <span class="text-slate-300 font-mono">—</span>
                         }
