@@ -4466,6 +4466,10 @@ export class App implements OnInit {
             realMinutes: 0,
             lateCount: 0,
             lateMinutes: 0,
+            entryLateCount: 0,
+            entryLateMinutes: 0,
+            lunchExcessCount: 0,
+            lunchExcessMinutes: 0,
             earlyLeaveCount: 0,
             earlyLeaveMinutes: 0,
             overtimeNormalHours: 0,
@@ -4482,6 +4486,18 @@ export class App implements OnInit {
         if (r.lateMinutes > 0) {
           item.lateCount++;
           item.lateMinutes += r.lateMinutes;
+        }
+        const exMin = r.lunchExcessMinutes || 0;
+        const entryMin = exMin > 0 && (r.lateMinutes || 0) >= exMin
+          ? ((r.lateMinutes || 0) - exMin)
+          : (r.lateMinutes || 0);
+        if (entryMin > 0) {
+          item.entryLateCount++;
+          item.entryLateMinutes += entryMin;
+        }
+        if (exMin > 0) {
+          item.lunchExcessCount++;
+          item.lunchExcessMinutes += exMin;
         }
         if ((r.earlyLeaveMinutes || 0) > 0) {
           item.earlyLeaveCount++;

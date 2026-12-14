@@ -910,10 +910,23 @@
 
                       <!-- Tardanzas -->
                       <td class="py-3 px-3 whitespace-nowrap">
-                        @if (stat.lateMinutes > 0) {
-                        <div class="font-mono text-xs font-normal text-slate-800">{{ stat.lateMinutes }} min</div>
-                        <div class="text-[10px] text-slate-400 font-normal">{{ stat.lateCount }} {{ stat.lateCount === 1
-                          ? 'tardanza' : 'tardanzas' }}</div>
+                        @let entryMin = stat.entryLateMinutes ?? stat.lateMinutes ?? 0;
+                        @let entryCnt = stat.entryLateCount ?? stat.lateCount ?? 0;
+                        @let lunchExMin = stat.lunchExcessMinutes ?? 0;
+                        @let lunchExCnt = stat.lunchExcessCount ?? 0;
+                        @if (entryMin > 0 || lunchExMin > 0) {
+                        <div class="space-y-0.5">
+                          @if (entryMin > 0) {
+                          <div class="font-mono text-xs font-normal text-slate-800">
+                            {{ entryMin }} min <span class="text-[10px] text-slate-400">ingreso ({{ entryCnt }})</span>
+                          </div>
+                          }
+                          @if (lunchExMin > 0) {
+                          <div class="font-mono text-[10px] font-medium text-purple-700">
+                            +{{ lunchExMin }} min <span class="font-sans font-normal text-purple-600/80">refrig. ({{ lunchExCnt }})</span>
+                          </div>
+                          }
+                        </div>
                         } @else {
                         <span class="text-slate-300 font-mono text-xs">—</span>
                         }
