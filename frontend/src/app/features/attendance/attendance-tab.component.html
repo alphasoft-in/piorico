@@ -694,6 +694,9 @@
 
                       <!-- Estado General -->
                       <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        @let entryLateStatusMin = (rec.lunchExcessMinutes || 0) > 0 && (rec.lateMinutes || 0) >= (rec.lunchExcessMinutes || 0)
+                          ? ((rec.lateMinutes || 0) - (rec.lunchExcessMinutes || 0))
+                          : (rec.lateMinutes || 0);
                         @if (host().isAttendanceExcused(rec)) {
                         <span
                           class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">
@@ -704,7 +707,7 @@
                           class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs">
                           FALTA
                         </span>
-                        } @else if ((rec.lateMinutes || 0) > 0) {
+                        } @else if (entryLateStatusMin > 0) {
                         <span
                           class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/80">
                           Tardanza
