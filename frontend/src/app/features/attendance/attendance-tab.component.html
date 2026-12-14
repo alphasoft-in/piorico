@@ -647,13 +647,16 @@
                           Falta injustificada
                         </span>
                         } @else if ((rec.lateMinutes || 0) > 0 || (rec.lunchExcessMinutes || 0) > 0 || (rec.earlyLeaveMinutes || 0) > 0) {
+                        @let entryLateMin = (rec.lunchExcessMinutes || 0) > 0 && (rec.lateMinutes || 0) >= (rec.lunchExcessMinutes || 0)
+                          ? ((rec.lateMinutes || 0) - (rec.lunchExcessMinutes || 0))
+                          : (rec.lateMinutes || 0);
                         <div class="flex flex-col gap-0.5 items-start">
-                          @if ((rec.lateMinutes || 0) > 0) {
+                          @if (entryLateMin > 0) {
                           <span
                             class="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/80"
-                            [title]="(rec.lateMinutes || 0) + ' min de tardanza acumulada' + ((rec.lunchExcessMinutes || 0) > 0 ? ' (incluye +' + rec.lunchExcessMinutes + ' min exceso refrigerio)' : '')">
+                            [title]="entryLateMin + ' min de tardanza al ingreso'">
                             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
-                            +{{ host().formatDurationMinutes(rec.lateMinutes) }}
+                            +{{ host().formatDurationMinutes(entryLateMin) }}
                           </span>
                           }
                           @if ((rec.lunchExcessMinutes || 0) > 0) {
