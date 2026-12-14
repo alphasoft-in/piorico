@@ -5045,8 +5045,10 @@ export class App implements OnInit {
     if (dash && dash > 0) return dash;
     const emps = this.tenantEmployees();
     if (emps.length > 0) {
+      const isQuincenal = this.selectedPeriodCode().includes('-Q');
+      const periodFactor = isQuincenal ? 0.5 : 1;
       const gross = emps.reduce((acc, e) => acc + (e.basicSalary || 0) + (e.hasFamilyAllowance ? 123 : 0), 0);
-      return Math.round(gross * 0.8705 * 100) / 100;
+      return Math.round(gross * periodFactor * 0.8705 * 100) / 100;
     }
     return 0;
   });
