@@ -9452,7 +9452,7 @@ export class App implements OnInit {
         reason,
         detail,
         photoBase64,
-        deviceName: this.kioskDeviceName?.() || navigator.userAgent.slice(0, 80),
+        deviceName: navigator.userAgent.slice(0, 80),
       }).subscribe({ error: () => {} });
     } catch (_) { }
   }
