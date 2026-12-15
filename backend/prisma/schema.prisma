@@ -711,3 +711,19 @@ model RolePermission {
   @@index([role])
   @@index([module])
 }
+
+model KioskRejectionLog {
+  id             String   @id @default(cuid())
+  tenantId       String
+  documentNumber String
+  employeeName   String?
+  reason         String
+  detail         String?
+  photoUrl       String?
+  deviceName     String?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([documentNumber])
+  @@map("kiosk_rejection_logs")
+}

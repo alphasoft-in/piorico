@@ -5126,6 +5126,12 @@ export class App implements OnInit {
           window.history.replaceState({}, '', url.toString());
         } catch (_) { }
       }
+      if (tab === 'attendance') {
+        setTimeout(() => {
+          this.loadTenantAttendance();
+          this.loadShifts();
+        }, 50);
+      }
       if (tab === 'control') {
         setTimeout(() => this.loadControlData(), 100);
       }
@@ -9427,6 +9433,30 @@ export class App implements OnInit {
     this.isKioskCameraActive.set(false);
   }
 
+  private logKioskRejectionAttempt(
+    reason: string,
+    detail: string,
+    documentNumber: string,
+    employeeName: string | null,
+    photoBase64: string | null
+  ): void {
+    try {
+      if (!this.kioskWifiOnline()) return;
+      const svc = this.tenantPanelService as any;
+      const http = svc?.http;
+      const baseUrl = svc?.apiUrl || '/api/tenant';
+      if (!http?.post) return;
+      http.post(`${baseUrl}/kiosk/rejections`, {
+        documentNumber,
+        employeeName,
+        reason,
+        detail,
+        photoBase64,
+        deviceName: this.kioskDeviceName?.() || navigator.userAgent.slice(0, 80),
+      }).subscribe({ error: () => {} });
+    } catch (_) { }
+  }
+
   captureKioskSnapshot(): string | null {
     try {
       const videoEl = document.getElementById('kioskCameraVideo') as HTMLVideoElement | null;
@@ -9645,6 +9675,13 @@ export class App implements OnInit {
       facePresence = await this.biometricVisionService.validateLiveFace(videoEl);
     }
     if (!facePresence.isValid) {
+      this.logKioskRejectionAttempt(
+        'Rostro No Detectado',
+        facePresence.message || 'Enfoque su rostro claramente frente a la cámara, sin cubrir el lente.',
+        doc,
+        this.tenantEmployees().find(e => e.documentNumber?.trim().toUpperCase() === doc)?.fullName || null,
+        this.captureKioskSnapshot()
+      );
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.showKioskSwal({
@@ -9669,6 +9706,13 @@ export class App implements OnInit {
     }
 
     if (!localEmp || !localEmp.photoUrl) {
+      this.logKioskRejectionAttempt(
+        'Biometría Oficial Requerida',
+        !localEmp ? 'Colaborador no encontrado o inactivo' : 'Sin fotografía biométrica oficial registrada',
+        doc,
+        localEmp?.fullName || null,
+        this.captureKioskSnapshot()
+      );
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.kioskDocumentInput.set('');
@@ -9717,6 +9761,13 @@ export class App implements OnInit {
 
     const verifiedScore = comparison.score;
     if (!comparison.match) {
+      this.logKioskRejectionAttempt(
+        'Identidad Facial No Verificada',
+        `Coincidencia: ${verifiedScore}% (Mínimo: 60%)`,
+        doc,
+        localEmp.fullName,
+        snapshot || this.captureKioskSnapshot()
+      );
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.kioskDocumentInput.set('');
@@ -9736,6 +9787,13 @@ export class App implements OnInit {
       const remSec = Math.ceil(cooldownRemMs / 1000);
       const remMin = Math.floor(remSec / 60);
       const secPart = remSec % 60;
+      this.logKioskRejectionAttempt(
+        'Doble Marcación Bloqueada',
+        `Cooldown activo (${remMin}m ${secPart}s)`,
+        doc,
+        localEmp.fullName,
+        snapshot || this.captureKioskSnapshot()
+      );
       this.isKioskPunching.set(false);
       this.playKioskSound('error');
       this.kioskDocumentInput.set('');

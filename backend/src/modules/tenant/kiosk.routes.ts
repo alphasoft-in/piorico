@@ -1304,3 +1304,62 @@ kioskProtectedRouter.post('/kiosk/employees/enroll', async (req: AuthRequest, re
     res.status(500).json({ success: false, message: 'Error interno al guardar colaborador o enrolamiento biométrico.' });
   }
 });
+
+// Registro de intentos rechazados en Kiosko con captura fotográfica real
+kioskProtectedRouter.post('/kiosk/rejections', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const documentNumber = String(req.body?.documentNumber || '').trim().toUpperCase();
+    const employeeName = req.body?.employeeName ? String(req.body.employeeName).trim() : null;
+    const reason = String(req.body?.reason || 'Rechazo en Kiosko').trim();
+    const detail = req.body?.detail ? String(req.body.detail).trim() : null;
+    const deviceName = req.body?.deviceName ? String(req.body.deviceName).trim() : null;
+    const photoBase64 = typeof req.body?.photoBase64 === 'string' ? req.body.photoBase64.trim() : '';
+
+    let photoUrl: string | null = null;
+    if (photoBase64.startsWith('data:image/')) {
+      photoUrl = await uploadDataUrlToS3(`kiosk-rejections/${tenantId}`, photoBase64);
+    }
+
+    const record = await prisma.kioskRejectionLog.create({
+      data: {
+        tenantId,
+        documentNumber: documentNumber || 'SIN_DOC',
+        employeeName,
+        reason,
+        detail,
+        photoUrl,
+        deviceName,
+      },
+    });
+
+    res.status(201).json({ success: true, data: record });
+  } catch (error: any) {
+    console.error('Error al registrar rechazo de Kiosko:', error);
+    res.status(500).json({ success: false, message: 'No se pudo registrar el rechazo.' });
+  }
+});
+
+kioskProtectedRouter.get('/kiosk/rejections', requireModuleAccess('attendance', 'READ'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tenantId = getTenantId(req);
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+    const records = await prisma.kioskRejectionLog.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+
+    const data = await Promise.all(
+      records.map(async (r) => ({
+        ...r,
+        photoDataUrl: r.photoUrl ? await resolveStoredPhotoAsDataUrl(r.photoUrl) : null,
+      }))
+    );
+
+    res.json({ success: true, data });
+  } catch (error: any) {
+    console.error('Error al consultar rechazos de Kiosko:', error);
+    res.status(500).json({ success: false, message: 'No se pudo consultar los rechazos.' });
+  }
+});
