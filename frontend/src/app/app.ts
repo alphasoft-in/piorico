@@ -12354,7 +12354,7 @@ export class App implements OnInit {
         <td class="label">Días Laborados:</td>
         <td class="value"><strong>${daysComputed} Días</strong> &bull; No laborados: ${daysUnworked} (Faltas) &bull; Subs.: 0</td>
         <td class="label">Jornada Ordinaria:</td>
-        <td class="value">${normalHours} hrs (Efectivas: ${realHours} hrs) &bull; Sobretiempo: ${holidayOvertime} hrs</td>
+        <td class="value">${normalHours} hrs (Efectivas: ${realHours} hrs) &bull; Sobretiempo: ${(() => { const totOt = (Number(payslip.overtimeHours25) || 0) + (Number(payslip.overtimeHours35) || 0) + (Number((payslip as any).overtimeHolidayHours) || 0); const mins = Math.round(totOt * 60); return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`; })()} hrs</td>
       </tr>
     </table>
 
