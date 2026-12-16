@@ -501,7 +501,7 @@ export function resolveLunchRules(settings?: Partial<TenantOperationalSettings> 
   const rawLunchGrace = Number(settings?.lunchGraceMinutes);
   const rawEntryGrace = Number(settings?.graceMinutes);
   return {
-    lunchAllowedMin: settings?.lunchMinutes !== undefined && settings?.lunchMinutes !== null && Number.isFinite(rawLunch) && rawLunch >= 0 ? rawLunch : 45,
+    lunchAllowedMin: settings?.lunchMinutes !== undefined && settings?.lunchMinutes !== null && Number.isFinite(rawLunch) && rawLunch >= 0 ? (rawLunch > 0 ? Math.max(45, rawLunch) : 0) : 45,
     lunchGraceMin: settings?.lunchGraceMinutes !== undefined && settings?.lunchGraceMinutes !== null && Number.isFinite(rawLunchGrace) && rawLunchGrace >= 0 ? rawLunchGrace : 5,
     lunchExcessAsLate: settings?.lunchExcessAsLate !== false,
     entryGraceMin: settings?.graceMinutes !== undefined && settings?.graceMinutes !== null && Number.isFinite(rawEntryGrace) && rawEntryGrace >= 0 ? rawEntryGrace : 15,

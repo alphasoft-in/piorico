@@ -8016,7 +8016,7 @@ export class App implements OnInit {
         sheetName: 'Asistencia SUNAFIL',
         companyHeader: `${razSoc} — RUC ${ruc}`,
         reportTitle: 'REGISTRO PERMANENTE DE CONTROL DE ASISTENCIA — D.S. N° 004-2006-TR (SUNAFIL)',
-        subtitle: `Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Conservación mínima obligatoria: 5 años | Registros: ${records.length}`,
+        subtitle: `Fecha de emisión: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })} | Conservación mínima: 5 años | Registros: ${records.length} | Nota: Horas en decimal (ej. 8.50 h = 08:30 HH:MM) · Jornada máx. 8h/día (D.S. N° 007-2002-TR)`,
         accentColorArgb: 'FF065F46',
         footerLabel: `TOTALES (${records.length} marcaciones)`,
         columns: [
@@ -8041,7 +8041,8 @@ export class App implements OnInit {
         ],
         rows: records.map((r) => {
           const emp: any = (r as any).employee || {};
-          const ot = Number((r as any).overtimeHours) || 0;
+          const eff = Number((r as any).effectiveHours) || 0;
+          const ot = Math.max(Number((r as any).overtimeHours) || 0, Math.max(0, Number((eff - 8).toFixed(2))));
           const ot25 = ot > 0 ? Math.min(2, ot) : 0;
           const ot35 = ot > 0 ? Math.max(0, ot - 2) : 0;
           const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
