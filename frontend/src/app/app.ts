@@ -8034,8 +8034,8 @@ export class App implements OnInit {
           { header: 'TARDANZA (MIN)', format: 'integer', minWidth: 18, sumInFooter: true },
           { header: 'SAL. ANT. (MIN)', format: 'integer', minWidth: 18, sumInFooter: true },
           { header: 'HRS. EFECTIVAS', format: 'decimal', minWidth: 17, sumInFooter: true },
-          { header: 'H. EXTRAS 25%', format: 'decimal', minWidth: 17, sumInFooter: true },
-          { header: 'H. EXTRAS 35%', format: 'decimal', minWidth: 17, sumInFooter: true },
+          { header: 'H. EXTRAS 25% (MIN)', format: 'integer', minWidth: 21, sumInFooter: true },
+          { header: 'H. EXTRAS 35% (MIN)', format: 'integer', minWidth: 21, sumInFooter: true },
           { header: 'ESTADO', format: 'center', minWidth: 14 },
           { header: 'FUENTE / AUDITORÍA', format: 'text', minWidth: 34, wrapText: true },
         ],
@@ -8043,8 +8043,8 @@ export class App implements OnInit {
           const emp: any = (r as any).employee || {};
           const eff = Number((r as any).effectiveHours) || 0;
           const ot = Math.max(Number((r as any).overtimeHours) || 0, Math.max(0, Number((eff - 8).toFixed(2))));
-          const ot25 = ot > 0 ? Math.min(2, ot) : 0;
-          const ot35 = ot > 0 ? Math.max(0, ot - 2) : 0;
+          const ot25Min = ot > 0 ? Math.round(Math.min(2, ot) * 60) : 0;
+          const ot35Min = ot > 0 ? Math.round(Math.max(0, ot - 2) * 60) : 0;
           const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
           return [
             dateStr,
@@ -8061,8 +8061,8 @@ export class App implements OnInit {
             Number((r as any).lateMinutes) || 0,
             Number((r as any).earlyLeaveMinutes) || 0,
             Number((r as any).effectiveHours) || 0,
-            Number(ot25.toFixed(2)),
-            Number(ot35.toFixed(2)),
+            ot25Min,
+            ot35Min,
             (r as any).status || 'PRESENT',
             `${(r as any).deviceSource || 'KIOSKO'}${(r as any).notes ? ' | ' + (r as any).notes : ''}`,
           ];
