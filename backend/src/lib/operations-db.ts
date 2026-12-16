@@ -196,7 +196,7 @@ function mapDbShift(s: any, splitMeta?: SplitShiftMeta): TenantWorkShift {
     type,
     surchargePct: isNight ? 35 : 0,
     toleranceMinutes: s.graceMinutes ?? 15,
-    breakMinutes: s.breakMinutes ?? (isSplit ? 0 : 45),
+    breakMinutes: isSplit ? (s.breakMinutes ?? 0) : Math.max(45, s.breakMinutes ?? 45),
     description: isSplit
       ? `Turno partido en 2 bloques (${hoursLabel})${nightHours > 0 ? ` · ${nightHours}h nocturnas` : ''}.`
       : isNight
