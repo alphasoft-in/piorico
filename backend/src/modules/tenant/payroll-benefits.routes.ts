@@ -505,7 +505,17 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
 
       // Cruce con Adelantos de Sueldo y Vales pendientes de amortizar
       const empAdvances = pendingAdvances.filter((a: any) => a.employeeId === emp.id);
-      const advancesDeduction = Math.round(empAdvances.reduce((sum: number, a: any) => sum + (a.amount || 0), 0) * 100) / 100;
+      let advancesDeduction = Math.round(empAdvances.reduce((sum: number, a: any) => sum + (a.amount || 0), 0) * 100) / 100;
+      if (isQ2) {
+        const q1Period = await prisma.payrollPeriod.findFirst({
+          where: { tenantId, periodCode: `${basePeriod}-Q1` },
+          include: { details: { select: { employeeId: true, netSalary: true } } },
+        });
+        const q1Rec = q1Period?.details.find((d: any) => d.employeeId === emp.id);
+        if (q1Rec?.netSalary) {
+          advancesDeduction = Math.round((advancesDeduction + q1Rec.netSalary) * 100) / 100;
+        }
+      }
 
       const empVales = pendingVales.filter((v: any) => v.employeeId === emp.id);
       const valesDeduction = Math.round(empVales.reduce((sum: number, v: any) => sum + (v.amount || 0), 0) * 100) / 100;
@@ -515,10 +525,17 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
 
       // Total Descuentos Legal:
       // Faltas (0705) + Tardanzas (0704) + Pensiones (ONP/AFP) + Renta 5ta (0605) + Adelantos (0701) + Vales (0703) + Otros Descuentos (0706)
+      // En 1ª Quincena (Adelanto Quincenal): sin descuentos de ley, sin AFP/ONP, sin EsSalud ni Renta 5ta
+      const effectiveAbsenceDed = isQ1 ? 0 : absenceDeduction;
+      const effectiveTardinessDed = isQ1 ? 0 : tardinessDeduction;
+      const effectivePension = isQ1 ? 0 : totalPension;
+      const effectiveTax5th = isQ1 ? 0 : tax5th;
+      const effectiveGross = isQ1 ? basic : gross;
+
       const empTotalDeductions = Math.round(
-        (absenceDeduction + tardinessDeduction + totalPension + tax5th + advancesDeduction + valesDeduction + otherDeductions) * 100
+        (effectiveAbsenceDed + effectiveTardinessDed + effectivePension + effectiveTax5th + advancesDeduction + valesDeduction + otherDeductions) * 100
       ) / 100;
-      const net = Math.round((gross - empTotalDeductions) * 100) / 100;
+      const net = Math.round((effectiveGross - empTotalDeductions) * 100) / 100;
 
       // Aportes Empleador (EsSalud / EPS 6.75% + 2.25% / EsSalud Agrario + SCTR + Seguro Vida Ley obligatorio 1er día)
       const minHealthBase = isQuincenal ? (RMV / 2) : RMV;
@@ -530,8 +547,8 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       } = computeEmployerContributions({
         emp,
         settings,
-        computableBase: (daysWorked > 0 && gross > 0) ? pensionBase : 0,
-        minHealthBase: (daysWorked > 0 && gross > 0) ? minHealthBase : 0,
+        computableBase: (!isQ1 && daysWorked > 0 && effectiveGross > 0) ? pensionBase : 0,
+        minHealthBase: (!isQ1 && daysWorked > 0 && effectiveGross > 0) ? minHealthBase : 0,
         isAgrarian,
       });
 

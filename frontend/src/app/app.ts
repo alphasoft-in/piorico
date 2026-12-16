@@ -12248,10 +12248,11 @@ export class App implements OnInit {
     .signatures-table td {
       width: 50%;
       text-align: center;
-      vertical-align: top;
+      vertical-align: top !important;
       padding: 0 40px;
     }
     .sig-line {
+      margin-top: 0;
       border-top: 1px solid #334155;
       padding-top: 4px;
       width: 220px;
