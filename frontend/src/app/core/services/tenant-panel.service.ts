@@ -115,6 +115,7 @@ export interface PayrollDetail {
   basicSalary: number;
   familyAllowance: number;
   overtimeHours25?: number;
+  nightBonus?: number;
   overtimeAmount25?: number;
   overtimeHours35?: number;
   overtimeAmount35?: number;

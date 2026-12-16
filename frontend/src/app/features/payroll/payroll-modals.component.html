@@ -397,6 +397,16 @@
                   <span class="font-normal text-slate-800 font-mono">{{ host().formatCurrency(host().selectedPayslip()?.overtimeAmount35 || 0) }}</span>
                 </div>
                 }
+                @if ((host().selectedPayslip()?.nightBonus || 0) > 0) {
+                <div class="flex justify-between items-center text-[13px] py-1">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="font-mono text-[10px] text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/60 shrink-0">0309</span>
+                    <span class="text-slate-700 font-normal">Bonificación Nocturna (35%)</span>
+                  </div>
+                  <span class="font-normal text-slate-800 font-mono">{{ host().formatCurrency(host().selectedPayslip()?.nightBonus || 0) }}</span>
+                </div>
+                }
                 @if ((host().selectedPayslip()?.bonuses || 0) > 0) {
                 <div class="flex justify-between items-center">
                   <div class="flex items-center gap-2">
