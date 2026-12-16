@@ -245,7 +245,7 @@
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h3 class="text-sm font-semibold text-slate-800 tracking-tight leading-tight">{{ host().currentTenant()?.businessName }}</h3>
+              <h3 class="text-sm font-semibold text-slate-800 tracking-tight leading-tight">{{ host().editBusinessName() || host().currentTenant()?.businessName }}</h3>
               <span class="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-medium border border-blue-200">
                 {{ host().selectedPeriodCode().endsWith('-Q1') ? '1ª Quincena (01-15 Nov)' :
                 (host().selectedPeriodCode().endsWith('-Q2') ? '2ª Quincena (16-30 Nov)' : 'Periodo ' +
