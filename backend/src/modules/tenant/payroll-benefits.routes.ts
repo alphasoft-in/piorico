@@ -525,9 +525,9 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
 
       // Total Descuentos Legal:
       // Faltas (0705) + Tardanzas (0704) + Pensiones (ONP/AFP) + Renta 5ta (0605) + Adelantos (0701) + Vales (0703) + Otros Descuentos (0706)
-      // En 1ª Quincena (Adelanto Quincenal): sin descuentos de ley, sin AFP/ONP, sin EsSalud ni Renta 5ta
+      // En 1ª Quincena (Adelanto Quincenal): solo se descuentan adelantos y tardanzas; AFP/ONP, Renta 5ta y EsSalud recién en 2ª Quincena
       const effectiveAbsenceDed = isQ1 ? 0 : absenceDeduction;
-      const effectiveTardinessDed = isQ1 ? 0 : tardinessDeduction;
+      const effectiveTardinessDed = tardinessDeduction;
       const effectivePension = isQ1 ? 0 : totalPension;
       const effectiveTax5th = isQ1 ? 0 : tax5th;
       const effectiveGross = isQ1 ? basic : gross;
