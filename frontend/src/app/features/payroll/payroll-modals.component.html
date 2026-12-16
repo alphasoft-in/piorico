@@ -99,6 +99,8 @@
                 </p>
               </div>
               <button (click)="host().exportPlameRemFile()"
+                [disabled]="!host().canExportMonthlyDeclarations()"
+                [title]="host().canExportMonthlyDeclarations() ? 'Descargar .rem' : 'Disponible después de generar la 2ª Quincena'"
                 class="w-full py-1.5 px-3 bg-white hover:bg-blue-50 text-blue-600 hover:text-blue-700 border border-slate-200 hover:border-blue-300 rounded-lg text-xs font-normal transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
@@ -127,6 +129,8 @@
                 </p>
               </div>
               <button (click)="host().exportPlameJorFile()"
+                [disabled]="!host().canExportMonthlyDeclarations()"
+                [title]="host().canExportMonthlyDeclarations() ? 'Descargar .jor' : 'Disponible después de generar la 2ª Quincena'"
                 class="w-full py-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 rounded-lg text-xs font-normal transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
@@ -155,6 +159,8 @@
                 </p>
               </div>
               <button (click)="host().exportAfpnetFile()"
+                [disabled]="!host().canExportMonthlyDeclarations()"
+                [title]="host().canExportMonthlyDeclarations() ? 'Descargar AFPnet (.txt)' : 'Disponible después de generar la 2ª Quincena'"
                 class="w-full py-1.5 px-3 bg-white hover:bg-indigo-50 text-indigo-600 hover:text-indigo-700 border border-slate-200 hover:border-indigo-300 rounded-lg text-xs font-normal transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
@@ -1350,6 +1356,8 @@
               </p>
             </div>
             <button type="button" (click)="host().exportPlameRemFile()"
+              [disabled]="!host().canExportMonthlyDeclarations()"
+              [title]="host().canExportMonthlyDeclarations() ? 'Descargar Archivo .rem' : 'Disponible después de generar la 2ª Quincena'"
               class="w-full py-1 px-2.5 bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 hover:border-blue-300 rounded-lg text-[11px] font-normal transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
               <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
@@ -1376,6 +1384,8 @@
               </p>
             </div>
             <button type="button" (click)="host().exportPlameJorFile()"
+              [disabled]="!host().canExportMonthlyDeclarations()"
+              [title]="host().canExportMonthlyDeclarations() ? 'Descargar Archivo .jor' : 'Disponible después de generar la 2ª Quincena'"
               class="w-full py-1 px-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 rounded-lg text-[11px] font-normal transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
               <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
@@ -1401,6 +1411,8 @@
               </p>
             </div>
             <button type="button" (click)="host().exportAfpnetFile()"
+              [disabled]="!host().canExportMonthlyDeclarations()"
+              [title]="host().canExportMonthlyDeclarations() ? 'Descargar Archivo AFPnet' : 'Disponible después de generar la 2ª Quincena'"
               class="w-full py-1 px-2.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-slate-200 hover:border-indigo-300 rounded-lg text-[11px] font-normal transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
               <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"

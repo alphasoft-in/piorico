@@ -13656,7 +13656,22 @@ export class App implements OnInit {
     }
   }
 
+  canExportMonthlyDeclarations = computed(() => {
+    const period = this.selectedPayrollPeriod();
+    const code = period?.periodCode || this.selectedPeriodCode() || '';
+    if (!code || code.endsWith('-Q1')) return false;
+    const status = String(period?.status || '').toUpperCase();
+    if (code.endsWith('-Q2')) {
+      return status === 'CALCULATED' || status === 'CLOSED' || status === 'PAID';
+    }
+    return status === 'CLOSED' || status === 'PAID';
+  });
+
   async exportPlameRemFile(): Promise<void> {
+    if (!this.canExportMonthlyDeclarations()) {
+      this.alertService.warning('Cierre Mensual Requerido', 'Debe generar la 2ª Quincena (cierre del mes) antes de exportar archivos mensuales para SUNAT / AFPnet.');
+      return;
+    }
     const period = this.selectedPayrollPeriod();
     const tenant = this.currentTenant();
     const employees = this.tenantEmployees();
@@ -13854,6 +13869,10 @@ export class App implements OnInit {
   }
 
   async exportPlameJorFile(): Promise<void> {
+    if (!this.canExportMonthlyDeclarations()) {
+      this.alertService.warning('Cierre Mensual Requerido', 'Debe generar la 2ª Quincena (cierre del mes) antes de exportar archivos mensuales para SUNAT / AFPnet.');
+      return;
+    }
     const period = this.selectedPayrollPeriod();
     const tenant = this.currentTenant();
     const employees = this.tenantEmployees();
@@ -13937,6 +13956,10 @@ export class App implements OnInit {
   }
 
   async exportAfpnetFile(): Promise<void> {
+    if (!this.canExportMonthlyDeclarations()) {
+      this.alertService.warning('Cierre Mensual Requerido', 'Debe generar la 2ª Quincena (cierre del mes) antes de exportar archivos mensuales para SUNAT / AFPnet.');
+      return;
+    }
     const period = this.selectedPayrollPeriod();
     const tenant = this.currentTenant();
     const tid = tenant?.id;
