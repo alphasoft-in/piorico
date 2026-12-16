@@ -982,14 +982,17 @@ export class App implements OnInit {
     for (const r of records) {
       if (r.deviceSource && r.deviceSource.trim()) {
         const raw = r.deviceSource.trim();
+        if (raw === 'MANUAL_RRHH') continue;
         let formatted = raw;
-        if (raw === 'KIOSKO_TABLET_PIORICO' || raw === 'KIOSKO_TABLET' || raw === 'KIOSKO_TABLET_OFFLINE') {
-          formatted = 'Kiosko Tablet (Biométrica Facial)';
-        } else if (raw === 'MANUAL_RRHH') {
-          formatted = 'Marcación Manual (RRHH)';
-        } else if (raw === 'PORTAL_HUELLERO_EN_VIVO') {
-          formatted = 'Kiosko Digital en Vivo';
-        } else if (raw.includes('ZKTeco') || raw.includes('BioTime') || raw === 'HUELLERO_ZKTECO') {
+        if (
+          raw === 'KIOSKO_TABLET_PIORICO' ||
+          raw === 'KIOSKO_TABLET' ||
+          raw === 'KIOSKO_TABLET_OFFLINE' ||
+          raw === 'PORTAL_HUELLERO_EN_VIVO' ||
+          raw.includes('ZKTeco') ||
+          raw.includes('BioTime') ||
+          raw === 'HUELLERO_ZKTECO'
+        ) {
           formatted = 'Kiosko Tablet (Biométrica Facial)';
         }
         set.add(formatted);
