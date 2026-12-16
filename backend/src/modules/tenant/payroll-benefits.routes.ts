@@ -525,12 +525,12 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
 
       // Total Descuentos Legal:
       // Faltas (0705) + Tardanzas (0704) + Pensiones (ONP/AFP) + Renta 5ta (0605) + Adelantos (0701) + Vales (0703) + Otros Descuentos (0706)
-      // En 1ª Quincena (Adelanto Quincenal): solo se descuentan adelantos y tardanzas; AFP/ONP, Renta 5ta y EsSalud recién en 2ª Quincena
-      const effectiveAbsenceDed = isQ1 ? 0 : absenceDeduction;
+      // En 1ª Quincena: se suman ingresos completos (básico + extras 25%/35%) y se descuentan faltas, tardanzas y adelantos; AFP/ONP, Renta 5ta y EsSalud recién en 2ª Quincena
+      const effectiveAbsenceDed = absenceDeduction;
       const effectiveTardinessDed = tardinessDeduction;
       const effectivePension = isQ1 ? 0 : totalPension;
       const effectiveTax5th = isQ1 ? 0 : tax5th;
-      const effectiveGross = isQ1 ? basic : gross;
+      const effectiveGross = gross;
 
       const empTotalDeductions = Math.round(
         (effectiveAbsenceDed + effectiveTardinessDed + effectivePension + effectiveTax5th + advancesDeduction + valesDeduction + otherDeductions) * 100
@@ -565,17 +565,17 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
           daysUnworked: absencesCount,
           daysSubsidized: vacationDaysInPeriod,
           basicSalary: basic,
-          familyAllowance: isQ1 ? 0 : fam,
-          overtimeHours25: isQ1 ? 0 : overtimeHours25,
-          overtimeAmount25: isQ1 ? 0 : overtimeAmount25,
-          overtimeHours35: isQ1 ? 0 : overtimeHours35,
-          overtimeAmount35: isQ1 ? 0 : overtimeAmount35,
-          bonuses: isQ1 ? 0 : bonuses,
-          commissions: isQ1 ? 0 : commissions,
-          mobilityAllowance: isQ1 ? 0 : mobilityAllowance,
-          agrarianBeta: isQ1 ? 0 : agrarianBeta,
-          agrarianBenefits: isQ1 ? 0 : agrarianBenefits,
-          nonRemunerativeTotal: isQ1 ? 0 : nonRemunerativeTotal,
+          familyAllowance: fam,
+          overtimeHours25: overtimeHours25,
+          overtimeAmount25: overtimeAmount25,
+          overtimeHours35: overtimeHours35,
+          overtimeAmount35: overtimeAmount35,
+          bonuses,
+          commissions,
+          mobilityAllowance,
+          agrarianBeta,
+          agrarianBenefits,
+          nonRemunerativeTotal,
           grossSalary: effectiveGross,
           onpDeduction: isQ1 ? 0 : onpDed,
           afpFundDeduction: isQ1 ? 0 : afpFund,
