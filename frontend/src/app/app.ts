@@ -376,7 +376,7 @@ export class App implements OnInit {
 
   // Usuarios del Sistema (Gestión Administrativa y Operativa)
   systemUsers = computed(() => {
-    return this.tenantUsers().filter(u => u.role !== 'EMPLOYEE');
+    return this.tenantUsers().filter(u => u.role !== 'EMPLOYEE' && u.role !== 'SUPER_ADMIN');
   });
 
   // Opciones para "Autorizado Por" en Vales: usuarios activos del sistema
@@ -5132,6 +5132,9 @@ export class App implements OnInit {
           setTimeout(() => {
             this.loadTenantAttendance(tenant.id);
             this.loadShifts(tenant.id);
+            if (this.tenantEmployees().length === 0) {
+              this.loadTenantEmployees(tenant.id);
+            }
           }, 50);
         }
       }
