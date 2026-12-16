@@ -5127,10 +5127,13 @@ export class App implements OnInit {
         } catch (_) { }
       }
       if (tab === 'attendance') {
-        setTimeout(() => {
-          this.loadTenantAttendance();
-          this.loadShifts();
-        }, 50);
+        const tenant = this.currentTenant();
+        if (tenant?.id) {
+          setTimeout(() => {
+            this.loadTenantAttendance(tenant.id);
+            this.loadShifts(tenant.id);
+          }, 50);
+        }
       }
       if (tab === 'control') {
         setTimeout(() => this.loadControlData(), 100);
