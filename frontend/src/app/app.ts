@@ -1009,7 +1009,7 @@ export class App implements OnInit {
   });
 
   connectedDevicesCount = computed(() => {
-    return Math.max(this.connectedDevicesList().length, this.attendanceMetrics()?.devicesConnected || 1);
+    return this.connectedDevicesList().length;
   });
 
   // Modales de Workera / Huellero ZKTeco
