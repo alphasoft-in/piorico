@@ -530,8 +530,8 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       } = computeEmployerContributions({
         emp,
         settings,
-        computableBase: pensionBase,
-        minHealthBase,
+        computableBase: (daysWorked > 0 && gross > 0) ? pensionBase : 0,
+        minHealthBase: (daysWorked > 0 && gross > 0) ? minHealthBase : 0,
         isAgrarian,
       });
 

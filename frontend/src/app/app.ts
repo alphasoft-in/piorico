@@ -14283,7 +14283,9 @@ export class App implements OnInit {
 
         // Horas ordinarias
         let normalHoursVal = (d.daysWorked ?? 30) * 8;
-        if (d.normalHours && typeof d.normalHours === 'string' && d.normalHours.includes(':')) {
+        if (normalHoursVal <= 0) {
+          normalHoursVal = 0;
+        } else if (d.normalHours && typeof d.normalHours === 'string' && d.normalHours.includes(':')) {
           const parsedNorm = parseInt(d.normalHours.split(':')[0], 10);
           if (!Number.isNaN(parsedNorm)) normalHoursVal = parsedNorm;
         }
