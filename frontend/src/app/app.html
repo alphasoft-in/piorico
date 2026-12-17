@@ -723,7 +723,7 @@
               </button>
               }
               @if (hasModuleWrite('payroll')) {
-              <button (click)="onCalculatePayroll()"
+              <button (click)="tenantTab.set('payroll')"
                 [disabled]="isCalculatingPayroll() || tenantEmployees().length === 0"
                 [title]="tenantEmployees().length === 0 ? 'No hay colaboradores registrados en la nómina para procesar la planilla' : 'Calcular liquidación legal de haberes'"
                 class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white text-slate-700 border border-slate-200 rounded-xl text-[11px] font-medium transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
