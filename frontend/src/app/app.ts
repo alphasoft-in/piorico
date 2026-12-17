@@ -4206,8 +4206,13 @@ export class App implements OnInit {
         if (presentEmpIds.has(emp.id)) continue;
         const schedRow: any = this.weeklyScheduleRows().find(r => r.employee?.id === emp.id);
         const schedCells: any[] = schedRow?.days || schedRow?.cells || [];
-        const schedCell = schedCells.find((c: any) => c.date === targetDate);
-        const isRest = schedCell ? Boolean(schedCell.isRestDay) : (emp as any).shiftCode === 'DSO';
+        let schedCell = schedCells.find((c: any) => c.date === targetDate);
+        if (!schedCell) {
+          const matrixRow: any = this.huelleroShiftsMatrixRows().find((r: any) => r.employeeId === emp.id || r.dni === emp.documentNumber);
+          const matrixCells: any[] = matrixRow?.days || matrixRow?.cells || [];
+          schedCell = matrixCells.find((c: any) => c.date === targetDate);
+        }
+        const isRest = schedCell ? (Boolean(schedCell.isRestDay) || schedCell.shiftCode === 'DSO' || schedCell.code === 'DSO') : (emp as any).shiftCode === 'DSO';
         extraRows.push({
           id: `virtual-${emp.id}-${targetDate}`,
           employeeId: emp.id,
