@@ -12488,6 +12488,7 @@ export class App implements OnInit {
             </div>
           </div>
           ` : `
+          <div style="height: 28px;"></div>
           <div class="sig-line">
             <div class="sig-name">TRABAJADOR / BENEFICIARIO</div>
             <div class="sig-role">${empName} &bull; DNI ${empDoc}</div>
