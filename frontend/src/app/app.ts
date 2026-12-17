@@ -14319,7 +14319,7 @@ export class App implements OnInit {
         const e = d.employee;
 
         // Fechas del trabajador
-        const hireDateStr = e?.hireDate ? new Date(e.hireDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
+        const hireDateStr = e?.hireDate ? new Date(e.hireDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '-';
         const birthDateStr = e?.birthDate ? new Date(e.birthDate).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
         const genderVal = e?.gender || 'M';
 
