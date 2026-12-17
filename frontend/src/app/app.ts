@@ -4233,7 +4233,9 @@ export class App implements OnInit {
           lateMinutes: 0,
           earlyLeaveMinutes: 0,
           effectiveHours: 0,
-          shift: schedCell && !isRest ? { code: schedCell.shiftCode, name: schedCell.shiftName, hours: (schedCell as any).hours } : undefined,
+          shift: isRest
+            ? { code: 'DSO', name: 'Descanso Semanal', hours: 'Descanso (DSO)' }
+            : (schedCell ? { code: schedCell.shiftCode, name: schedCell.shiftName, hours: (schedCell as any).hours } : undefined),
           notes: isRest ? 'Descanso (DSO)' : 'Sin marcación',
           isVirtual: true,
         });
