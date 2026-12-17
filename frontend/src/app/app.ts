@@ -4189,10 +4189,39 @@ export class App implements OnInit {
 
   filteredAttendanceRecords = computed(() => {
     const allDaily = this.effectiveAttendanceRecords();
-    if (allDaily.length === 0) return [];
-
     const targetDate = this.attendanceSelectedDate();
+    if (allDaily.length === 0 && !targetDate) return [];
+
     let list = targetDate ? allDaily.filter(d => this.getRecordDateStr(d) === targetDate) : allDaily;
+
+    // Agregar faltas y descansos (DSO) del día para colaboradores activos ya ingresados (hireDate <= targetDate)
+    if (targetDate && !this.attendanceRangeFrom() && !this.attendanceRangeTo()) {
+      const presentEmpIds = new Set(list.map(r => r.employeeId || r.employee?.id).filter(Boolean));
+      const emps = this.tenantEmployees();
+      const extraRows: any[] = [];
+      for (const emp of emps) {
+        if ((emp as any).status && (emp as any).status !== 'ACTIVE') continue;
+        const hireStr = (emp as any).hireDate ? String((emp as any).hireDate).slice(0, 10) : '';
+        if (hireStr && hireStr > targetDate) continue;
+        if (presentEmpIds.has(emp.id)) continue;
+        const isRest = (emp as any).shiftCode === 'DSO';
+        extraRows.push({
+          id: `virtual-${emp.id}-${targetDate}`,
+          employeeId: emp.id,
+          employee: emp,
+          date: targetDate,
+          status: isRest ? 'EXCUSED' : 'ABSENT',
+          lateMinutes: 0,
+          earlyLeaveMinutes: 0,
+          effectiveHours: 0,
+          notes: isRest ? 'Descanso (DSO)' : 'Sin marcación',
+          isVirtual: true,
+        });
+      }
+      if (extraRows.length > 0) {
+        list = [...list, ...extraRows];
+      }
+    }
 
     const query = this.attendanceSearchTerm().trim().toLowerCase();
     if (query) {
