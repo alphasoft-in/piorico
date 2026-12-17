@@ -974,6 +974,7 @@ export class App implements OnInit {
   isLoadingAttendance = signal<boolean>(false);
   isSyncingWorkera = signal<boolean>(false);
   attendanceSearchTerm = signal<string>('');
+  attendanceEmployeeShifts = signal<any[]>([]);
   attendanceStatusFilter = signal<'ALL' | 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED'>('ALL');
 
   connectedDevicesList = computed(() => {
@@ -4204,6 +4205,12 @@ export class App implements OnInit {
         const hireStr = (emp as any).hireDate ? String((emp as any).hireDate).slice(0, 10) : '';
         if (hireStr && hireStr > targetDate) continue;
         if (presentEmpIds.has(emp.id)) continue;
+        const empShifts = this.attendanceEmployeeShifts();
+        const exactShift = empShifts.find((s: any) => s.employeeId === emp.id && s.date === targetDate);
+        const dow = new Date(`${targetDate}T12:00:00Z`).getUTCDay();
+        const defaultShift = !exactShift ? empShifts.find((s: any) => s.employeeId === emp.id && !s.date && s.dayOfWeek === dow) : null;
+        const dbShift = exactShift || defaultShift;
+
         const schedRow: any = this.weeklyScheduleRows().find(r => r.employee?.id === emp.id);
         const schedCells: any[] = schedRow?.days || schedRow?.cells || [];
         let schedCell = schedCells.find((c: any) => c.date === targetDate);
@@ -4212,7 +4219,11 @@ export class App implements OnInit {
           const matrixCells: any[] = matrixRow?.days || matrixRow?.cells || [];
           schedCell = matrixCells.find((c: any) => c.date === targetDate);
         }
-        const isRest = schedCell ? (Boolean(schedCell.isRestDay) || schedCell.shiftCode === 'DSO' || schedCell.code === 'DSO') : (emp as any).shiftCode === 'DSO';
+        const isRest = dbShift
+          ? Boolean(dbShift.isRestDay)
+          : schedCell
+            ? (Boolean(schedCell.isRestDay) || schedCell.shiftCode === 'DSO' || schedCell.code === 'DSO')
+            : (emp as any).shiftCode === 'DSO';
         extraRows.push({
           id: `virtual-${emp.id}-${targetDate}`,
           employeeId: emp.id,
@@ -7767,6 +7778,9 @@ export class App implements OnInit {
             this.attendanceTenantHeader.set(res.data.tenant);
           }
           this.attendanceRecords.set(res.data.records || []);
+          if ((res.data as any).employeeShifts) {
+            this.attendanceEmployeeShifts.set((res.data as any).employeeShifts);
+          }
           if (res.data.metrics) {
             this.attendanceMetrics.set(res.data.metrics);
             if (res.data.metrics.workeraCompanyId) {

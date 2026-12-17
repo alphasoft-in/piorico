@@ -202,6 +202,12 @@ attendanceRouter.get('/attendance', requireModuleAccess('attendance', 'OWN'), as
         },
         retentionPolicyYears: 5,
         records: enrichedAttendances,
+        employeeShifts: allEmpShifts.map((s) => ({
+          employeeId: s.employeeId,
+          date: s.specificDate ? s.specificDate.toISOString().slice(0, 10) : null,
+          dayOfWeek: s.dayOfWeek,
+          isRestDay: Boolean(s.isRestDay),
+        })),
         metrics: {
           totalRecords,
           devicesConnected,
