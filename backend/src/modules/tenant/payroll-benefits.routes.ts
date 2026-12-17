@@ -477,7 +477,7 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
           .toFixed(2)
       );
       const hourlyRateForHoliday = (Number(emp.basicSalary) || 0) / 240;
-      const holidayPay100 = Math.round(holidayHoursWorked * hourlyRateForHoliday * 1.0 * 100) / 100;
+      const holidayPay100 = Math.round(holidayHoursWorked * hourlyRateForHoliday * 2.0 * 100) / 100;
       const totalOvertimeAmount35 = Math.round((overtimeAmount35 + holidayPay100) * 100) / 100;
 
       const nonRemunerativeTotal = Math.round((mobilityAllowance + agrarianBeta + agrarianBenefits) * 100) / 100;
