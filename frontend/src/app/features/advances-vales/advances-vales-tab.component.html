@@ -185,7 +185,7 @@
 
                     <!-- Fecha -->
                     <td class="py-2.5 px-3 text-slate-500 font-normal whitespace-nowrap">
-                      {{ adv.date }}
+                      {{ adv.date | date:'dd/MM/yyyy':'UTC' }}
                     </td>
 
                     <!-- Colaborador -->
