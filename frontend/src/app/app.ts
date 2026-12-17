@@ -4204,7 +4204,10 @@ export class App implements OnInit {
         const hireStr = (emp as any).hireDate ? String((emp as any).hireDate).slice(0, 10) : '';
         if (hireStr && hireStr > targetDate) continue;
         if (presentEmpIds.has(emp.id)) continue;
-        const isRest = (emp as any).shiftCode === 'DSO';
+        const schedRow: any = this.weeklyScheduleRows().find(r => r.employee?.id === emp.id);
+        const schedCells: any[] = schedRow?.days || schedRow?.cells || [];
+        const schedCell = schedCells.find((c: any) => c.date === targetDate);
+        const isRest = schedCell ? Boolean(schedCell.isRestDay) : (emp as any).shiftCode === 'DSO';
         extraRows.push({
           id: `virtual-${emp.id}-${targetDate}`,
           employeeId: emp.id,
@@ -4214,6 +4217,7 @@ export class App implements OnInit {
           lateMinutes: 0,
           earlyLeaveMinutes: 0,
           effectiveHours: 0,
+          shift: schedCell && !isRest ? { code: schedCell.shiftCode, name: schedCell.shiftName, hours: (schedCell as any).hours } : undefined,
           notes: isRest ? 'Descanso (DSO)' : 'Sin marcación',
           isVirtual: true,
         });
