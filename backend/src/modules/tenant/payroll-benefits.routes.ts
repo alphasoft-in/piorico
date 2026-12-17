@@ -462,8 +462,26 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
         ? Math.round((basic + fam) * (0.0972 + 0.1666) * 100) / 100
         : 0;
 
+      // Feriados Nacionales Oficiales del Perú (D.L. N° 713 — Sobretasa 100% si se labora sin descanso sustitutorio)
+      const PERU_HOLIDAYS_MMDD = new Set([
+        '01-01', '05-01', '06-07', '06-29', '07-23', '07-28', '07-29',
+        '08-06', '08-30', '10-08', '11-01', '12-08', '12-09', '12-25',
+      ]);
+      const holidayHoursWorked = parseFloat(
+        empAtt
+          .filter(a => {
+            const mmdd = a.date.toISOString().slice(5, 10);
+            return PERU_HOLIDAYS_MMDD.has(mmdd) && a.status !== 'ABSENT' && a.status !== 'EXCUSED' && (a.effectiveHours || 0) > 0;
+          })
+          .reduce((acc, a) => acc + Math.min(8, a.effectiveHours || 0), 0)
+          .toFixed(2)
+      );
+      const hourlyRateForHoliday = (Number(emp.basicSalary) || 0) / 240;
+      const holidayPay100 = Math.round(holidayHoursWorked * hourlyRateForHoliday * 1.0 * 100) / 100;
+      const totalOvertimeAmount35 = Math.round((overtimeAmount35 + holidayPay100) * 100) / 100;
+
       const nonRemunerativeTotal = Math.round((mobilityAllowance + agrarianBeta + agrarianBenefits) * 100) / 100;
-      const remunerativeGross = Math.round((basic + fam + totalOvertimePay + bonuses + commissions) * 100) / 100;
+      const remunerativeGross = Math.round((basic + fam + totalOvertimePay + holidayPay100 + bonuses + commissions) * 100) / 100;
 
       // Total Ingresos Brutos Devengados (Remunerativos + No Remunerativos / Beneficios prorrateados)
       const gross = Math.round((remunerativeGross + nonRemunerativeTotal) * 100) / 100;
@@ -569,7 +587,7 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
           overtimeHours25: overtimeHours25,
           overtimeAmount25: overtimeAmount25,
           overtimeHours35: overtimeHours35,
-          overtimeAmount35: overtimeAmount35,
+          overtimeAmount35: totalOvertimeAmount35,
           bonuses,
           commissions,
           mobilityAllowance,
