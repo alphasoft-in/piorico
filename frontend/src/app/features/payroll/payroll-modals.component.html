@@ -247,9 +247,9 @@
             <div class="flex items-center gap-2">
               <h3 class="text-sm font-semibold text-slate-800 tracking-tight leading-tight">{{ host().editBusinessName() || host().currentTenant()?.businessName }}</h3>
               <span class="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-medium border border-blue-200">
-                {{ host().selectedPeriodCode().endsWith('-Q1') ? '1ª Quincena (01-15 Nov)' :
-                (host().selectedPeriodCode().endsWith('-Q2') ? '2ª Quincena (16-30 Nov)' : 'Periodo ' +
-                (host().selectedPayrollPeriod()?.periodCode || '2026-11')) }}
+                {{ host().selectedPeriodCode().endsWith('-Q1') ? '1ª Quincena (01-15)' :
+                (host().selectedPeriodCode().endsWith('-Q2') ? '2ª Quincena (16-30/31)' : 'Periodo ' +
+                (host().selectedPayrollPeriod()?.periodCode || '2026-12')) }}
               </span>
             </div>
             <p class="text-[11px] text-slate-400 mt-1 font-normal leading-none">
@@ -341,7 +341,7 @@
             <span class="text-slate-400 text-[10px] uppercase font-medium tracking-wider block mb-0.5">Jornada y
               Sobretiempo</span>
             <span class="font-normal text-slate-700 block">{{ host().selectedPayslip()?.normalHours || '153:00' }} hrs &bull;
-              Extra: {{ host().selectedPayslip()?.holidayOvertimeStr || '00:00' }} hrs</span>
+              Extra: {{ ((host().selectedPayslip()?.overtimeHours25 || 0) + (host().selectedPayslip()?.overtimeHours35 || 0)).toFixed(2) }} hrs</span>
           </div>
         </div>
         <!-- Cuadros Discriminados: Ingresos vs Aportes y Descuentos del Trabajador -->
