@@ -126,7 +126,15 @@ advancesValesRouter.post('/advances', requireModuleAccess('advances_vales', 'TOT
       });
     }
 
-    res.json({ success: true, data: result });
+    res.json({
+      success: true,
+      data: {
+        ...result,
+        employeeName: result.employee?.fullName || '',
+        employeeDocument: result.employee?.documentNumber || '',
+        employeePosition: result.employee?.position || '',
+      },
+    });
   } catch (error: any) {
     console.error('Error al guardar adelanto:', error);
     res.status(500).json({ success: false, message: 'Error al registrar adelanto.' });
@@ -339,7 +347,15 @@ advancesValesRouter.post('/vales', requireModuleAccess('advances_vales', 'TOTAL'
       });
     }
 
-    res.json({ success: true, data: result });
+    res.json({
+      success: true,
+      data: {
+        ...result,
+        employeeName: result.employee?.fullName || '',
+        employeeDocument: result.employee?.documentNumber || '',
+        employeePosition: result.employee?.position || '',
+      },
+    });
   } catch (error: any) {
     console.error('Error al guardar vale:', error);
     res.status(500).json({ success: false, message: 'Error al registrar vale.' });
