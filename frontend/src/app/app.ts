@@ -14182,24 +14182,26 @@ export class App implements OnInit {
         { key: 'overtimeQty', width: 14 }, // O: CANT. H. EXT. (D.S. 001-98-TR Art. 19 / D.S. 007-2002-TR)
         { key: 'basic', width: 14 },       // P: BÁSICO
         { key: 'fam', width: 13 },         // Q: ASIG. FAM.
-        { key: 'overtimePay', width: 14 }, // R: H. EXTRAS (S/)
-        { key: 'bonuses', width: 14 },     // S: BONIFICACIONES
-        { key: 'gross', width: 16 },       // T: TOTAL BRUTO DEVENGADO
-        { key: 'absences', width: 13 },    // U: DESC. FALTAS
-        { key: 'tardiness', width: 13 },   // V: DESC. TARDANZAS
-        { key: 'afpFund', width: 13 },     // W: FONDO AFP
-        { key: 'afpSec', width: 13 },      // X: SEGURO AFP
-        { key: 'afpCom', width: 13 },      // Y: COMISIÓN AFP
-        { key: 'onp', width: 13 },         // Z: ONP (13%)
-        { key: 'tax5th', width: 13 },      // AA: RENTA 5TA CAT.
-        { key: 'advances', width: 14 },    // AB: ADELANTOS DE SUELDO
-        { key: 'vales', width: 14 },       // AC: VALES / OTROS DESC.
-        { key: 'totDed', width: 16 },      // AD: TOTAL RETENCIONES
-        { key: 'net', width: 17 },         // AE: NETO A PAGAR
-        { key: 'essalud', width: 15 },     // AF: ESSALUD (9%)
-        { key: 'bank', width: 18 },        // AG: BANCO HABERES
-        { key: 'account', width: 22 },     // AH: N° CUENTA
-        { key: 'cci', width: 24 },         // AI: CÓDIGO CCI
+        { key: 'overtime25', width: 13 },  // R: H. EXT. 25% (S/)
+        { key: 'overtime35', width: 13 },  // S: H. EXT. 35% (S/)
+        { key: 'nightBonus', width: 13 },  // T: BONIF. NOCT. (S/)
+        { key: 'bonuses', width: 15 },     // U: BONIF. / FERIADO
+        { key: 'gross', width: 16 },       // V: TOTAL BRUTO DEVENGADO
+        { key: 'absences', width: 13 },    // W: DESC. FALTAS
+        { key: 'tardiness', width: 13 },   // X: DESC. TARDANZAS
+        { key: 'afpFund', width: 13 },     // Y: FONDO AFP
+        { key: 'afpSec', width: 13 },      // Z: SEGURO AFP
+        { key: 'afpCom', width: 13 },      // AA: COMISIÓN AFP
+        { key: 'onp', width: 13 },         // AB: ONP (13%)
+        { key: 'tax5th', width: 13 },      // AC: RENTA 5TA CAT.
+        { key: 'advances', width: 14 },    // AD: ADELANTOS DE SUELDO
+        { key: 'vales', width: 14 },       // AE: VALES / OTROS DESC.
+        { key: 'totDed', width: 16 },      // AF: TOTAL RETENCIONES
+        { key: 'net', width: 17 },         // AG: NETO A PAGAR
+        { key: 'essalud', width: 15 },     // AH: ESSALUD (9%)
+        { key: 'bank', width: 18 },        // AI: BANCO HABERES
+        { key: 'account', width: 22 },     // AJ: N° CUENTA
+        { key: 'cci', width: 24 },         // AK: CÓDIGO CCI
       ];
 
       // 2. Encabezado Corporativo Formal (Filas 1 a 3)
@@ -14209,21 +14211,21 @@ export class App implements OnInit {
         ? '1ª Quincena (01 al 15)'
         : (isQ2 ? '2ª Quincena (16 al 30/31)' : 'Mes Completo');
 
-      sheet.mergeCells('A1:AI1');
+      sheet.mergeCells('A1:AK1');
       const r1 = sheet.getCell('A1');
       r1.value = businessName.toUpperCase();
       r1.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF0F172A' } };
       r1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
       sheet.getRow(1).height = 26;
 
-      sheet.mergeCells('A2:AI2');
+      sheet.mergeCells('A2:AK2');
       const r2 = sheet.getCell('A2');
       r2.value = `LIBRO OFICIAL DE PLANILLA DE REMUNERACIONES • PERIODO FISCAL: ${periodCode} (${periodDesc}) • RUC: ${ruc}`;
       r2.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E3A8A' } };
       r2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
       sheet.getRow(2).height = 20;
 
-      sheet.mergeCells('A3:AI3');
+      sheet.mergeCells('A3:AK3');
       const r3 = sheet.getCell('A3');
       const todayStr = new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
       r3.value = `Base Legal: D.S. 001-98-TR (Arts. 14, 18, 19), D.S. 007-2002-TR (Art. 10), T-Registro SUNAT y Fiscalización SUNAFIL • Moneda: Soles (S/) • Colaboradores: ${details.length} • Emisión: ${todayStr}`;
@@ -14238,11 +14240,11 @@ export class App implements OnInit {
       const superHeaders = [
         { range: 'A5:J5', text: 'DATOS DEL TRABAJADOR Y T-REGISTRO (D.S. 001-98-TR)', bg: 'FF1E293B' },
         { range: 'K5:O5', text: 'JORNADA, ASISTENCIA Y SOBRETIEMPO', bg: 'FF334155' },
-        { range: 'P5:T5', text: 'INGRESOS DEVENGADOS (HABERES)', bg: 'FF1E3A8A' },
-        { range: 'U5:AD5', text: 'DESCUENTOS Y RETENCIONES AL TRABAJADOR', bg: 'FF7F1D1D' },
-        { range: 'AE5:AE5', text: 'LÍQUIDO', bg: 'FF065F46' },
-        { range: 'AF5:AF5', text: 'EMPLEADOR', bg: 'FF1E40AF' },
-        { range: 'AG5:AI5', text: 'DATOS DE PAGO BANCARIO', bg: 'FF374151' },
+        { range: 'P5:V5', text: 'INGRESOS DEVENGADOS (HABERES)', bg: 'FF1E3A8A' },
+        { range: 'W5:AF5', text: 'DESCUENTOS Y RETENCIONES AL TRABAJADOR', bg: 'FF7F1D1D' },
+        { range: 'AG5:AG5', text: 'LÍQUIDO', bg: 'FF065F46' },
+        { range: 'AH5:AH5', text: 'EMPLEADOR', bg: 'FF1E40AF' },
+        { range: 'AI5:AK5', text: 'DATOS DE PAGO BANCARIO', bg: 'FF374151' },
       ];
 
       for (const sh of superHeaders) {
@@ -14274,24 +14276,26 @@ export class App implements OnInit {
         { col: 'O', text: 'CANT. H. EXT.' },
         { col: 'P', text: 'BÁSICO' },
         { col: 'Q', text: 'ASIG. FAM.' },
-        { col: 'R', text: 'H. EXT. / NOCT.' },
-        { col: 'S', text: 'BONIF. / COM. / OTROS' },
-        { col: 'T', text: 'TOTAL BRUTO' },
-        { col: 'U', text: 'FALTAS' },
-        { col: 'V', text: 'TARDANZAS' },
-        { col: 'W', text: 'FONDO AFP' },
-        { col: 'X', text: 'SEGURO AFP' },
-        { col: 'Y', text: 'COMISIÓN AFP' },
-        { col: 'Z', text: 'ONP (13%)' },
-        { col: 'AA', text: 'RENTA 5TA' },
-        { col: 'AB', text: 'ADELANTOS' },
-        { col: 'AC', text: 'VALES / OTROS' },
-        { col: 'AD', text: 'TOT. DESCUENTOS' },
-        { col: 'AE', text: 'NETO A PAGAR' },
-        { col: 'AF', text: 'ESSALUD (9%)' },
-        { col: 'AG', text: 'BANCO HABERES' },
-        { col: 'AH', text: 'N° DE CUENTA' },
-        { col: 'AI', text: 'CÓDIGO CCI' },
+        { col: 'R', text: 'H. EXT. 25%' },
+        { col: 'S', text: 'H. EXT. 35%' },
+        { col: 'T', text: 'BONIF. NOCT.' },
+        { col: 'U', text: 'BONIF. / FERIADO' },
+        { col: 'V', text: 'TOTAL BRUTO' },
+        { col: 'W', text: 'FALTAS' },
+        { col: 'X', text: 'TARDANZAS' },
+        { col: 'Y', text: 'FONDO AFP' },
+        { col: 'Z', text: 'SEGURO AFP' },
+        { col: 'AA', text: 'COMISIÓN AFP' },
+        { col: 'AB', text: 'ONP (13%)' },
+        { col: 'AC', text: 'RENTA 5TA' },
+        { col: 'AD', text: 'ADELANTOS' },
+        { col: 'AE', text: 'VALES / OTROS' },
+        { col: 'AF', text: 'TOT. DESCUENTOS' },
+        { col: 'AG', text: 'NETO A PAGAR' },
+        { col: 'AH', text: 'ESSALUD (9%)' },
+        { col: 'AI', text: 'BANCO HABERES' },
+        { col: 'AJ', text: 'N° DE CUENTA' },
+        { col: 'AK', text: 'CÓDIGO CCI' },
       ];
 
       for (const h of headers) {
@@ -14415,25 +14419,31 @@ export class App implements OnInit {
 
         const rowNetSalary = Math.round((d.grossSalary - rowTotalDeductions) * 100) / 100;
 
+        const ot25Val = Math.round((d.overtimeAmount25 || 0) * 100) / 100;
+        const ot35Val = Math.round((d.overtimeAmount35 || 0) * 100) / 100;
+        const nightVal = Math.round(this.computeNightSurchargeResidual(d) * 100) / 100;
+
         // Acumular sumas para la fila de totales
         colSums['O'] += totalOtHours;
         colSums['P'] += d.basicSalary || 0;
         colSums['Q'] += d.familyAllowance || 0;
-        colSums['R'] += overtimePay;
-        colSums['S'] += bonusesVal;
-        colSums['T'] += d.grossSalary || 0;
-        colSums['U'] += absenceVal;
-        colSums['V'] += tardinessVal;
-        colSums['W'] += afpFundVal;
-        colSums['X'] += afpSecVal;
-        colSums['Y'] += afpComVal;
-        colSums['Z'] += onpVal;
-        colSums['AA'] += renta5taVal;
-        colSums['AB'] += advVal;
-        colSums['AC'] += valesVal;
-        colSums['AD'] += rowTotalDeductions;
-        colSums['AE'] += rowNetSalary;
-        colSums['AF'] += d.essaludContribution || 0;
+        colSums['R'] += ot25Val;
+        colSums['S'] += ot35Val;
+        colSums['T'] += nightVal;
+        colSums['U'] += bonusesVal;
+        colSums['V'] += d.grossSalary || 0;
+        colSums['W'] += absenceVal;
+        colSums['X'] += tardinessVal;
+        colSums['Y'] += afpFundVal;
+        colSums['Z'] += afpSecVal;
+        colSums['AA'] += afpComVal;
+        colSums['AB'] += onpVal;
+        colSums['AC'] += renta5taVal;
+        colSums['AD'] += advVal;
+        colSums['AE'] += valesVal;
+        colSums['AF'] += rowTotalDeductions;
+        colSums['AG'] = (colSums['AG'] || 0) + rowNetSalary;
+        colSums['AH'] = (colSums['AH'] || 0) + (d.essaludContribution || 0);
 
         const cells = [
           { col: 'A', val: count, align: 'center', format: undefined, font: { color: { argb: 'FF64748B' } } },
@@ -14453,24 +14463,26 @@ export class App implements OnInit {
           { col: 'O', val: totalOtHours, align: 'right', format: '0.00" hrs"', font: { color: { argb: 'FF334155' } } },
           { col: 'P', val: d.basicSalary, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
           { col: 'Q', val: d.familyAllowance, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'R', val: overtimePay, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'S', val: bonusesVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'T', val: { formula: `SUM(P${rowIndex}:S${rowIndex})`, result: d.grossSalary }, align: 'right', format: currencyFormat, font: { color: { argb: 'FF0F172A' }, bold: true } },
-          { col: 'U', val: absenceVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
-          { col: 'V', val: tardinessVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
-          { col: 'W', val: afpFundVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'X', val: afpSecVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'Y', val: afpComVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'Z', val: onpVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'AA', val: renta5taVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
-          { col: 'AB', val: advVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
-          { col: 'AC', val: valesVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
-          { col: 'AD', val: { formula: `SUM(U${rowIndex}:AC${rowIndex})`, result: rowTotalDeductions }, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' }, bold: true } },
-          { col: 'AE', val: { formula: `T${rowIndex}-AD${rowIndex}`, result: rowNetSalary }, align: 'right', format: currencyFormat, font: { color: { argb: 'FF16A34A' }, bold: true } },
-          { col: 'AF', val: d.essaludContribution, align: 'right', format: currencyFormat, font: { color: { argb: 'FF2563EB' } } },
-          { col: 'AG', val: formatBankName(e?.bankName), align: 'left', format: undefined, font: { color: { argb: 'FF334155' } } },
-          { col: 'AH', val: e?.bankAccountNumber || '-', align: 'center', format: '@', font: { name: 'Consolas', size: 8.5, color: { argb: 'FF64748B' } } },
-          { col: 'AI', val: e?.bankCci || '-', align: 'center', format: '@', font: { name: 'Consolas', size: 8.5, color: { argb: 'FF64748B' } } },
+          { col: 'R', val: ot25Val, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'S', val: ot35Val, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'T', val: nightVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'U', val: bonusesVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'V', val: { formula: `SUM(P${rowIndex}:U${rowIndex})`, result: d.grossSalary }, align: 'right', format: currencyFormat, font: { color: { argb: 'FF0F172A' }, bold: true } },
+          { col: 'W', val: absenceVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
+          { col: 'X', val: tardinessVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
+          { col: 'Y', val: afpFundVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'Z', val: afpSecVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'AA', val: afpComVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'AB', val: onpVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'AC', val: renta5taVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FF334155' } } },
+          { col: 'AD', val: advVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
+          { col: 'AE', val: valesVal, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' } } },
+          { col: 'AF', val: { formula: `SUM(W${rowIndex}:AE${rowIndex})`, result: rowTotalDeductions }, align: 'right', format: currencyFormat, font: { color: { argb: 'FFDC2626' }, bold: true } },
+          { col: 'AG', val: { formula: `V${rowIndex}-AF${rowIndex}`, result: rowNetSalary }, align: 'right', format: currencyFormat, font: { color: { argb: 'FF16A34A' }, bold: true } },
+          { col: 'AH', val: d.essaludContribution, align: 'right', format: currencyFormat, font: { color: { argb: 'FF2563EB' } } },
+          { col: 'AI', val: formatBankName(e?.bankName), align: 'left', format: undefined, font: { color: { argb: 'FF334155' } } },
+          { col: 'AJ', val: e?.bankAccountNumber || '-', align: 'center', format: '@', font: { name: 'Consolas', size: 8.5, color: { argb: 'FF64748B' } } },
+          { col: 'AK', val: e?.bankCci || '-', align: 'center', format: '@', font: { name: 'Consolas', size: 8.5, color: { argb: 'FF64748B' } } },
         ];
 
         for (const item of cells) {
@@ -14526,7 +14538,7 @@ export class App implements OnInit {
         right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
       };
 
-      const sumCols = ['P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF'];
+      const sumCols = ['P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH'];
       for (const c of sumCols) {
         const cell = totalRow.getCell(c);
         const evalSum = Math.round((colSums[c] || 0) * 100) / 100;
