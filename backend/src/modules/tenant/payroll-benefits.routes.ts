@@ -486,7 +486,8 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
         empAtt
           .filter(a => {
             const mmdd = a.date.toISOString().slice(5, 10);
-            return PERU_HOLIDAYS_MMDD.has(mmdd) && a.status !== 'ABSENT' && a.status !== 'EXCUSED' && (a.effectiveHours || 0) > 0;
+            const isDso = String(a.notes || '').includes('[TRABAJO EN DSO]');
+            return (PERU_HOLIDAYS_MMDD.has(mmdd) || isDso) && a.status !== 'ABSENT' && a.status !== 'EXCUSED' && (a.effectiveHours || 0) > 0;
           })
           .reduce((acc, a) => acc + Math.min(8, a.effectiveHours || 0), 0)
           .toFixed(2)

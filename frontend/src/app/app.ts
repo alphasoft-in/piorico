@@ -8096,7 +8096,8 @@ export class App implements OnInit {
         rows: records.map((r) => {
           const emp: any = (r as any).employee || {};
           const eff = Number((r as any).effectiveHours) || 0;
-          const ot = Math.max(Number((r as any).overtimeHours) || 0, Math.max(0, Number((eff - 8).toFixed(2))));
+          const isDsoWork = String((r as any).notes || '').includes('[TRABAJO EN DSO]');
+          const ot = isDsoWork ? 0 : Math.max(0, Number((eff - 8).toFixed(2)));
           const ot25Min = ot > 0 ? Math.round(Math.min(2, ot) * 60) : 0;
           const ot35Min = ot > 0 ? Math.round(Math.max(0, ot - 2) * 60) : 0;
           const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
