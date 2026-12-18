@@ -357,7 +357,22 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       const vacationDaysInPeriod = vacDateSet.size;
 
       // 1. Días laborados, faltas (excluyendo días cubiertos por vacaciones) y asistencia real directamente del registro de marcaciones
-      const absencesCount = empAtt.filter(a => a.status === 'ABSENT' && !vacDateSet.has(a.date.toISOString().slice(0, 10))).length;
+      const explicitAbsents = empAtt.filter(a => a.status === 'ABSENT' && !vacDateSet.has(a.date.toISOString().slice(0, 10))).length;
+      const attDateSet = new Set(empAtt.map(a => a.date.toISOString().slice(0, 10)));
+      const empAllShifts = await prisma.employeeShift.findMany({ where: { tenantId, employeeId: emp.id } });
+      let missingWorkDays = 0;
+      const empHireMs = emp.hireDate ? new Date(emp.hireDate).setUTCHours(0, 0, 0, 0) : periodStart.getTime();
+      for (let t = Math.max(periodStart.getTime(), empHireMs); t <= periodEnd.getTime(); t += 86400000) {
+        const dObj = new Date(t);
+        const ymd = dObj.toISOString().slice(0, 10);
+        if (attDateSet.has(ymd) || vacDateSet.has(ymd)) continue;
+        const exactS = empAllShifts.find(s => s.specificDate && s.specificDate.toISOString().slice(0, 10) === ymd);
+        const defS = !exactS ? empAllShifts.find(s => !s.specificDate && s.dayOfWeek === dObj.getUTCDay()) : null;
+        const effS = exactS || defS;
+        if (effS?.isRestDay) continue;
+        missingWorkDays++;
+      }
+      const absencesCount = explicitAbsents + missingWorkDays;
       const attendedDaysCount = empAtt.filter(a => a.status === 'PRESENT' || a.status === 'LATE').length;
       const lateMinutes = empAtt.reduce((acc, a) => acc + (a.lateMinutes || 0), 0);
       const earlyLeaveMinutes = empAtt.reduce((acc, a) => acc + (a.earlyLeaveMinutes || 0), 0);
