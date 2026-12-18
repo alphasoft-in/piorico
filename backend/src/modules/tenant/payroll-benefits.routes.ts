@@ -418,35 +418,31 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
         ? Math.round((totalTardinessMinutes / 60) * valorHora * 100) / 100
         : 0;
 
-      // Sobretasa nocturna legal mínima del 35% sobre la RMV / hora ordinaria (Art. 8 D.L. 728 / D.S. 007-2002-TR)
+      // Sobretasa nocturna legal mínima del 35% (Art. 8 D.S. 007-2002-TR: solo si sueldo mensual < RMV * 1.35 = S/ 1,660.50)
       const rmvHourly = Math.round(((RMV / WORKING_DAYS_MONTH) / DAILY_HOURS) * 10000) / 10000;
       const nightSurchargeHourly = Math.max(valorHora * 0.35, rmvHourly * 0.35);
-      const nightPay = (AUTO_OVERTIME && nightHours > 0)
+      const isEligibleNight = (Number(emp.basicSalary) || 0) < (RMV * 1.35);
+      const nightPay = (AUTO_OVERTIME && isEligibleNight && nightHours > 0)
         ? Math.round(nightHours * nightSurchargeHourly * 100) / 100
         : 0;
 
-      // Horas extras ordinarias diarias (Primeras 2 horas/día al 25%, 3ra hora en adelante al 35% - D.L. 728 / D.S. 007-2002-TR)
+      // Horas extras ordinarias diarias (estricto > 8h/480min: primeras 2h al 25%, 3ra hora en adelante al 35%)
       let overtimeHours25 = 0;
       let overtimeHours35 = 0;
       if (AUTO_OVERTIME) {
-        let recordedOtSum = 0;
+        let ot25MinTotal = 0;
+        let ot35MinTotal = 0;
         for (const a of empAtt) {
-          const dayOt = Number(a.overtimeHours) || 0;
-          if (dayOt > 0) {
-            recordedOtSum += dayOt;
-            overtimeHours25 += Math.min(2, dayOt);
-            overtimeHours35 += Math.max(0, dayOt - 2);
+          if (String(a.notes || '').includes('[TRABAJO EN DSO]')) continue;
+          const effMin = Math.round((Number(a.effectiveHours) || 0) * 60);
+          const dayOtMin = Math.max(0, effMin - 480);
+          if (dayOtMin > 0) {
+            ot25MinTotal += Math.min(120, dayOtMin);
+            ot35MinTotal += Math.max(0, dayOtMin - 120);
           }
         }
-        const residualOt = Math.max(0, overtimeHours - recordedOtSum);
-        if (residualOt > 0) {
-          const maxDailyFirst2h = Math.max(2, attendedDaysCount * 2);
-          const extra25 = Math.min(residualOt, Math.max(0, maxDailyFirst2h - overtimeHours25));
-          overtimeHours25 += extra25;
-          overtimeHours35 += Math.max(0, residualOt - extra25);
-        }
-        overtimeHours25 = parseFloat(overtimeHours25.toFixed(2));
-        overtimeHours35 = parseFloat(overtimeHours35.toFixed(2));
+        overtimeHours25 = Math.round((ot25MinTotal / 60) * 100) / 100;
+        overtimeHours35 = Math.round((ot35MinTotal / 60) * 100) / 100;
       }
       const overtimeAmount25 = Math.round(overtimeHours25 * valorHora * 1.25 * 100) / 100;
       const overtimeAmount35 = Math.round(overtimeHours35 * valorHora * 1.35 * 100) / 100;
