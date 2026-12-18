@@ -374,6 +374,11 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       }
       const absencesCount = explicitAbsents + missingWorkDays;
       const attendedDaysCount = empAtt.filter(a => a.status === 'PRESENT' || a.status === 'LATE').length;
+      // Feriados Nacionales Oficiales del Perú (D.L. N° 713)
+      const PERU_HOLIDAYS_MMDD = new Set([
+        '01-01', '05-01', '06-07', '06-29', '07-23', '07-28', '07-29',
+        '08-06', '08-30', '10-08', '11-01', '12-08', '12-09', '12-25',
+      ]);
       const lateMinutes = empAtt
         .filter(a => !PERU_HOLIDAYS_MMDD.has(a.date.toISOString().slice(5, 10)))
         .reduce((acc, a) => acc + (a.lateMinutes || 0), 0);
@@ -478,10 +483,6 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
         : 0;
 
       // Feriados Nacionales Oficiales del Perú (D.L. N° 713 — Sobretasa 100% si se labora sin descanso sustitutorio)
-      const PERU_HOLIDAYS_MMDD = new Set([
-        '01-01', '05-01', '06-07', '06-29', '07-23', '07-28', '07-29',
-        '08-06', '08-30', '10-08', '11-01', '12-08', '12-09', '12-25',
-      ]);
       const holidayHoursWorked = parseFloat(
         empAtt
           .filter(a => {
