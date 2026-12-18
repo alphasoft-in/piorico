@@ -8090,8 +8090,7 @@ export class App implements OnInit {
           { header: 'HRS. EFECTIVAS', format: 'decimal', minWidth: 17, sumInFooter: true },
           { header: 'H. EXTRAS 25% (MIN)', format: 'integer', minWidth: 21, sumInFooter: true },
           { header: 'H. EXTRAS 35% (MIN)', format: 'integer', minWidth: 21, sumInFooter: true },
-          { header: 'ESTADO', format: 'center', minWidth: 14 },
-          { header: 'FUENTE / AUDITORÍA', format: 'text', minWidth: 34, wrapText: true },
+          { header: 'ESTADO', format: 'center', minWidth: 18 },
         ],
         rows: records.map((r) => {
           const emp: any = (r as any).employee || {};
@@ -8136,8 +8135,16 @@ export class App implements OnInit {
             eff,
             ot25Min,
             ot35Min,
-            (r as any).status || 'PRESENT',
-            `${(r as any).deviceSource || 'KIOSKO'}${(r as any).notes ? ' | ' + (r as any).notes : ''}`,
+            (() => {
+              const st = String((r as any).status || 'PRESENT').toUpperCase();
+              if (st === 'PRESENT') return 'PUNTUAL';
+              if (st === 'LATE') return 'TARDANZA';
+              if (st === 'ABSENT') return 'FALTA';
+              if (st === 'EXCUSED') return 'DESCANSO / PERMISO';
+              if (st === 'VACATION') return 'VACACIONES';
+              if (st === 'HOLIDAY') return 'FERIADO';
+              return st;
+            })(),
           ];
         }),
       });
