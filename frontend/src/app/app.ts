@@ -8063,7 +8063,7 @@ export class App implements OnInit {
       const wb = await createExcelWorkbook();
       const hdr = this.attendanceTenantHeader();
       const tenant = this.currentTenant();
-      const razSoc = hdr?.businessName || this.editBusinessName() || tenant?.businessName || 'PÍO RICO S.A.C.';
+      const razSoc = this.editBusinessName() || hdr?.businessName || tenant?.businessName || 'INVERSIONES DORMANDU E.I.R.L.';
       const ruc = hdr?.ruc || this.editRuc() || tenant?.ruc || '';
 
       addStyledExcelSheet(wb, {
