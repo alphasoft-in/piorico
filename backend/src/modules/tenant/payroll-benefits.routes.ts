@@ -374,8 +374,12 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       }
       const absencesCount = explicitAbsents + missingWorkDays;
       const attendedDaysCount = empAtt.filter(a => a.status === 'PRESENT' || a.status === 'LATE').length;
-      const lateMinutes = empAtt.reduce((acc, a) => acc + (a.lateMinutes || 0), 0);
-      const earlyLeaveMinutes = empAtt.reduce((acc, a) => acc + (a.earlyLeaveMinutes || 0), 0);
+      const lateMinutes = empAtt
+        .filter(a => !PERU_HOLIDAYS_MMDD.has(a.date.toISOString().slice(5, 10)))
+        .reduce((acc, a) => acc + (a.lateMinutes || 0), 0);
+      const earlyLeaveMinutes = empAtt
+        .filter(a => !PERU_HOLIDAYS_MMDD.has(a.date.toISOString().slice(5, 10)))
+        .reduce((acc, a) => acc + (a.earlyLeaveMinutes || 0), 0);
       const totalEffectiveHours = parseFloat(empAtt.reduce((acc, a) => acc + (a.effectiveHours || 0), 0).toFixed(2));
 
       // Horas nocturnas reales laboradas entre las 22:00 y las 06:00 Lima
@@ -402,7 +406,7 @@ payrollBenefitsRouter.post('/payroll/calculate', requireModuleAccess('payroll', 
       const overtimeHours = Math.max(0, parseFloat((totalPeriodHours - maxNormalHours).toFixed(2)));
 
       const realHoursStr = `${Math.floor(totalEffectiveHours)}:${String(Math.round((totalEffectiveHours % 1) * 60)).padStart(2, '0')}`;
-      const normalHoursStr = isQuincenal ? '120:00' : '240:00';
+      const normalHoursStr = `${daysWorked * 8}:00`;
       const holidayOvertimeStr = `${Math.floor(overtimeHours)}:${String(Math.round((overtimeHours % 1) * 60)).padStart(2, '0')}`;
 
       // 2. Valores legales según jornada (D.L. 728 / PDT PLAME) usando parámetros de Configuración

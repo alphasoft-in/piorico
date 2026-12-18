@@ -14367,14 +14367,8 @@ export class App implements OnInit {
         const overtimePay = Math.round((rawOvertimePay + nightResidual) * 100) / 100;
         const regimeLabel = e?.regime === 'DL_728' ? 'D.L. 728' : (e?.regime === 'DL_1057' ? 'CAS' : (e?.regime || 'D.L. 728'));
 
-        // Horas ordinarias
-        let normalHoursVal = (d.daysWorked ?? 30) * 8;
-        if (normalHoursVal <= 0) {
-          normalHoursVal = 0;
-        } else if (d.normalHours && typeof d.normalHours === 'string' && d.normalHours.includes(':')) {
-          const parsedNorm = parseInt(d.normalHours.split(':')[0], 10);
-          if (!Number.isNaN(parsedNorm)) normalHoursVal = parsedNorm;
-        }
+        // Horas ordinarias (días trabajados * 8h)
+        const normalHoursVal = Math.max(0, (d.daysWorked ?? 30) * 8);
 
         // Días de asistencia
         const daysWorkedVal = d.daysWorked ?? 30;
