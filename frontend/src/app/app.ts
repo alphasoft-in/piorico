@@ -12015,7 +12015,7 @@ export class App implements OnInit {
       incomeItems.push({ code: '0309', desc: 'Bonificación por Turno Nocturno (35%)', amount: nightResidualPayslip });
     }
     if (!hasCustom0402 && (payslip.bonuses || 0) > 0) {
-      incomeItems.push({ code: '0402', desc: 'Bonificaciones / Incentivos', amount: payslip.bonuses || 0 });
+      incomeItems.push({ code: '0107', desc: 'Trabajo en Día Feriado / DSO', amount: payslip.bonuses || 0 });
     }
     if ((payslip.commissions || 0) > 0 && !customConcepts.some(c => c.code === '0103')) {
       incomeItems.push({ code: '0103', desc: 'Comisiones o Destajo', amount: payslip.commissions || 0 });
@@ -13848,10 +13848,10 @@ export class App implements OnInit {
           const val = nightValRem.toFixed(2);
           content += `${docType}|${docNum}|0309|${val}|${val}|\r\n`;
         }
-        // 0104 - Bonificaciones Extraordinarias o Regulares
+        // 0107 - Trabajo en Día Feriado o Día de Descanso (DSO)
         if (!hasCustom0104 && (det.bonuses || 0) > 0) {
           const val = (det.bonuses || 0).toFixed(2);
-          content += `${docType}|${docNum}|0104|${val}|${val}|\r\n`;
+          content += `${docType}|${docNum}|0107|${val}|${val}|\r\n`;
         }
         // 0103 - Comisiones o Destajo
         if (!hasCustom0103 && ((det as any).commissions || 0) > 0) {
