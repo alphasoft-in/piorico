@@ -8095,11 +8095,29 @@ export class App implements OnInit {
         ],
         rows: records.map((r) => {
           const emp: any = (r as any).employee || {};
-          const eff = Number((r as any).effectiveHours) || 0;
+          const parseHHMM = (hhmm: string): number | null => {
+            if (!hhmm || hhmm === '--:--' || !hhmm.includes(':')) return null;
+            const [h, m] = hhmm.split(':').map(Number);
+            return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+          };
+          const inM = parseHHMM(this.toLimaInputHHMM((r as any).checkIn) || '');
+          const outM = parseHHMM(this.toLimaInputHHMM((r as any).checkOut) || '');
+          const lOutM = parseHHMM(this.toLimaInputHHMM((r as any).lunchOut) || '');
+          const lRetM = parseHHMM(this.toLimaInputHHMM((r as any).lunchReturn) || '');
+          let effMin = Math.round((Number((r as any).effectiveHours) || 0) * 60);
+          if (inM !== null && outM !== null) {
+            const span = outM >= inM ? (outM - inM) : (outM + 1440 - inM);
+            let lunchM = Number((r as any).lunchDurationMinutes) || 0;
+            if (lOutM !== null && lRetM !== null) {
+              lunchM = lRetM >= lOutM ? (lRetM - lOutM) : (lRetM + 1440 - lOutM);
+            }
+            effMin = Math.max(0, span - lunchM);
+          }
+          const eff = Number((effMin / 60).toFixed(2));
           const isDsoWork = String((r as any).notes || '').includes('[TRABAJO EN DSO]');
-          const ot = isDsoWork ? 0 : Math.max(0, Number((eff - 8).toFixed(2)));
-          const ot25Min = ot > 0 ? Math.round(Math.min(2, ot) * 60) : 0;
-          const ot35Min = ot > 0 ? Math.round(Math.max(0, ot - 2) * 60) : 0;
+          const otMin = isDsoWork ? 0 : Math.max(0, effMin - 480);
+          const ot25Min = Math.min(120, otMin);
+          const ot35Min = Math.max(0, otMin - 120);
           const dateStr = (r as any).date ? String((r as any).date).slice(0, 10) : (this.attendanceSelectedDate() || '');
           return [
             dateStr,
@@ -8115,7 +8133,7 @@ export class App implements OnInit {
             Number((r as any).lunchExcessMinutes) || 0,
             Number((r as any).lateMinutes) || 0,
             Number((r as any).earlyLeaveMinutes) || 0,
-            Number((r as any).effectiveHours) || 0,
+            eff,
             ot25Min,
             ot35Min,
             (r as any).status || 'PRESENT',
