@@ -11379,8 +11379,8 @@ export class App implements OnInit {
     if ((detail.overtimeAmount35 || 0) > 0 && !customList.some(c => c.code === '0107' || c.code === '0106')) {
       customList.push({
         id: 'cc_ot35_' + detail.id,
-        code: '0107',
-        name: 'TRABAJO EN FERIADO O DÍA DE DESCANSO (35% / DSO)',
+        code: '0106',
+        name: 'TRABAJO EN SOBRETIEMPO (H. EXTRAS 35%)',
         category: 'INGRESO',
         amount: detail.overtimeAmount35 || 0
       });
@@ -12008,7 +12008,7 @@ export class App implements OnInit {
       incomeItems.push({ code: '0105', desc: `Trabajo Sobretiempo (H. Extras 25%) (${payslip.overtimeHours25 || 0} hrs)`, amount: payslip.overtimeAmount25 || 0 });
     }
     if (!hasCustom0107 && (payslip.overtimeAmount35 || 0) > 0) {
-      incomeItems.push({ code: '0107', desc: `Trabajo Feriado / 35% (${payslip.holidayOvertimeStr || payslip.overtimeHours35 || 0} hrs)`, amount: payslip.overtimeAmount35 || 0 });
+      incomeItems.push({ code: '0106', desc: `Trabajo Sobretiempo (H. Extras 35%) (${payslip.overtimeHours35 || 0} hrs)`, amount: payslip.overtimeAmount35 || 0 });
     }
     const nightResidualPayslip = this.computeNightSurchargeResidual(payslip);
     if (!hasCustom0309 && nightResidualPayslip > 0) {
@@ -13837,10 +13837,10 @@ export class App implements OnInit {
           const val = (det.overtimeAmount25 || 0).toFixed(2);
           content += `${docType}|${docNum}|0105|${val}|${val}|\r\n`;
         }
-        // 0107 - Trabajo en Feriado o Día Descanso (DSO / H. Extras 35%)
+        // 0106 - Trabajo en Sobretiempo (H. Extras 35%)
         if (!hasCustom0107 && (det.overtimeAmount35 || 0) > 0) {
           const val = (det.overtimeAmount35 || 0).toFixed(2);
-          content += `${docType}|${docNum}|0107|${val}|${val}|\r\n`;
+          content += `${docType}|${docNum}|0106|${val}|${val}|\r\n`;
         }
         // 0309 - Bonificación por Turno Nocturno (35% D.S. 007-2002-TR)
         const nightValRem = this.computeNightSurchargeResidual(det);
